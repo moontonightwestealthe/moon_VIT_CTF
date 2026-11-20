@@ -133,14 +133,6 @@
                                     </div>
                                 </div>
                                 <div class="col-md-2 mb-3">
-                                    <label for="detect_regex_sharing" class="form-label">Monitor Regex Sharing</label>
-                                    <div class="form-check form-switch mt-2">
-                                        <input class="form-check-input" type="checkbox" id="detect_regex_sharing" name="detect_regex_sharing" value="true"
-                                               {% if challenge.detect_regex_sharing %}checked{% endif %}>
-                                        <label class="form-check-label" for="detect_regex_sharing">Detect exact matches</label>
-                                    </div>
-                                </div>
-                                <div class="col-md-2 mb-3">
                                     <label for="flag_case_sensitive" class="form-label">Case Sensitive</label>
                                     <select class="form-select" id="flag_case_sensitive" name="flag_case_sensitive">
                                         <option value="true" {% if challenge.flag_case_sensitive %}selected{% endif %}>Yes</option>
@@ -247,7 +239,7 @@
                                 </div>
                             </div>
                             <div class="alert alert-info mb-0">
-                                <i class="bi bi-info-circle"></i> <strong>Dynamic Scoring:</strong> Challenge points decrease as more teams solve it, from Initial Points down to Minimum Points after the specified number of solves.
+                                <i class="bi bi-info-circle"></i> <strong>Dynamic Scoring:</strong> Challenge points decrease as more participants solve it, from Initial Points down to Minimum Points after the specified number of solves.
                             </div>
                         </div>
                     </div>
@@ -284,13 +276,6 @@
                                         <option value="false" {% if not challenge.is_dynamic %}selected{% endif %}>No</option>
                                     </select>
                                 </div>
-                                <div class="col-md-2 mb-3">
-                                    <label for="requires_team" class="form-label">Requires Team</label>
-                                    <select class="form-select" id="requires_team" name="requires_team">
-                                        <option value="false" {% if not challenge.requires_team %}selected{% endif %}>No</option>
-                                        <option value="true" {% if challenge.requires_team %}selected{% endif %}>Yes</option>
-                                    </select>
-                                </div>
                             </div>
                             
                             <!-- ACT Unlocking Row -->
@@ -305,7 +290,7 @@
                                         <option value="ACT IV" {% if challenge.unlocks_act == 'ACT IV' %}selected{% endif %}>ACT IV</option>
                                         <option value="ACT V" {% if challenge.unlocks_act == 'ACT V' %}selected{% endif %}>ACT V</option>
                                     </select>
-                                    <div class="form-text">If set, solving this challenge will unlock the selected ACT for the player/team</div>
+                                    <div class="form-text">If set, solving this challenge will unlock the selected ACT for the participant</div>
                                 </div>
                             </div>
                             {% endif %}
@@ -370,7 +355,7 @@
                                 <div class="col-md-12 mb-3">
                                     <label for="docker_flag_path" class="form-label fw-bold">Flag File Path (optional)</label>
                                     <input type="text" class="form-control" id="docker_flag_path" name="docker_flag_path" value="{{ challenge.docker_flag_path or '' }}" placeholder="/flag.txt or /home/ctfuser/flag.txt">
-                                    <div class="form-text">If provided, this path will be written with a per-team dynamic flag when the container starts.</div>
+                                    <div class="form-text">If provided, this path will be written with a per-participant dynamic flag when the container starts.</div>
                                 </div>
                                 </div>
                                 

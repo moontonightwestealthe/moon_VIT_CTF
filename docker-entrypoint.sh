@@ -6,7 +6,7 @@ GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 NC='\033[0m'
 
-echo "  BlackBox CTF Platform - Docker Entrypoint"
+echo "  CyberArena - Docker Entrypoint"
 echo ""
 
 # Wait for database to be ready
@@ -88,11 +88,11 @@ else
 fi
 
 echo ""
-echo "  Starting BlackBox CTF Platform"
+echo "  Starting CyberArena"
 echo ""
 
 echo -e "${YELLOW}Ensuring Docker settings schema exists...${NC}"
-python scripts/ensure_docker_schema.py || echo -e "${RED}Warning: ensure_docker_schema.py failed (continuing)${NC}"
+python scripts/ensure_docker_schema.py
 echo -e "${GREEN}  Docker schema check complete${NC}"
 
 exec gunicorn \

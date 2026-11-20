@@ -1,12 +1,10 @@
 """
-Dev helper: remove act unlock records for a user or team or act.
+Dev helper: remove act unlock records for a user or act.
 Usage (from project root, inside virtualenv where app dependencies are installed):
 
 # Remove ACT II unlock for user id 5
 python .\scripts\remove_act_unlock.py --act "ACT II" --user 5
 
-# Remove all act unlocks for team id 3
-python .\scripts\remove_act_unlock.py --team 3 --all
 
 # Remove all unlocks for a specific act for everyone
 python .\scripts\remove_act_unlock.py --act "ACT III" --all
@@ -37,7 +35,6 @@ def parse_args():
     p = argparse.ArgumentParser(description='Remove ACT unlock records (dev helper)')
     p.add_argument('--act', help='ACT name, e.g. "ACT II"', default=None)
     p.add_argument('--user', type=int, help='User id to filter', default=None)
-    p.add_argument('--team', type=int, help='Team id to filter', default=None)
     p.add_argument('--all', action='store_true', help='Delete all matching unlocks (default is to show what would be deleted)')
     p.add_argument('--yes-delete-all', action='store_true', help='When used with --all, skip confirmation (dangerous)')
     p.add_argument('--env', help='FLASK_ENV value to use (development|production|testing)', default=None)
@@ -58,8 +55,6 @@ def main():
             filters.append(ActUnlock.act == args.act)
         if args.user is not None:
             filters.append(ActUnlock.user_id == args.user)
-        if args.team is not None:
-            filters.append(ActUnlock.team_id == args.team)
 
         if filters:
             for f in filters:
@@ -67,7 +62,7 @@ def main():
         else:
             # No filters provided -> select everything
             if not args.all:
-                print('No filters provided. Use --all to target all unlocks or provide --user/--team/--act to filter.')
+                print('No filters provided. Use --all to target all unlocks or provide --user/--act to filter.')
                 return
 
         matches = query.order_by(ActUnlock.unlocked_at).all()
@@ -77,7 +72,7 @@ def main():
 
         print('Found', len(matches), 'matching act unlock record(s):')
         for m in matches:
-            print(f' - id={m.id} act={m.act} user_id={m.user_id} team_id={m.team_id} unlocked_by_challenge_id={m.unlocked_by_challenge_id} unlocked_at={m.unlocked_at}')
+            print(f' - id={m.id} act={m.act} user_id={m.user_id} unlocked_by_challenge_id={m.unlocked_by_challenge_id} unlocked_at={m.unlocked_at}')
 
         if not args.all:
             print('\nNo changes made. Re-run with --all to remove the above records.')

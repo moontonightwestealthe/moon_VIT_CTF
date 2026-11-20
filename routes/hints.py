@@ -4,7 +4,9 @@ from models import db
 from models.hint import Hint, HintUnlock
 from models.challenge import Challenge
 from models.user import User
-from models.team import Team
+from security_utils import CSRFProtection
+from services.cache import cache_service
+from models.settings import Settings
 
 hints_bp = Blueprint('hints', __name__, url_prefix='/hints')
 
@@ -15,13 +17,9 @@ def get_challenge_hints(challenge_id):
     """Get hints for a challenge"""
     challenge = Challenge.query.get_or_404(challenge_id)
 
-    # Get user's team (needed for unlock checks)
-    team = current_user.get_team()
-    team_id = team.id if team else None
-
-    # Only allow access if challenge is unlocked for this user/team or user is admin
+    # Only allow access if challenge is unlocked for this user or user is admin
     if not current_user.is_admin:
-        if not challenge.is_unlocked_for_user(current_user.id, team_id):
+        if not Settings.is_ctf_running() or not challenge.is_enabled or not challenge.is_unlocked_for_user(current_user.id):
             return jsonify({'success': False, 'message': 'Challenge not found'}), 404
 
     hints = Hint.query.filter_by(challenge_id=challenge_id).order_by(Hint.order).all()
@@ -29,12 +27,8 @@ def get_challenge_hints(challenge_id):
     hints_data = []
     for hint in hints:
         # Check if unlocked
-        if team:
-            unlocked = hint.is_unlocked_by_team(team.id)
-            can_unlock, reason = hint.can_unlock(team_id=team.id)
-        else:
-            unlocked = hint.is_unlocked_by_user(current_user.id)
-            can_unlock, reason = hint.can_unlock(user_id=current_user.id)
+        unlocked = hint.is_unlocked_by_user(current_user.id)
+        can_unlock, reason = hint.can_unlock(current_user.id)
         
         hint_data = {
             'id': hint.id,
@@ -58,49 +52,30 @@ def get_challenge_hints(challenge_id):
 
 @hints_bp.route('/<int:hint_id>/unlock', methods=['POST'])
 @login_required
+@CSRFProtection.csrf_protect()
 def unlock_hint(hint_id):
     """Unlock a hint by paying the cost"""
     hint = Hint.query.get_or_404(hint_id)
     challenge = hint.challenge
 
-    # Get user's team (needed for unlock checks)
-    team = current_user.get_team()
-    team_id = team.id if team else None
-
-    # Only allow unlocking hints if the challenge is unlocked for this user/team or user is admin
+    # Only allow unlocking hints if the challenge is unlocked for this user or user is admin
     if not current_user.is_admin:
-        if not challenge.is_unlocked_for_user(current_user.id, team_id):
+        if not Settings.is_ctf_running() or not challenge.is_enabled or not challenge.is_unlocked_for_user(current_user.id):
             return jsonify({'success': False, 'message': 'Challenge not found'}), 404
     
-    # TOCTOU FIX: Lock the Hint row to serialize concurrent unlock attempts.
-    # Without this lock, two team members clicking "unlock" simultaneously can
-    # both pass the already_unlocked check, creating duplicate HintUnlock records
-    # and deducting points twice.
-    Hint.query.with_for_update().get(hint_id)
-    
-    # Check if already unlocked (now protected by the lock above)
-    if team:
-        # For teams, check if unlocked by team OR by user (if logic allows mixed)
-        # But strictly, we should check if the TEAM has unlocked it.
-        # Our updated is_unlocked_by_team handles the query logic.
-        already_unlocked = hint.is_unlocked_by_team(team_id)
-    else:
-        # For solo users, strictly check user_id
-        already_unlocked = hint.is_unlocked_by_user(current_user.id)
+    Hint.query.filter_by(id=hint_id).with_for_update().first()
+    already_unlocked = hint.is_unlocked_by_user(current_user.id)
     
     if already_unlocked:
         return jsonify({'success': False, 'message': 'Hint already unlocked'}), 400
     
     # Check if prerequisites are met
-    can_unlock, reason = hint.can_unlock(user_id=current_user.id, team_id=team_id)
+    can_unlock, reason = hint.can_unlock(user_id=current_user.id)
     if not can_unlock:
         return jsonify({'success': False, 'message': reason}), 400
     
     # Get current score
-    if team:
-        current_score = team.get_score()
-    else:
-        current_score = current_user.get_score()
+    current_score = current_user.get_score()
     
     # Calculate new score (can go negative)
     new_score = current_score - hint.cost
@@ -110,7 +85,6 @@ def unlock_hint(hint_id):
         hint_unlock = HintUnlock(
             hint_id=hint.id,
             user_id=current_user.id,
-            team_id=team_id,
             cost_paid=hint.cost
         )
         db.session.add(hint_unlock)
@@ -119,19 +93,14 @@ def unlock_hint(hint_id):
         import logging
         logger = logging.getLogger('blackbox')
         
-        if team:
-            logger.info(f"HINT_UNLOCK: User '{current_user.username}' (ID: {current_user.id}) "
-                       f"from Team '{team.name}' (ID: {team.id}) unlocked hint #{hint.order} "
-                       f"for Challenge '{challenge.name}' (ID: {challenge.id}). "
-                       f"Cost: {hint.cost} points. New score: {new_score}")
-        else:
-            logger.info(f"HINT_UNLOCK: User '{current_user.username}' (ID: {current_user.id}) "
-                       f"unlocked hint #{hint.order} for Challenge '{challenge.name}' (ID: {challenge.id}). "
-                       f"Cost: {hint.cost} points. New score: {new_score}")
+        logger.info("HINT_UNLOCK: User %s unlocked hint %s for challenge %s at a cost of %s",
+                    current_user.id, hint.id, challenge.id, hint.cost)
         
 
         
         db.session.commit()
+        cache_service.invalidate_user(current_user.id)
+        cache_service.invalidate_scoreboard()
         
         return jsonify({
             'success': True,

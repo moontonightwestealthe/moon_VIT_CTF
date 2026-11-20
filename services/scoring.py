@@ -1,7 +1,6 @@
 import math
 from models.challenge import Challenge
 from models.submission import Solve
-from models.team import Team
 from models.user import User
 
 class ScoringService:
@@ -58,12 +57,11 @@ class ScoringService:
         return max(points, min_points)
     
     @staticmethod
-    def get_scoreboard(team_based=True, limit=None):
+    def get_scoreboard(limit=None):
         """
         Get scoreboard with rankings
         
         Args:
-            team_based: If True, return team scores. If False, return individual scores
             limit: Maximum number of entries to return
         
         Returns:
@@ -76,8 +74,8 @@ class ScoringService:
 
         # Read scalar rows in bulk: no lazy relationships or per-entrant queries.
         challenges = {c.id: c for c in Challenge.query.all()}
-        solves = db.session.query(Solve.user_id, Solve.team_id, Solve.challenge_id,
-                                  Solve.points_earned, Solve.is_first_blood, Solve.solved_at).all()
+        solves = db.session.query(Solve.user_id, Solve.challenge_id,
+                                  Solve.points_earned, Solve.is_first_blood, Solve.solved_at).filter(Solve.user_id.isnot(None)).all()
         counts = defaultdict(int)
         for solve in solves:
             if solve.challenge_id is not None:
@@ -86,60 +84,39 @@ class ScoringService:
         bonus = Settings.get('first_blood_bonus', 0, type='int')
         values = {cid: ScoringService.calculate_dynamic_points(c, counts[cid], decay)
                   for cid, c in challenges.items() if c.is_dynamic}
-        team_scores, user_scores = defaultdict(int), defaultdict(int)
-        team_counts, user_counts = defaultdict(int), defaultdict(int)
-        team_last, user_last = {}, {}
-        team_first, user_first = defaultdict(int), defaultdict(int)
+        user_scores = defaultdict(int)
+        user_counts = defaultdict(int)
+        user_last = {}
+        user_first = defaultdict(int)
         for solve in solves:
-            if solve.challenge_id is not None and solve.is_first_blood:
-                team_first[solve.team_id] += 1
-                user_first[solve.user_id] += 1
+            user_id = solve.user_id
             points = values.get(solve.challenge_id, solve.points_earned)
-            if solve.challenge_id in values and solve.is_first_blood:
-                points += bonus
-            for owner, scores, totals, latest in (
-                (solve.team_id, team_scores, team_counts, team_last),
-                (solve.user_id, user_scores, user_counts, user_last),
-            ):
-                if owner is None:
-                    continue
-                scores[owner] += points
-                totals[owner] += int(solve.challenge_id is not None)
-                if solve.solved_at and (owner not in latest or solve.solved_at > latest[owner]):
-                    latest[owner] = solve.solved_at
-        # Keep team hint charges separate from individual hint charges.
-        for user_id, team_id, cost in db.session.query(
-                HintUnlock.user_id, HintUnlock.team_id, db.func.sum(HintUnlock.cost_paid)
-        ).group_by(HintUnlock.user_id, HintUnlock.team_id):
-            if team_id is not None:
-                team_scores[team_id] -= int(cost)
-            else:
-                user_scores[user_id] -= int(cost)
+            if solve.challenge_id is not None:
+                user_counts[user_id] += 1
+                if solve.is_first_blood:
+                    user_first[user_id] += 1
+                    if solve.challenge_id in values:
+                        points += bonus
+            user_scores[user_id] += points
+            if solve.solved_at and (user_id not in user_last or solve.solved_at > user_last[user_id]):
+                user_last[user_id] = solve.solved_at
+
+        for user_id, cost in db.session.query(HintUnlock.user_id, db.func.sum(HintUnlock.cost_paid)).group_by(HintUnlock.user_id):
+            user_scores[user_id] -= int(cost)
+
+        entrants = db.session.query(User.id, User.username, User.full_name).filter(User.is_active.is_(True))
         scoreboard = []
-        if team_based:
-            entrants = db.session.query(Team.id, Team.name, Team.affiliation).filter(Team.is_active.is_(True)).all()
-            for entrant in entrants:
-                last = team_last.get(entrant.id)
-                scoreboard.append(dict(id=entrant.id, name=entrant.name, affiliation=entrant.affiliation,
-                                       score=team_scores[entrant.id], solves=team_counts[entrant.id],
-                                       last_solve=last.isoformat() if last else None))
-        else:
-            # Preserve existing behaviour: team members inherit their team's score,
-            # but their solve count and tie-break timestamp remain individual.
-            team_ids = {row.id for row in db.session.query(Team.id)}
-            entrants = db.session.query(User.id, User.username, User.full_name, User.team_id).filter(User.is_active.is_(True)).all()
-            for entrant in entrants:
-                last = user_last.get(entrant.id)
-                score = (team_scores[entrant.team_id] if entrant.team_id in team_ids else 0) if entrant.team_id else user_scores[entrant.id]
-                scoreboard.append(dict(id=entrant.id, name=entrant.username, affiliation=entrant.full_name or '',
-                                       score=score, solves=user_counts[entrant.id],
-                                       last_solve=last.isoformat() if last else None))
+        for entrant in entrants:
+            last = user_last.get(entrant.id)
+            scoreboard.append(dict(id=entrant.id, name=entrant.username, affiliation=entrant.full_name or '',
+                                   score=user_scores[entrant.id], solves=user_counts[entrant.id],
+                                   last_solve=last.isoformat() if last else None))
         scoreboard.sort(key=lambda entry: (-entry['score'], entry['last_solve'] or '9999', entry['id']))
 
         # Add rankings
         for rank, entry in enumerate(scoreboard, 1):
             entry['rank'] = rank
-            entry['first_bloods'] = (team_first if team_based else user_first)[entry['id']]
+            entry['first_bloods'] = user_first[entry['id']]
         
         # Apply limit if specified
         if limit:
@@ -176,7 +153,7 @@ class ScoringService:
         if not user:
             return None
         
-        solves = Solve.query.filter_by(user_id=user_id).all()
+        solves = Solve.query.filter_by(user_id=user_id).filter(Solve.challenge_id.isnot(None)).all()
         
         progress = {
             'total_score': user.get_score(),
@@ -195,39 +172,8 @@ class ScoringService:
                 'category': solve.challenge.category,
                 'docker_enabled': solve.challenge.docker_enabled,
                 'points_earned': solve.points_earned,
+                'is_first_blood': solve.is_first_blood,
                 'solved_at': solve.solved_at.isoformat()
-            })
-        
-        return progress
-    
-    @staticmethod
-    def get_team_progress(team_id):
-        """Get detailed progress for a team"""
-        team = Team.query.get(team_id)
-        if not team:
-            return None
-        
-        solves = Solve.query.filter_by(team_id=team_id).all()
-        
-        progress = {
-            'total_score': team.get_score(),
-            'challenges_solved': len(solves),
-            'solves': []
-        }
-        
-        for solve in solves:
-            # Skip if challenge has been deleted
-            if not solve.challenge:
-                continue
-                
-            solver = User.query.get(solve.user_id)
-            progress['solves'].append({
-                'challenge_id': solve.challenge_id,
-                'challenge_name': solve.challenge.name,
-                'category': solve.challenge.category,
-                'points_earned': solve.points_earned,
-                'solved_at': solve.solved_at.isoformat(),
-                'solved_by': solver.username if solver else 'Unknown'
             })
         
         return progress

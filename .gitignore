@@ -79,4 +79,5 @@ files/
 node_modules/
 artifacts/ui/
 package-lock.json
+!frontend/package-lock.json
 yarn.lock

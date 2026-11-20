@@ -96,7 +96,7 @@ class ContainerOrchestrator:
             current_app.logger.error(f"Failed to create TLS config: {e}")
             return None
     
-    def start_container(self, challenge_id, user_id, ip_address, team_id=None):
+    def start_container(self, challenge_id, user_id, ip_address):
         """
         Start a Docker container for a challenge
         
@@ -104,7 +104,6 @@ class ContainerOrchestrator:
             challenge_id: Challenge ID
             user_id: User ID
             ip_address: Client IP address
-            team_id: Team ID (optional)
         
         Returns:
             dict: Success/error response with container details
@@ -211,7 +210,6 @@ class ContainerOrchestrator:
             instance = ContainerInstance(
                 challenge_id=challenge_id,
                 user_id=user_id,
-                team_id=team_id,
                 session_id=session_id,
                 container_id=f"starting_{session_id}",  # Temporary, will be updated
                 container_name=container_name,
@@ -231,7 +229,7 @@ class ContainerOrchestrator:
             # Generate dynamic flag if docker is enabled
             dynamic_flag = None
             if challenge.docker_enabled:
-                dynamic_flag = self._generate_dynamic_flag(challenge, team_id or instance.team_id, instance.user_id)
+                dynamic_flag = self._generate_dynamic_flag(challenge, instance.user_id)
                 if dynamic_flag:
                     try:
                         if hasattr(instance, 'dynamic_flag'):
@@ -268,7 +266,7 @@ class ContainerOrchestrator:
                     challenge.docker_image,
                     name=container_name,
                     detach=True,
-                    ports={target_port: port},  # Map the image's exposed port to the host port
+                    ports={target_port: (current_app.config['CHALLENGE_BIND_ADDRESS'], port)},
                     network='ctf_challenges',  # Connect to challenge network
                     environment=env_vars,
                     labels={
@@ -362,7 +360,7 @@ class ContainerOrchestrator:
                 try:
                     self.docker_client.images.pull(challenge.docker_image)
                     # Retry container creation after pull
-                    return self.start_container(challenge_id, user_id, ip_address, team_id)
+                    return self.start_container(challenge_id, user_id, ip_address)
                 except Exception as pull_error:
                     instance.status = 'error'
                     instance.error_message = f'Failed to pull image: {str(pull_error)}'
@@ -455,7 +453,7 @@ class ContainerOrchestrator:
             current_app.logger.error(f"Stop container error: {e}", exc_info=True)
             return {'success': False, 'error': str(e)}
     
-    def revert_container(self, challenge_id, user_id, ip_address, team_id=None):
+    def revert_container(self, challenge_id, user_id, ip_address):
         """Revert (restart) a container"""
         self._ensure_docker_client()
         
@@ -477,7 +475,7 @@ class ContainerOrchestrator:
                 db.session.commit()
             
             # Start new container
-            return self.start_container(challenge_id, user_id, ip_address, team_id)
+            return self.start_container(challenge_id, user_id, ip_address)
         
         except Exception as e:
             current_app.logger.error(f"Revert container error: {e}", exc_info=True)
@@ -623,7 +621,7 @@ class ContainerOrchestrator:
         
         raise Exception("No available ports in range")
 
-    def _generate_dynamic_flag(self, challenge, team_id, user_id):
+    def _generate_dynamic_flag(self, challenge, user_id):
         """Generate HMAC-based deterministic flag. Not stored — recomputed on verify."""
         try:
 
@@ -634,15 +632,11 @@ class ContainerOrchestrator:
                 except Exception:
                     pass
 
-            flag = generate_hmac_flag(challenge.id, team_id, user_id, prefix)
+            flag = generate_hmac_flag(challenge.id, None, user_id, prefix)
 
             # Keep the cache key so check_flag in challenge.py can look it up.
             # We store the HMAC flag here instead of the old random base64 value.
-            if team_id:
-                identifier = f'team_{team_id}'
-            else:
-                identifier = f'user_{user_id}'
-            cache_key = f"dynamic_flag_mapping:{challenge.id}:{identifier}"
+            cache_key = f"dynamic_flag_mapping:{challenge.id}:user_{user_id}"
             cache_service.set(cache_key, flag, ttl=86400)
 
             return flag
@@ -650,88 +644,6 @@ class ContainerOrchestrator:
             current_app.logger.error(f"Failed to generate HMAC flag: {e}")
             return None
     
-    @staticmethod
-    def parse_dynamic_flag(flag_value):
-        """Parse a dynamic flag to extract challenge_id and team_id
-        
-        Returns: dict with 'challenge_id', 'team_id', 'is_valid' keys, or None if not a dynamic flag
-        """
-        try:
-            # Check basic braces
-            if not ('{' in flag_value and '}' in flag_value):
-                return None
-
-            inner = flag_value.split('{', 1)[1].rsplit('}', 1)[0]
-
-            # Try base64 payload decoding (covers both legacy and new formats)
-            import base64
-
-            b64_part = inner
-            padding = 4 - (len(b64_part) % 4)
-            if padding and padding != 4:
-                b64_part += '=' * padding
-
-            try:
-                decoded = base64.urlsafe_b64decode(b64_part).decode('utf-8')
-                parts = decoded.split(':')
-                # New format: challenge_id:team_<id>:rand  OR challenge_id:user_<id>:rand
-                if len(parts) == 3:
-                    # Determine whether third part is numeric (rand) or a date (legacy)
-                    challenge_id = int(parts[0])
-                    team_part = parts[1]
-                    third = parts[2]
-                    if third.isdigit():
-                        # New format
-                        if team_part.startswith('team_'):
-                            team_id = int(team_part.replace('team_', ''))
-                            return {
-                                'challenge_id': challenge_id,
-                                'team_id': team_id,
-                                'date': None,
-                                'is_valid': True,
-                                'is_team_flag': True
-                            }
-                        elif team_part.startswith('user_'):
-                            user_id = int(team_part.replace('user_', ''))
-                            return {
-                                'challenge_id': challenge_id,
-                                'team_id': None,
-                                'user_id': user_id,
-                                'date': None,
-                                'is_valid': True,
-                                'is_team_flag': False
-                            }
-                    else:
-                        # Legacy format: challengeid:team_part:date
-                        date = third
-                        if team_part.startswith('team_'):
-                            team_id = int(team_part.replace('team_', ''))
-                            return {
-                                'challenge_id': challenge_id,
-                                'team_id': team_id,
-                                'date': date,
-                                'is_valid': True,
-                                'is_team_flag': True
-                            }
-                        elif team_part.startswith('user_'):
-                            user_id = int(team_part.replace('user_', ''))
-                            return {
-                                'challenge_id': challenge_id,
-                                'team_id': None,
-                                'user_id': user_id,
-                                'date': date,
-                                'is_valid': True,
-                                'is_team_flag': False
-                            }
-            except Exception:
-                # Not base64 or failed decode; fall through
-                pass
-
-            # If not base64, return None (we no longer support unencoded new format)
-            return None
-        except Exception:
-            return None
-
     def _inject_flag_into_container(self, container, flag_value, path='/flag.txt'):
         """Write a small file into the running container at `path` containing the flag_value using put_archive.
 

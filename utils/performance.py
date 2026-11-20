@@ -18,15 +18,14 @@ def track_queries(f):
 
 # Add indexes for frequently queried columns
 PERFORMANCE_INDEXES = {
-    'users': ['username', 'email', 'is_admin', 'team_id'],
-    'teams': ['name', 'invite_code'],
+    'users': ['username', 'email', 'is_admin'],
     'challenges': ['name', 'category', 'is_visible', 'is_enabled'],
-    'submissions': ['user_id', 'team_id', 'challenge_id', 'is_correct', 'submitted_at'],
-    'solves': ['user_id', 'team_id', 'challenge_id', 'solved_at'],
+    'submissions': ['user_id', 'challenge_id', 'is_correct', 'submitted_at'],
+    'solves': ['user_id', 'challenge_id', 'solved_at'],
     'settings': ['key'], 
     'challenge_files': ['challenge_id'],
     'hints': ['challenge_id'],
-    'hint_unlocks': ['user_id', 'team_id', 'hint_id'],
+    'hint_unlocks': ['user_id', 'hint_id'],
 }
 
 # Common query optimizations
@@ -37,10 +36,10 @@ EAGER_LOADING = {
         'joinedload': ['files', 'hints']
     },
     
-    # When loading solves, also load user and team
+    # When loading solves, also load user and challenge
     'solve_list': {
         'model': 'Solve',
-        'joinedload': ['user', 'team', 'challenge']
+        'joinedload': ['user', 'challenge']
     },
     
     # When loading submissions, also load user and challenge
@@ -49,11 +48,6 @@ EAGER_LOADING = {
         'joinedload': ['user', 'challenge']
     },
     
-    # When loading users, also load team
-    'user_list': {
-        'model': 'User',
-        'joinedload': ['team']
-    },
 }
 
 
@@ -126,8 +120,6 @@ def batch_load_users(user_ids):
     
     users = User.query.filter(
         User.id.in_(user_ids)
-    ).options(
-        joinedload(User.team)
     ).all()
     
     return {u.id: u for u in users}
@@ -146,45 +138,3 @@ def batch_check_solves(user_id, challenge_ids):
     ).all()
     
     return {s.challenge_id for s in solves}
-
-
-def get_scoreboard_cached(team_mode=False, limit=None):
-    """
-    Get scoreboard with caching (5 minute cache)
-    """
-    from services.cache import cache_service
-    from services.scoring import ScoringService
-    
-    cache_key = f'scoreboard:{"team" if team_mode else "user"}:{limit or "all"}'
-    
-    # Try cache first
-    scoreboard = cache_service.get(cache_key)
-    
-    if scoreboard is None:
-        # Cache miss, calculate
-        if team_mode:
-            scoreboard = ScoringService.get_team_scoreboard(limit=limit)
-        else:
-            scoreboard = ScoringService.get_user_scoreboard(limit=limit)
-        
-        # Cache for 5 minutes
-        cache_service.set(cache_key, scoreboard, timeout=300)
-    
-    return scoreboard
-
-
-def clear_scoreboard_cache():
-    """Clear scoreboard cache after a solve"""
-    from services.cache import cache_service
-    
-    # Clear all scoreboard variants
-    cache_service.delete('scoreboard:user:all')
-    cache_service.delete('scoreboard:team:all')
-    cache_service.delete('scoreboard:user:10')
-    cache_service.delete('scoreboard:team:10')
-    cache_service.delete('scoreboard:user:50')
-    cache_service.delete('scoreboard:team:50')
-    cache_service.delete('scoreboard:user:100')
-    cache_service.delete('scoreboard:team:100')
-
-

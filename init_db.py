@@ -6,7 +6,6 @@ Creates all tables and optionally populates with sample data
 from app import create_app
 from models import db
 from models.user import User
-from models.team import Team
 from models.challenge import Challenge
 from models.submission import Submission, Solve
 from models.file import ChallengeFile
@@ -63,10 +62,7 @@ def init_database(with_sample_data=True):
         Settings.set('ctf_start_time', None, 'datetime', 'CTF start time')
         Settings.set('ctf_end_time', None, 'datetime', 'CTF end time')
         Settings.set('is_paused', False, 'bool', 'Is CTF paused')
-        Settings.set('teams_enabled', True, 'bool', 'Enable teams feature (for solo competitions)')
         Settings.set('first_blood_bonus', 15, 'int', 'Bonus points for first blood (first solve)')
-        Settings.set('allow_registration', True, 'bool', 'Allow new user registrations')
-        Settings.set('team_mode', False, 'bool', 'Require teams to solve challenges')
         Settings.set('scoreboard_visible', True, 'bool', 'Show scoreboard to users')
         print("✓ Default settings initialized")
         
@@ -81,80 +77,14 @@ def init_database(with_sample_data=True):
 def add_sample_data():
     """Add sample data for testing"""
     
-    # Create admin user
-    admin = User(
-        username='admin',
-        email='admin@ctf.local',
-        full_name='Admin User',
-        is_admin=True
-    )
-    admin.set_password('admin123')
-    db.session.add(admin)
-    
-    # Create sample users
-    users_data = [
-        ('alice', 'alice@example.com', 'Alice Johnson', 'password123'),
-        ('bob', 'bob@example.com', 'Bob Smith', 'password123'),
-        ('charlie', 'charlie@example.com', 'Charlie Brown', 'password123'),
-        ('dave', 'dave@example.com', 'Dave Wilson', 'password123'),
-        ('eve', 'eve@example.com', 'Eve Davis', 'password123'),
-        ('frank', 'frank@example.com', 'Frank Miller', 'password123'),
+    users = [
+        User(username=f'sample-player-{i}', email=f'player-{i}@example.test', full_name=f'Sample Player {i}')
+        for i in range(1, 7)
     ]
-    
-    users = []
-    for username, email, full_name, password in users_data:
-        user = User(username=username, email=email, full_name=full_name)
-        user.set_password(password)
-        users.append(user)
-        db.session.add(user)
-    
+    db.session.add_all(users)
     db.session.commit()
-    print("  - Created admin and 6 sample users")
-    
-    # Create sample teams
-    team1 = Team(
-        name='HackerSquad',
-        affiliation='Tech University',
-        country='USA',
-        captain_id=users[0].id
-    )
-    db.session.add(team1)
-    
-    team2 = Team(
-        name='CyberNinjas',
-        affiliation='Security Corp',
-        country='UK',
-        captain_id=users[2].id
-    )
-    team2.set_password('team123')
-    db.session.add(team2)
-    
-    team3 = Team(
-        name='CodeBreakers',
-        affiliation='InfoSec Institute',
-        country='Canada',
-        captain_id=users[4].id
-    )
-    db.session.add(team3)
-    
-    db.session.commit()
-    
-    # Assign users to teams
-    users[0].team_id = team1.id
-    users[0].is_team_captain = True
-    users[1].team_id = team1.id
-    
-    users[2].team_id = team2.id
-    users[2].is_team_captain = True
-    users[3].team_id = team2.id
-    
-    users[4].team_id = team3.id
-    users[4].is_team_captain = True
-    users[5].team_id = team3.id
-    
-    db.session.commit()
-    print("  - Created 3 sample teams with members")
-    
+    print("  - Created 6 sample participants")
+
     # Create sample challenges
     challenges_data = [
         {
@@ -244,11 +174,10 @@ def add_sample_data():
     
     challenges = Challenge.query.all()
     
-    # Team 1 solves first 3 challenges (gets first blood on all 3)
+    # Sample participant 1 solves first 3 challenges (gets first blood on all 3)
     for i, challenge in enumerate(challenges[:3]):
         solve = Solve(
             user_id=users[0].id,
-            team_id=team1.id,
             challenge_id=challenge.id,
             points_earned=challenge.get_current_points(),
             is_first_blood=(i == 0),  # First challenge gets first blood
@@ -258,18 +187,16 @@ def add_sample_data():
         
         submission = Submission(
             user_id=users[0].id,
-            team_id=team1.id,
             challenge_id=challenge.id,
             submitted_flag=challenge.flag,
             is_correct=True
         )
         db.session.add(submission)
     
-    # Team 2 solves first 2 challenges (no first blood, team 1 was first)
+    # Sample participant 2 solves first 2 challenges (no first blood)
     for i, challenge in enumerate(challenges[:2]):
         solve = Solve(
             user_id=users[2].id,
-            team_id=team2.id,
             challenge_id=challenge.id,
             points_earned=challenge.get_current_points(),
             is_first_blood=False,
@@ -279,18 +206,16 @@ def add_sample_data():
         
         submission = Submission(
             user_id=users[2].id,
-            team_id=team2.id,
             challenge_id=challenge.id,
             submitted_flag=challenge.flag,
             is_correct=True
         )
         db.session.add(submission)
     
-    # Team 3 solves first challenge (no first blood)
+    # Sample participant 3 solves first challenge (no first blood)
     challenge = challenges[0]
     solve = Solve(
         user_id=users[4].id,
-        team_id=team3.id,
         challenge_id=challenge.id,
         points_earned=challenge.get_current_points(),
         is_first_blood=False,
@@ -300,7 +225,6 @@ def add_sample_data():
     
     submission = Submission(
         user_id=users[4].id,
-        team_id=team3.id,
         challenge_id=challenge.id,
         submitted_flag=challenge.flag,
         is_correct=True
@@ -317,13 +241,3 @@ if __name__ == '__main__':
         init_database(with_sample_data=False)
     else:
         init_database(with_sample_data=True)
-    
-    print("\n" + "="*50)
-    print("Default admin credentials:")
-    print("  Username: admin")
-    print("  Password: admin123")
-    print("="*50)
-    print("\nSample user credentials:")
-    print("  Username: alice, bob, charlie, dave, eve, frank")
-    print("  Password: password123")
-    print("="*50)

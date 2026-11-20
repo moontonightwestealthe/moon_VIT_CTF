@@ -1,0 +1,86 @@
+.arena-wordmark {
+    color: #e8f1ed;
+    font-family: "JetBrains Mono", ui-monospace, Consolas, monospace;
+    letter-spacing: .12em;
+}
+
+.arena-wordmark span { color: #39ff88; }
+
+html[data-theme="default"], html:has(.admin-page) {
+    color-scheme: dark;
+    --canvas: #05080a;
+    --surface: #0a1014;
+    --raised: #0c1616;
+    --ink: #e0e8e5;
+    --muted: #a3aebb;
+    --line: #284139;
+    --accent: #39ff88;
+    --accent-rgb: 57, 255, 136;
+    --accent-hover: #9cffc3;
+    --panel-rgb: 10, 16, 20;
+    --secondary: #00e5ff;
+    --success-color: #39ff88;
+    --warning-color: #ffb000;
+    --danger-color: #ff8383;
+}
+
+html[data-theme="default"] body {
+    background-image: repeating-linear-gradient(0deg, #0002 0 1px, transparent 1px 4px);
+}
+
+html body.admin-page {
+    background: #000;
+}
+
+.admin-page :is(h1,h2,h3,h4,h5,h6,.card-header,.admin-nav-link,.admin-metrics dt,.navbar,.btn) {
+    font-family: "JetBrains Mono", ui-monospace, Consolas, monospace;
+}
+
+.admin-page .navbar {
+    background: #000 !important;
+    border-bottom: 1px solid var(--line);
+}
+
+.admin-page h2:not(.arena-console-heading) { color: var(--accent); }
+
+.admin-page .admin-sidebar, .admin-page .card {
+    border-radius: 2px;
+    border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+}
+
+.admin-page .card-header {
+    color: var(--accent);
+    background: var(--raised);
+    border-bottom-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+}
+
+.admin-page .arena-console-heading {
+    color: var(--accent);
+    font-size: .95rem;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: .75rem;
+    margin-bottom: .6rem;
+}
+
+.admin-page .admin-nav-link {
+    padding: .55rem .65rem;
+    border-left: 2px solid transparent;
+}
+
+.admin-page .admin-nav-link.active {
+    color: var(--accent);
+    border-left-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 11%, var(--surface));
+}
+
+.admin-page :is(.form-control,.form-select,.btn,.admin-metrics > div) { border-radius: 2px; }
+.admin-page .admin-metrics dd { color: var(--accent); }
+.admin-page .card-header h5 { color: inherit; }
+.admin-page :focus-visible { outline: 2px solid var(--secondary); outline-offset: 3px; }
+
+@media (max-width: 767.98px) {
+    .admin-page .admin-sidebar { margin-bottom: 1.25rem; }
+    .admin-page .admin-sidebar nav { display: grid; grid-template-columns: repeat(auto-fit,minmax(9rem,1fr)); }
+}

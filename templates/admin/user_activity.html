@@ -25,13 +25,6 @@
                 </p>
             </div>
             <div class="text-end">
-                {% if user.team %}
-                <small class="text-muted d-block">Team: 
-                    <a href="{{ url_for('teams.view_team', team_id=user.team.id) }}">
-                        {{ user.team.name }}
-                    </a>
-                </small>
-                {% endif %}
                 <small class="text-muted">{{ user.email }}</small>
             </div>
         </div>

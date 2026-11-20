@@ -36,13 +36,11 @@ class ChallengeFlag(db.Model):
     challenge = db.relationship('Challenge', foreign_keys=[challenge_id], backref='flags')
     unlocks_challenge = db.relationship('Challenge', foreign_keys=[unlocks_challenge_id])
     
-    def check_flag(self, submitted_flag, team_id=None, user_id=None):
+    def check_flag(self, submitted_flag):
         """Check if submitted flag matches this flag
         
         Args:
             submitted_flag: The flag submitted by the user
-            team_id: Optional team_id (for future use)
-            user_id: Optional user_id (for future use)
             
         Returns:
             bool: True if flag matches, False otherwise
@@ -125,7 +123,6 @@ class ChallengeUnlock(db.Model):
     
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False, index=True)
-    team_id = db.Column(db.Integer, db.ForeignKey('teams.id'), nullable=True, index=True)
     challenge_id = db.Column(db.Integer, db.ForeignKey('challenges.id'), nullable=False, index=True)
     unlocked_by_flag_id = db.Column(db.Integer, db.ForeignKey('challenge_flags.id'), nullable=False)
     
@@ -134,13 +131,12 @@ class ChallengeUnlock(db.Model):
     
     # Relationships
     user = db.relationship('User', backref='challenge_unlocks')
-    team = db.relationship('Team', backref='challenge_unlocks')
     challenge = db.relationship('Challenge', backref='unlocks')
     flag = db.relationship('ChallengeFlag', backref='unlocks')
     
     # Unique constraint
     __table_args__ = (
-        db.UniqueConstraint('user_id', 'team_id', 'challenge_id', name='unique_unlock'),
+        db.UniqueConstraint('user_id', 'challenge_id', name='unique_unlock'),
     )
     
     def to_dict(self):
@@ -148,7 +144,6 @@ class ChallengeUnlock(db.Model):
         return {
             'id': self.id,
             'user_id': self.user_id,
-            'team_id': self.team_id,
             'challenge_id': self.challenge_id,
             'unlocked_by_flag_id': self.unlocked_by_flag_id,
             'unlocked_at': self.unlocked_at.isoformat() if self.unlocked_at else None

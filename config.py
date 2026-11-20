@@ -61,11 +61,16 @@ class Config:
     CACHE_DEFAULT_TIMEOUT = 300
     
     # Application
-    CTF_NAME = os.getenv('CTF_NAME', 'CYSCOM')
+    CTF_NAME = os.getenv('CTF_NAME', 'CyberArena')
     CTF_DESCRIPTION = os.getenv('CTF_DESCRIPTION', 'Capture The Flag Competition')
-    ADMIN_EMAIL = os.getenv('ADMIN_EMAIL', 'admin@blackbox.ctf')
-    REGISTRATION_ENABLED = os.getenv('REGISTRATION_ENABLED', 'true').lower() == 'true'
-    TEAM_SIZE = int(os.getenv('TEAM_SIZE', 4))
+    GOOGLE_CLIENT_ID = os.getenv('GOOGLE_CLIENT_ID', '')
+    GOOGLE_CLIENT_SECRET = os.getenv('GOOGLE_CLIENT_SECRET', '')
+    GOOGLE_REDIRECT_URI = os.getenv('GOOGLE_REDIRECT_URI', '')
+    GOOGLE_ADMIN_EMAILS = frozenset(
+        email.strip().lower() for email in os.getenv('GOOGLE_ADMIN_EMAILS', '').split(',') if email.strip()
+    )
+    ARENA_DIST = os.getenv('ARENA_DIST', os.path.join(os.path.dirname(__file__), 'frontend', 'dist'))
+    SERVE_ARENA = True
     
     # Scoring
     DYNAMIC_SCORING = os.getenv('DYNAMIC_SCORING', 'true').lower() == 'true'
@@ -77,6 +82,7 @@ class Config:
     # Server
     HOST = os.getenv('HOST', '0.0.0.0')
     PORT = int(os.getenv('PORT', 5000))
+    CHALLENGE_BIND_ADDRESS = os.getenv('CHALLENGE_BIND_ADDRESS', '0.0.0.0')
     
     # File Upload
     UPLOAD_FOLDER = os.getenv('UPLOAD_FOLDER', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'uploads'))
@@ -93,18 +99,12 @@ class Config:
     SESSION_COOKIE_SECURE = False  # Set to True in production with HTTPS
     SESSION_COOKIE_HTTPONLY = True  # Prevent JavaScript access to session cookie
     SESSION_COOKIE_SAMESITE = 'Lax'  # CSRF protection
-    SESSION_COOKIE_NAME = 'blackbox_session'
+    SESSION_COOKIE_NAME = 'blackbox_google_session'
     
     # Security
     # These headers are managed by security_utils.py
     # Additional security settings can be added here
     
-    # Email
-    MAIL_SERVER = os.getenv('MAIL_SERVER', 'smtp.gmail.com')
-    MAIL_PORT = int(os.getenv('MAIL_PORT', 587))
-    MAIL_USERNAME = os.getenv('MAIL_USERNAME', '')
-    MAIL_PASSWORD = os.getenv('MAIL_PASSWORD', '')
-
 class DevelopmentConfig(Config):
     """Development configuration"""
     DEBUG = True
@@ -122,6 +122,7 @@ class ProductionConfig(Config):
 class TestingConfig(Config):
     """Testing configuration"""
     TESTING = True
+    SERVE_ARENA = False
     SQLALCHEMY_DATABASE_URI = 'sqlite:///:memory:'
     SQLALCHEMY_ENGINE_OPTIONS = {}
     CACHE_TYPE = 'SimpleCache'

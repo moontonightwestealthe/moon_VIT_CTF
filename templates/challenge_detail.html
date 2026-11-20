@@ -227,11 +227,7 @@
                         <div class="mt-2">
                             {% for solver in challenge.solvers %}
                                 <span class="badge bg-secondary me-1 mb-1">
-                                    {% if solver.is_team %}
-                                        <i class="bi bi-people-fill"></i>
-                                    {% else %}
                                         <i class="bi bi-person-fill"></i>
-                                    {% endif %}
                                     {{ solver.name }}
                                 </span>
                             {% endfor %}

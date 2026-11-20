@@ -4,7 +4,7 @@ echo "BlackBox CTF Platform - Complete Reset"
 echo ""
 echo "WARNING: This will DELETE ALL DATA!"
 echo "This includes:"
-echo "  - All database data (users, teams, challenges, submissions)"
+echo "  - All database data (users, challenges, submissions)"
 echo "  - All uploaded files"
 echo "  - All logs"
 echo "  - Redis cache"
@@ -59,8 +59,6 @@ echo ""
 echo "Running database migrations..."
 
 # Pipe SQL files from the host into the DB container's mysql client (avoid running mysql inside blackbox)
-docker compose exec -T db mysql -u root -proot_password ctf_platform < migrations/add_hints_and_team_requirements.sql 2>/dev/null || true
-docker compose exec -T db mysql -u root -proot_password ctf_platform < migrations/add_team_invites_and_attempts.sql 2>/dev/null || true
 docker compose exec -T db mysql -u root -proot_password ctf_platform < migrations/add_challenge_branching.sql 2>/dev/null || true
 docker compose exec -T db mysql -u root -proot_password ctf_platform < migrations/add_ctf_control.sql 2>/dev/null || true
 docker compose exec -T db mysql -u root -proot_password ctf_platform < migrations/add_event_config.sql 2>/dev/null || true

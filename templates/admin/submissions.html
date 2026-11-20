@@ -58,7 +58,6 @@
                     <th>#</th>
                     <th>Time</th>
                     <th>User</th>
-                    <th>Team</th>
                     <th>Challenge</th>
                     <th>Type</th>
                     <th>Flag Submitted</th>
@@ -72,7 +71,6 @@
                     <td class="text-muted small">{{ s.id }}</td>
                     <td class="small text-nowrap">{{ s.submitted_at|format_datetime('%Y-%m-%d %H:%M:%S') if s.submitted_at else '-' }}</td>
                     <td>{{ s.user.username if s.user else s.user_id }}</td>
-                    <td>{{ s.team.name if s.team else '-' }}</td>
                     <td>{{ s.challenge.name if s.challenge else s.challenge_id }}</td>
                     <td>{% if s.challenge %}{% with challenge=s.challenge %}{% include 'components/challenge_type.html' %}{% endwith %}{% else %}&mdash;{% endif %}</td>
                     <td>

@@ -1,7 +1,10 @@
 from datetime import datetime
-from werkzeug.security import generate_password_hash, check_password_hash
+from flask import current_app
 from flask_login import UserMixin
 from models import db
+
+GOOGLE_DOMAIN = 'vitstudent.ac.in'
+
 
 class User(UserMixin, db.Model):
     """User model for authentication and profile"""
@@ -10,17 +13,12 @@ class User(UserMixin, db.Model):
     id = db.Column(db.Integer, primary_key=True)
     username = db.Column(db.String(80), unique=True, nullable=False, index=True)
     email = db.Column(db.String(120), unique=True, nullable=False, index=True)
-    password_hash = db.Column(db.String(255), nullable=False)
+    google_sub = db.Column(db.String(255), unique=True)
     
     # User info
     full_name = db.Column(db.String(120))
-    is_admin = db.Column(db.Boolean, default=False)
+    admin_granted = db.Column('is_admin', db.Boolean, default=False)
     is_active = db.Column(db.Boolean, default=True)
-    is_verified = db.Column(db.Boolean, default=False)
-    
-    # Team relationship - nullable to break circular dependency
-    team_id = db.Column(db.Integer, db.ForeignKey('teams.id', use_alter=True, name='fk_user_team'), nullable=True)
-    is_team_captain = db.Column(db.Boolean, default=False)
     
     # Timestamps & Tracking
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
@@ -31,18 +29,16 @@ class User(UserMixin, db.Model):
     submissions = db.relationship('Submission', backref='user', lazy='dynamic', cascade='all, delete-orphan')
     solves = db.relationship('Solve', backref='user', lazy='dynamic', cascade='all, delete-orphan')
     
-    def set_password(self, password):
-        """Hash and set password"""
-        self.password_hash = generate_password_hash(password)
-    
-    def check_password(self, password):
-        """Check if password matches hash"""
-        return check_password_hash(self.password_hash, password)
-    
-    def get_team(self):
-        """Get user's team"""
-        from models.team import Team
-        return Team.query.get(self.team_id) if self.team_id else None
+    @property
+    def is_configured_admin(self):
+        return self.email in current_app.config['GOOGLE_ADMIN_EMAILS']
+
+    @property
+    def is_admin(self):
+        return bool(self.google_sub and (self.admin_granted or self.is_configured_admin))
+
+    def get_id(self):
+        return f'{self.id}:{self.google_sub}'
     
     def get_score(self):
         """Calculate user's total score dynamically (solves - hint costs)
@@ -50,23 +46,11 @@ class User(UserMixin, db.Model):
         For dynamic challenges: Recalculates based on current challenge value
         For static challenges: Uses stored points_earned
         """
-        if self.team_id:
-            team = self.get_team()
-            return team.get_score() if team else 0
-        else:
-            # Sum solve points (recalculated for dynamic challenges)
-            solve_points = sum([solve.get_current_points() for solve in self.solves])
-            
-            # Subtract hint costs
-            from models.hint import HintUnlock
-            hint_costs = db.session.query(db.func.sum(HintUnlock.cost_paid)).filter(
-                HintUnlock.user_id == self.id,
-                HintUnlock.team_id == None
-            ).scalar() or 0
-            
-            # Convert Decimal to int for JSON serialization
-            total = int(solve_points) - int(hint_costs)
-            return total
+        from models.hint import HintUnlock
+
+        solve_points = sum(solve.get_current_points() for solve in self.solves)
+        hint_costs = db.session.query(db.func.sum(HintUnlock.cost_paid)).filter_by(user_id=self.id).scalar() or 0
+        return int(solve_points) - int(hint_costs)
     
     def get_solves_count(self):
         """Get number of challenges solved (excludes manual adjustments)"""
@@ -83,8 +67,6 @@ class User(UserMixin, db.Model):
             'username': self.username,
             'full_name': self.full_name,
             'is_admin': self.is_admin,
-            'team_id': self.team_id,
-            'is_team_captain': self.is_team_captain,
             'score': self.get_score(),
             'solves': self.get_solves_count(),
             'created_at': self.created_at.isoformat() if self.created_at else None

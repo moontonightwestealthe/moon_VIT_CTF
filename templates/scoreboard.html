@@ -2,7 +2,7 @@
 {% block title %}Leaderboard - {{ ctf_name }}{% endblock %}
 {% block content %}
 <div class="leaderboard-heading">
-    <div><p class="eyebrow">CYSCOM / competition standings</p><h1 class="mb-2">Leaderboard</h1><p class="text-muted mb-0">Current rankings &middot; {% if teams_enabled %}teams{% else %}individuals{% endif %}</p></div>
+    <div><p class="eyebrow">CyberArena / competition standings</p><h1 class="mb-2">Leaderboard</h1><p class="text-muted mb-0">Current rankings &middot; individuals</p></div>
     <div class="leaderboard-tools">
         <div class="connection-status" id="scoreboardStatus" hidden data-state="loading"><span class="live-dot" aria-hidden="true"></span><span id="scoreboardStatusText">Connecting&hellip;</span></div>
         <label for="standingsView" class="visually-hidden">Standings view</label><select id="standingsView" class="form-select"><option value="top">Top 100</option><option value="nearby">Near my rank</option></select>
@@ -14,9 +14,9 @@
     <img class="leaderboard-mark" src="{{ url_for('static', filename='images/cyscom-logo.webp') }}" alt="" aria-hidden="true">
     <div class="leaderboard-panel">
         <div class="table-responsive">
-            <table class="table scoreboard-table mb-0" id="scoreboardTable" data-entrant-id="{{ current_user.team_id if teams_enabled else current_user.id }}" data-is-admin="{{ 'true' if current_user.is_admin else 'false' }}">
+            <table class="table scoreboard-table mb-0" id="scoreboardTable" data-entrant-id="{{ current_user.id }}" data-is-admin="{{ 'true' if current_user.is_admin else 'false' }}">
                 <caption class="visually-hidden">Current competition standings, ranked by score.</caption>
-                <thead><tr><th scope="col">Rank</th><th scope="col">{% if teams_enabled %}Team{% else %}Participant{% endif %}</th><th scope="col" class="text-end">Score</th><th scope="col" class="text-center">Solves</th></tr></thead>
+                <thead><tr><th scope="col">Rank</th><th scope="col">Participant</th><th scope="col" class="text-end">Score</th><th scope="col" class="text-center">Solves</th></tr></thead>
                 <tbody id="scoreboardBody"><tr><td colspan="4" class="text-center py-5 text-muted">Loading rankings&hellip;</td></tr></tbody>
             </table>
         </div>

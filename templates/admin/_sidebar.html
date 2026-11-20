@@ -1,6 +1,6 @@
 <!-- Admin Sidebar Component -->
 <div class="admin-sidebar p-3">
-    <h5 class="mb-3">Admin Menu</h5>
+    <h2 class="arena-console-heading">Admin console</h2>
     <nav class="nav flex-column">
         <a href="{{ url_for('admin.dashboard') }}" class="admin-nav-link {% if request.endpoint == 'admin.dashboard' %}active{% endif %}">
             <i class="bi bi-speedometer2"></i> Dashboard
@@ -19,14 +19,8 @@
         <a href="{{ url_for('admin.manage_users') }}" class="admin-nav-link {% if request.endpoint == 'admin.manage_users' %}active{% endif %}">
             <i class="bi bi-people"></i> Users
         </a>
-        <a href="{{ url_for('admin.manage_teams') }}" class="admin-nav-link {% if request.endpoint == 'admin.manage_teams' %}active{% endif %}">
-            <i class="bi bi-people-fill"></i> Teams
-        </a>
         <a href="{{ url_for('admin.manage_notifications') }}" class="admin-nav-link {% if request.endpoint == 'admin.manage_notifications' %}active{% endif %}">
             <i class="bi bi-bell"></i> Notifications
-        </a>
-        <a href="{{ url_for('admin.flag_abuse') }}" class="admin-nav-link {% if request.endpoint == 'admin.flag_abuse' %}active{% endif %}">
-            <i class="bi bi-shield-exclamation"></i> Flag Sharing
         </a>
         <a href="{{ url_for('admin.hint_logs') }}" class="admin-nav-link {% if request.endpoint == 'admin.hint_logs' %}active{% endif %}">
             <i class="bi bi-journal-text"></i> Hint Logs

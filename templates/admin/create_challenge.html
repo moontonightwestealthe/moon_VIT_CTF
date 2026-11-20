@@ -105,13 +105,6 @@
                                     </div>
                                 </div>
                                 <div class="col-md-2 mb-3">
-                                    <label for="detect_regex_sharing" class="form-label">Monitor Regex Sharing</label>
-                                    <div class="form-check form-switch mt-2">
-                                        <input class="form-check-input" type="checkbox" id="detect_regex_sharing" name="detect_regex_sharing" value="true">
-                                        <label class="form-check-label" for="detect_regex_sharing">Detect exact matches</label>
-                                    </div>
-                                </div>
-                                <div class="col-md-2 mb-3">
                                     <label for="flag_case_sensitive" class="form-label">Case Sensitive</label>
                                     <select class="form-select" id="flag_case_sensitive" name="flag_case_sensitive">
                                         <option value="true">Yes</option>
@@ -176,7 +169,7 @@
                             
                             <div class="alert alert-info mb-0" role="alert">
                                 <i class="bi bi-info-circle"></i>
-                                <strong>Dynamic Scoring:</strong> Challenge points decrease as more teams solve it. 
+                                <strong>Dynamic Scoring:</strong> Challenge points decrease as more participants solve it.
                                 Points decay from <strong>Initial</strong> to <strong>Minimum</strong> over <strong>Decay Solves</strong> number of solves.
                             </div>
                         </div>
@@ -213,13 +206,6 @@
                                         <option value="false">No</option>
                                     </select>
                                 </div>
-                                <div class="col-md-2 mb-3">
-                                    <label for="requires_team" class="form-label">Requires Team</label>
-                                    <select class="form-select" id="requires_team" name="requires_team">
-                                        <option value="false">No</option>
-                                        <option value="true">Yes</option>
-                                    </select>
-                                </div>
                             </div>
                             {% if act_system_enabled %}
                             <div class="row">
@@ -235,7 +221,7 @@
                                         <option value="ACT V">ACT V</option>
                                     </select>
                                     <div class="form-text">
-                                        When this challenge is solved, the selected ACT will become visible to the user/team
+                                        When this challenge is solved, the selected ACT will become visible to the participant
                                     </div>
                                 </div>
                             </div>
@@ -317,7 +303,7 @@
                                 <div class="mt-3">
                                     <label for="docker_flag_path" class="form-label">Flag File Path (optional)</label>
                                     <input type="text" class="form-control" id="docker_flag_path" name="docker_flag_path" placeholder="/flag.txt or /home/ctfuser/flag.txt">
-                                    <div class="form-text">If provided, this path will be written with a per-team dynamic flag when the container starts.</div>
+                                    <div class="form-text">If provided, this path will be written with a per-participant dynamic flag when the container starts.</div>
                                 </div>
                             </div>
                         </div>

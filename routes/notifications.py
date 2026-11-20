@@ -4,6 +4,7 @@ from models.notification import Notification
 from models.notification_read import NotificationRead
 from models import db
 from services.websocket import WebSocketService
+from security_utils import CSRFProtection
 
 notifications_bp = Blueprint('notifications', __name__, url_prefix='/api')
 
@@ -49,6 +50,7 @@ def get_notifications():
 
 @notifications_bp.route('/notifications/<int:notif_id>/read', methods=['POST'])
 @login_required
+@CSRFProtection.csrf_protect()
 def mark_notification_read(notif_id):
     """Mark a notification as read for the current user"""
     notif = Notification.query.get_or_404(notif_id)

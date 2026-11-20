@@ -33,68 +33,12 @@ def ensure_docker_schema():
         "ALTER TABLE users ADD COLUMN IF NOT EXISTS last_ip_address VARCHAR(45) DEFAULT NULL;",
     ]
     
-    # Create flag_abuse_attempts table if not exists
-    create_tables = [
-        """
-        CREATE TABLE IF NOT EXISTS flag_abuse_attempts (
-            id INT AUTO_INCREMENT PRIMARY KEY,
-            user_id INT NOT NULL,
-            team_id INT NULL,
-            challenge_id INT NOT NULL,
-            submitted_flag VARCHAR(512) NOT NULL,
-            actual_team_id INT NULL,
-            actual_user_id INT NULL,
-            ip_address VARCHAR(45) NULL,
-            timestamp DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            severity VARCHAR(20) DEFAULT 'warning',
-            notes TEXT NULL,
-            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
-            FOREIGN KEY (team_id) REFERENCES teams(id) ON DELETE CASCADE,
-            FOREIGN KEY (challenge_id) REFERENCES challenges(id) ON DELETE CASCADE,
-            FOREIGN KEY (actual_team_id) REFERENCES teams(id) ON DELETE SET NULL,
-            FOREIGN KEY (actual_user_id) REFERENCES users(id) ON DELETE SET NULL,
-            INDEX idx_user_id (user_id),
-            INDEX idx_team_id (team_id),
-            INDEX idx_challenge_id (challenge_id),
-            INDEX idx_timestamp (timestamp)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-        """,
-        """
-        CREATE TABLE IF NOT EXISTS audit_logs (
-            id INT AUTO_INCREMENT PRIMARY KEY,
-            user_id INT NULL,
-            team_id INT NULL,
-            ip_address VARCHAR(45) NOT NULL,
-            action VARCHAR(50) NOT NULL,
-            details JSON NULL,
-            user_agent VARCHAR(255) NULL,
-            timestamp DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
-            FOREIGN KEY (team_id) REFERENCES teams(id) ON DELETE CASCADE,
-            INDEX idx_user_id (user_id),
-            INDEX idx_team_id (team_id),
-            INDEX idx_ip_address (ip_address),
-            INDEX idx_timestamp (timestamp)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-        """
-    ]
-
-    # Step 1: ensure all ORM-defined tables exist first so that FK parents
-    # (users, teams, challenges) are present before we run raw CREATE TABLE
-    # statements that reference them as foreign keys.
     db.create_all()
 
-    # Use a context manager to guarantee the connection is always released,
-    # even if an exception occurs mid-migration.
-    with db.engine.connect() as conn:
-        # Create IP-logging tables (must come after db.create_all)
-        for stmt in create_tables:
-            try:
-                conn.execute(text(stmt))
-                conn.commit()
-            except Exception as exc:
-                logger.warning("audit schema: CREATE TABLE skipped (%s)", exc)
+    from scripts.individual_schema import ensure_individual_schema
+    ensure_individual_schema()
 
+    with db.engine.connect() as conn:
         # Idempotent column additions for existing tables
         for stmt in alter_statements:
             try:

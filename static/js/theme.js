@@ -5,7 +5,8 @@ window.BlackBoxThemes = (() => {
     const apply = value => {
         const theme = normalize(value);
         document.documentElement.dataset.theme = theme;
-        document.documentElement.dataset.bsTheme = theme === 'paper' ? 'light' : 'dark';
+        const isAdminPage = location.pathname.startsWith('/admin');
+        document.documentElement.dataset.bsTheme = theme === 'paper' && !isAdminPage ? 'light' : 'dark';
         const selector = document.getElementById('adminThemeSelect');
         if (selector) selector.value = theme;
         return theme;
@@ -17,7 +18,7 @@ window.BlackBoxThemes = (() => {
         selector.value = document.documentElement.dataset.theme;
         selector.addEventListener('change', () => {
             apply(selector.value);
-            document.getElementById('adminThemeNotice').textContent = 'Preview only. Save Background Theme to apply this palette to the whole site.';
+            document.getElementById('adminThemeNotice').textContent = 'Save Background Theme to apply this palette to the participant site.';
         });
     });
     return { apply };

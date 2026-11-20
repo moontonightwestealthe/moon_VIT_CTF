@@ -4,7 +4,7 @@ from tests.test_ui import UIFlows
 from tests.ui_fixture import seed, app, Settings
 from models import db
 from models.submission import Solve
-from models.team import Team
+from models.user import User
 from services.standings import set_frozen
 from services.cache import cache_service
 from services.websocket import socketio, WebSocketService
@@ -24,7 +24,7 @@ class CompetitionWorkspace(unittest.TestCase):
         live.get_received('/live')
         with app.app_context():
             set_frozen(True)
-            db.session.add(Solve(user_id=2, team_id=1, challenge_id=1, points_earned=100, is_first_blood=True))
+            db.session.add(Solve(user_id=2, challenge_id=1, points_earned=100, is_first_blood=True))
             db.session.commit()
             cache_service.invalidate_scoreboard()
             WebSocketService.emit_scoreboard_update([{'score': 100}])
@@ -40,33 +40,31 @@ class CompetitionWorkspace(unittest.TestCase):
             login_user(db.session.get(User, 2))
             handle_request_scoreboard()
             self.assertEqual(emit.call_args.args[1][0]['score'], 0)
-        self.client.get('/logout')
+        self.client.post('/logout', headers={'X-CSRF-Token': self.client.get('/api/session').json['csrf_token']})
         self.login(admin=True)
         row = self.client.get('/scoreboard/api/data').json[0]
         self.assertEqual((row['score'], row['first_bloods']), (100, 1))
         with app.app_context():
             set_frozen(False)
-        self.client.get('/logout')
+        self.client.post('/logout', headers={'X-CSRF-Token': self.client.get('/api/session').json['csrf_token']})
         self.login()
         self.assertEqual(self.client.get('/scoreboard/api/data').json[0]['score'], 100)
         live.disconnect(namespace='/live')
 
-    def test_nearby_beyond_top_100_and_solo_mode(self):
+    def test_nearby_beyond_top_100(self):
         with app.app_context():
             for i in range(105):
-                team = Team(name=f'Ranked {i}', invite_code=f'TEST{i}', captain_id=1)
-                db.session.add(team)
+                participant = User(username=f'ranked-{i}', email=f'ranked-{i}@vitstudent.ac.in')
+                db.session.add(participant)
                 db.session.flush()
-                db.session.add(Solve(user_id=1, team_id=team.id, points_earned=10))
+                db.session.add(Solve(user_id=participant.id, points_earned=10))
             db.session.commit()
         self.login()
         self.assertEqual(len(self.client.get('/scoreboard/api/data').json), 100)
         nearby = self.client.get('/scoreboard/api/data?nearby=1').json
-        self.assertEqual(nearby[-1]['id'], 1)
-        self.assertEqual(nearby[-1]['rank'], 106)
-        with app.app_context():
-            Settings.set('teams_enabled', False, 'bool')
-        self.assertTrue(any(row['id'] == 2 for row in self.client.get('/scoreboard/api/data?nearby=1').json))
+        self.assertEqual(nearby[-1]['id'], 2)
+        self.assertEqual(nearby[-1]['rank'], 107)
+        self.assertEqual(self.client.get('/scoreboard/api/view').json['nearby'], nearby)
 
     def test_status_and_hidden_scoreboard(self):
         self.assertEqual(self.client.get('/api/competition-status').status_code, 302)

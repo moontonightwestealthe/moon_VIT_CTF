@@ -10,8 +10,6 @@ class Submission(db.Model):
     # Relationships
     user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False, index=True)
     challenge_id = db.Column(db.Integer, db.ForeignKey('challenges.id'), nullable=False, index=True)
-    team_id = db.Column(db.Integer, db.ForeignKey('teams.id'), nullable=True, index=True)
-    team = db.relationship('Team', backref=db.backref('sub_entries', lazy=True), lazy=True)
     
     # Submission details
     submitted_flag = db.Column(db.String(255), nullable=False)
@@ -26,7 +24,6 @@ class Submission(db.Model):
             'id': self.id,
             'user_id': self.user_id,
             'username': self.user.username if self.user else None,
-            'team_name': self.team.name if self.team else None,
             'challenge_id': self.challenge_id,
             'challenge_name': self.challenge.name if self.challenge else None,
             'submitted_flag': self.submitted_flag,
@@ -55,7 +52,6 @@ class Solve(db.Model):
     user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True, index=True)
     challenge_id = db.Column(db.Integer, db.ForeignKey('challenges.id'), nullable=True, index=True)  # None for manual adjustments
     flag_id = db.Column(db.Integer, db.ForeignKey('challenge_flags.id'), nullable=True)  # Which flag was used
-    team_id = db.Column(db.Integer, db.ForeignKey('teams.id'), nullable=True, index=True)
     
     # Solve details
     points_earned = db.Column(db.Integer, nullable=False)  # Points at time of solve (for reference/manual adjustments)
@@ -65,10 +61,9 @@ class Solve(db.Model):
     # Timestamp
     solved_at = db.Column(db.DateTime, default=datetime.utcnow, index=True)
     
-    # Unique constraint: one solve per user/team per challenge
+    # Unique constraint: one solve per user per challenge
     __table_args__ = (
         db.UniqueConstraint('user_id', 'challenge_id', name='unique_user_challenge'),
-        db.UniqueConstraint('team_id', 'challenge_id', name='unique_team_challenge'),
     )
     
     def get_current_points(self):
@@ -111,7 +106,6 @@ class Solve(db.Model):
             'id': self.id,
             'user_id': self.user_id,
             'challenge_id': self.challenge_id,
-            'team_id': self.team_id,
             'points_earned': self.points_earned,
             'solved_at': self.solved_at.isoformat() if self.solved_at else None
         }

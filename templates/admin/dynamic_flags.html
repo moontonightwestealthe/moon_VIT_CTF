@@ -25,9 +25,6 @@
 
         <div class="alert alert-info">
             <i class="bi bi-info-circle"></i>
-            <strong>About Dynamic Flags:</strong> Each team gets a unique flag for each challenge with Docker containers. 
-            Flags are generated when the container starts and are valid only for that team's active container instance.
-            This prevents flag sharing between teams and ensures fairness.
         </div>
 
         <!-- Statistics Cards -->
@@ -82,7 +79,7 @@
                             <tr>
                                 <th>ID</th>
                                 <th>Challenge</th>
-                                <th>Team / User</th>
+                                <th>Participant</th>
                                 <th>Status</th>
                                 <th>Dynamic Flag</th>
                                 <th>Flag Sources</th>
@@ -104,15 +101,8 @@
                                     </small>
                                 </td>
                                 <td>
-                                    {% if data.team_name != 'Solo' %}
-                                        <i class="bi bi-people"></i> <strong>{{ data.team_name }}</strong>
-                                        <br>
-                                    {% endif %}
                                     <i class="bi bi-person"></i> {{ data.username }}
                                     <br>
-                                    <small class="text-muted">
-                                        Team ID: {{ data.container.team_id or 'N/A' }}
-                                    </small>
                                 </td>
                                 <td>
                                     <span class="badge 
@@ -142,16 +132,6 @@
                                             <i class="bi bi-clipboard"></i>
                                         </button>
                                     </div>
-                                    {% if data.flag_metadata %}
-                                    <small class="text-muted d-block mt-1">
-                                        Challenge: {{ data.flag_metadata.challenge_id }} | 
-                                        {% if data.flag_metadata.is_team_flag %}
-                                            Team: {{ data.flag_metadata.team_id }}
-                                        {% else %}
-                                            User: {{ data.flag_metadata.get('user_id', 'N/A') }}
-                                        {% endif %}
-                                    </small>
-                                    {% endif %}
                                     {% if not data.is_consistent %}
                                     <div class="alert alert-warning alert-sm mt-2 mb-0 p-2">
                                         <i class="bi bi-exclamation-triangle"></i> 
@@ -215,36 +195,7 @@
                     <i class="bi bi-question-circle"></i> How Dynamic Flags Work
                 </h5>
             </div>
-            <div class="card-body">
-                <h6><i class="bi bi-1-circle"></i> Generation</h6>
-                <ul>
-                    <li>Each team gets a unique flag when they start a container</li>
-                    <li>Flag format: <code>PREFIX{base64(challenge_id:team_id:random)}</code></li>
-                    <li>Random component (0-1999) ensures uniqueness even if teams restart simultaneously</li>
-                </ul>
-
-                <h6><i class="bi bi-2-circle"></i> Storage</h6>
-                <ul>
-                    <li><strong>Database:</strong> Stored in <code>container_instances.dynamic_flag</code> column</li>
-                    <li><strong>Cache Mapping:</strong> <code>dynamic_flag_mapping:challenge_id:team_id</code> (24h TTL)</li>
-                    <li><strong>Session Cache:</strong> <code>dynamic_flag:session_id</code> (container lifetime TTL)</li>
-                </ul>
-
-                <h6><i class="bi bi-3-circle"></i> Validation</h6>
-                <ul>
-                    <li>When a team submits a flag, system checks if it matches their active container's flag</li>
-                    <li>Flag is invalid after container expires or is terminated</li>
-                    <li>Each team can only submit their own team's flag (cross-team submission is detected as abuse)</li>
-                </ul>
-
-                <h6><i class="bi bi-4-circle"></i> Fairness Guarantees</h6>
-                <ul>
-                    <li><strong>Uniqueness:</strong> Random component prevents collisions</li>
-                    <li><strong>Team-scoped:</strong> Flag tied to team_id, not sharable across teams</li>
-                    <li><strong>Time-bound:</strong> Flag only valid while container is active</li>
-                    <li><strong>Abuse Detection:</strong> System logs attempts to submit other team's flags</li>
-                </ul>
-            </div>
+            <div class="card-body"><p>Docker flags are generated with HMAC for each participant and challenge. Use this console to inspect stored values and test a specific container flag.</p></div>
         </div>
     </div>
 </div>
@@ -371,7 +322,7 @@ function checkUniqueness() {
             const uniqueFlagsCount = document.getElementById('unique-flags-count');
             
             uniqueFlagsCount.textContent = data.unique_flags;
-            collisionsCount.textContent = data.duplicates_found + data.team_collisions_found;
+            collisionsCount.textContent = data.duplicates_found;
             
             let message = '';
             let alertClass = 'alert-success';
@@ -380,7 +331,6 @@ function checkUniqueness() {
                 message = ` <strong>All Clear!</strong><br>`;
                 message += ` All ${data.total_active_containers} active containers have unique flags<br>`;
                 message += ` No duplicate flags detected<br>`;
-                message += ` No team collisions detected<br>`;
                 message += `<strong>System is robust and fair!</strong>`;
             } else {
                 alertClass = 'alert-danger';
@@ -395,10 +345,6 @@ function checkUniqueness() {
                     }
                 }
                 
-                if (data.team_collisions_found > 0) {
-                    message += `<br><strong>🚨 Team Collisions: ${data.team_collisions_found}</strong><br>`;
-                    message += `Different teams have the same flag for the same challenge!<br>`;
-                }
             }
             
             resultsDiv.className = `alert ${alertClass}`;
@@ -426,7 +372,6 @@ function showDetails(containerId) {
             'Container Name': container.container.container_name,
             'Docker Container ID': container.container.container_id,
             'Challenge': container.challenge_name,
-            'Team': container.team_name,
             'User': container.username,
             'Status': container.container.status,
             'Dynamic Flag': container.expected_flag,
@@ -435,7 +380,6 @@ function showDetails(containerId) {
             'Flag in Session Cache': container.flag_in_session_cache,
             'Flag Sources': container.flag_sources,
             'Is Consistent': container.is_consistent,
-            'Flag Metadata': container.flag_metadata,
             'Created At': container.container.created_at,
             'Expires At': container.container.expires_at,
             'Remaining Time': container.remaining_time,

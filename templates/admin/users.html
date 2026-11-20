@@ -26,7 +26,6 @@
                                 <th>Username</th>
                                 <th>Full Name</th>
                                 <th>Email</th>
-                                <th>Team</th>
                                 <th>Score</th>
                                 <th>Admin</th>
                                 <th>Status</th>
@@ -38,9 +37,6 @@
                             <tr id="user-{{ user.id }}">
                                 <td>
                                     <strong>{{ user.username }}</strong>
-                                    {% if user.is_team_captain %}
-                                    <i class="bi bi-shield-fill text-warning" title="Team Captain"></i>
-                                    {% endif %}
                                 </td>
                                 <td>
                                     {% if user.full_name %}
@@ -50,16 +46,6 @@
                                     {% endif %}
                                 </td>
                                 <td>{{ user.email }}</td>
-                                <td>
-                                    {% if user.team %}
-                                    <a href="{{ url_for('teams.view_team', team_id=user.team.id) }}">
-                                        {{ user.team.name }}
-                                    </a>
-                                    {% else %}
-                                    <span class="text-muted">-</span>
-                                    {% endif %}
-                                </td>
-                                <td>
                                     <span class="badge bg-primary">{{ user.get_score() }}</span>
                                     <a href="{{ url_for('admin.user_activity', user_id=user.id) }}" 
                                        class="btn btn-sm btn-link p-0 ms-1" 
@@ -67,7 +53,7 @@
                                         <i class="bi bi-eye"></i>
                                     </a>
                                     <button class="btn btn-sm btn-link p-0 ms-1" 
-                                            onclick='showScoreModal({{ user.id }}, {{ user.username|tojson }}, {{ user.get_score() }}, "user")'
+                                            onclick='showScoreModal({{ user.id }}, {{ user.username|tojson }}, {{ user.get_score() }})'
                                             title="Quick Edit Score">
                                         <i class="bi bi-pencil-square"></i>
                                     </button>
@@ -89,7 +75,7 @@
                                         <button type="button" class="btn btn-outline-primary" 
                                                 onclick="toggleAdmin({{ user.id }})" 
                                                 title="Toggle Admin"
-                                                {% if user.id == current_user.id %}disabled{% endif %}>
+                                                {% if user.id == current_user.id or user.is_configured_admin or not user.google_sub %}disabled{% endif %}>
                                             <i class="bi bi-shield"></i>
                                         </button>
                                         <button type="button" class="btn btn-outline-warning" 
@@ -195,23 +181,21 @@
 
 <script>
 let currentTargetId = null;
-let currentTargetType = null;
 let scoreModal = null;
 
 document.addEventListener('DOMContentLoaded', function() {
     scoreModal = new bootstrap.Modal(document.getElementById('scoreModal'));
 });
 
-function showScoreModal(id, name, currentScore, type) {
+function showScoreModal(id, name, currentScore) {
     currentTargetId = id;
-    currentTargetType = type;
     document.getElementById('target-name').textContent = name;
     document.getElementById('current-score').textContent = currentScore;
     document.getElementById('points-delta').value = 0;
     document.getElementById('points-reason').value = '';
     
     // Load solve history
-    loadSolveHistory(id, type);
+    loadSolveHistory(id);
     
     scoreModal.show();
 }
@@ -220,10 +204,8 @@ function setPointsDelta(value) {
     document.getElementById('points-delta').value = value;
 }
 
-function loadSolveHistory(id, type) {
-    const endpoint = type === 'user' 
-        ? `/admin/users/${id}/solves`
-        : `/admin/teams/${id}/solves`;
+function loadSolveHistory(id) {
+    const endpoint = `/admin/users/${id}/solves`;
     
     fetchWithCSRF(endpoint)
         .then(response => response.json())
@@ -311,11 +293,8 @@ function adjustPoints() {
         return;
     }
     
-    const endpoint = currentTargetType === 'user' 
-        ? `/admin/users/${currentTargetId}/adjust-points`
-        : `/admin/teams/${currentTargetId}/adjust-points`;
     
-    fetchWithCSRF(endpoint, {
+    fetchWithCSRF(`/admin/users/${currentTargetId}/adjust-points`, {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json'
@@ -332,7 +311,7 @@ function adjustPoints() {
             // Update current score display
             document.getElementById('current-score').textContent = data.new_score;
             // Reload solve history
-            loadSolveHistory(currentTargetId, currentTargetType);
+            loadSolveHistory(currentTargetId);
             // Reset form
             document.getElementById('points-delta').value = 0;
             document.getElementById('points-reason').value = '';

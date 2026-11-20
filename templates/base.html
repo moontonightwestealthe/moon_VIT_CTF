@@ -1,6 +1,7 @@
 ﻿<!DOCTYPE html>
 {% set site_theme = settings.get('site_theme', 'default') %}
-<html lang="en" data-bs-theme="{{ 'light' if site_theme == 'paper' else 'dark' }}" data-theme="{{ site_theme }}">
+{% set admin_page = request.path.startswith('/admin') %}
+<html lang="en" data-bs-theme="{{ 'light' if site_theme == 'paper' and not admin_page else 'dark' }}" data-theme="{{ site_theme }}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -15,9 +16,10 @@
     <!-- Custom CSS -->
     <link href="{{ url_for('static', filename='css/design.css') }}" rel="stylesheet">
 
+    <link href="{{ url_for('static', filename='css/arena-console.css') }}" rel="stylesheet">
     <script src="{{ url_for('static', filename='js/theme.js') }}"></script>
     <!-- Custom Background Theme -->
-    {% if settings.get('custom_background_enabled') and settings.get('custom_background_css') %}
+    {% if not admin_page and settings.get('custom_background_enabled') and settings.get('custom_background_css') %}
     <style id="custom-background-theme">
         {{ settings.get('custom_background_css') | safe }}
     </style>
@@ -25,8 +27,10 @@
 
     {% block extra_css %}{% endblock %}
 </head>
-<body class="{{ 'admin-page' if request.path.startswith('/admin') else '' }}" data-custom-background="{{ 'true' if settings.get('custom_background_enabled') and settings.get('custom_background_css') else 'false' }}">
+<body class="{{ 'admin-page' if admin_page else '' }}" data-custom-background="{{ 'true' if not admin_page and settings.get('custom_background_enabled') and settings.get('custom_background_css') else 'false' }}">
+    {% if not admin_page %}
     <div class="technology-background" aria-hidden="true" style="background-image: url('{{ url_for('static', filename='images/background.png') }}')"></div>
+    {% endif %}
     <a href="#main-content" class="skip-link">Skip to content</a>
     <!-- Navigation -->
     <nav class="navbar navbar-expand-lg navbar-dark">
@@ -38,10 +42,8 @@
                          height="30"
                          class="d-inline-block align-top me-2"
                          >
-                {% else %}
-                    <img src="{{ url_for('static', filename='images/cyscom-logo.webp') }}" alt="CYSCOM">
                 {% endif %}
-                {{ ctf_name }}
+                <span class="arena-wordmark">CYBER<span>ARENA</span></span>
             </a>
             <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
                 <span class="navbar-toggler-icon"></span>
@@ -61,13 +63,6 @@
                             {% if not scoreboard_visible and current_user.is_admin %}
                             <span class="badge bg-warning text-dark" style="font-size: 0.65rem;">Hidden</span>
                             {% endif %}
-                        </a>
-                    </li>
-                    {% endif %}
-                    {% if teams_enabled %}
-                    <li class="nav-item">
-                        <a class="nav-link" href="{{ url_for('teams.list_teams') }}">
-                            <i class="bi bi-people"></i> Teams
                         </a>
                     </li>
                     {% endif %}
@@ -99,22 +94,14 @@
                             </a>
                             <ul class="dropdown-menu dropdown-menu-end">
                                 <li><a class="dropdown-item" href="{{ url_for('auth.profile') }}">Profile</a></li>
-                                {% if teams_enabled and current_user.team_id %}
-                                <li><a class="dropdown-item" href="{{ url_for('teams.view_team', team_id=current_user.team_id) }}">My Team</a></li>
-                                {% endif %}
                                 <li><hr class="dropdown-divider"></li>
-                                <li><a class="dropdown-item" href="{{ url_for('auth.logout') }}">Logout</a></li>
+                                <li><form method="post" action="{{ url_for('auth.logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="dropdown-item">Sign out</button></form></li>
                             </ul>
                         </li>
                     {% else %}
                         <li class="nav-item">
                             <a class="btn btn-outline-primary nav-auth" href="{{ url_for('auth.login') }}">Login</a>
                         </li>
-                        {% if registration_enabled %}
-                        <li class="nav-item">
-                            <a class="btn btn-primary nav-auth" href="{{ url_for('auth.register') }}">Register</a>
-                        </li>
-                        {% endif %}
                     {% endif %}
                 </ul>
             </div>

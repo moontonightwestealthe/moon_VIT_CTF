@@ -1,307 +1,211 @@
-from flask import Blueprint, render_template, redirect, url_for, flash, request
-from flask_login import login_user, logout_user, login_required, current_user
-from models import db
-from models.user import User
-from datetime import datetime
-from utils.audit import log_audit_event
 import re
-from utils.email import send_email, generate_confirmation_token, verify_token
-from flask import current_app
+from datetime import datetime
+from urllib.parse import unquote, urlsplit
+from uuid import uuid4
+
+from authlib.integrations.flask_client import OAuth
+from authlib.integrations.base_client import OAuthError
+from flask import Blueprint, current_app, flash, get_flashed_messages, jsonify, redirect, render_template, request, session, url_for
+from flask_login import current_user, login_required, login_user, logout_user
+from joserfc.errors import JoseError
+from requests.exceptions import RequestException
+from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
+
+from models import db
+from models.user import GOOGLE_DOMAIN, User
+from routes.arena import arena_page
+from security_utils import CSRFProtection
+from utils.audit import log_audit_event
+
 
 auth_bp = Blueprint('auth', __name__)
+oauth = OAuth()
+oauth.register(
+    'google',
+    server_metadata_url='https://accounts.google.com/.well-known/openid-configuration',
+    client_kwargs={'scope': 'openid email profile', 'code_challenge_method': 'S256', 'default_timeout': 10},
+)
 
-@auth_bp.route('/login', methods=['GET', 'POST'])
-def login():
-    """Login page and handler"""
-    if current_user.is_authenticated:
-        return redirect(url_for('index'))
-    
-    if request.method == 'POST':
-        username = request.form.get('username')
-        password = request.form.get('password')
-        remember = request.form.get('remember', False)
-        
-        if not username or not password:
-            flash('Please fill in all fields', 'error')
-            return render_template('login.html')
-        
-        user = User.query.filter_by(username=username).first()
-        
-        if user and user.check_password(password):
-            if not user.is_active:
-                flash('Your account has been deactivated', 'error')
-                return render_template('login.html')
-                
-            from models.settings import Settings
-            require_verification = Settings.get('require_email_verification', True)
-            
-            if require_verification and not getattr(user, 'is_verified', True):
-                flash('Please verify your email address before logging in. Check your inbox.', 'error')
-                return render_template('login.html', unverified_email=user.email)
-            
-            login_user(user, remember=remember)
+
+def google_login_configured():
+    secret = current_app.secret_key
+    if not current_app.testing and (
+        not secret or len(secret) < 32 or secret.startswith(('dev-secret-key', 'change-this'))
+    ):
+        return False
+    return all(current_app.config.get(key) for key in (
+        'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'GOOGLE_REDIRECT_URI',
+    ))
+
+
+def _local_next(value):
+    if not value:
+        return None
+    decoded = unquote(value)
+    if (not decoded.startswith('/') or decoded.startswith('//') or '\\' in decoded
+            or any(ord(char) < 32 for char in decoded)):
+        return None
+    return value if not urlsplit(decoded).netloc else None
+
+
+def _google_identity(claims):
+    if not claims or claims.get('email_verified') is not True or claims.get('hd') != GOOGLE_DOMAIN:
+        return None
+    email = claims.get('email')
+    subject = claims.get('sub')
+    if not isinstance(email, str) or len(email) > 120 or not isinstance(subject, str) or not 0 < len(subject) <= 255:
+        return None
+    email = email.lower()
+    if not re.fullmatch(r'[a-z0-9._%+\-]+@vitstudent\.ac\.in', email):
+        return None
+    return subject, email
+
+
+def _sign_in_google_user(subject, email, name):
+    # Google subject identifies returning users. A verified Workspace address can
+    # claim a matching old participant row once, retaining its ID and progress.
+    for _ in range(3):
+        user = User.query.filter_by(google_sub=subject).first()
+        email_matches = User.query.filter(func.lower(User.email) == email).limit(2).all()
+        if len(email_matches) > 1:
+            return None
+        existing = next(iter(email_matches), None)
+        if existing and (existing.google_sub not in (None, subject) or (user and user.id != existing.id)):
+            return None
+        user = user or existing
+        try:
+            if user is None:
+                username = email.split('@', 1)[0][:80]
+                if User.query.filter_by(username=username).first():
+                    username = f'{username[:67]}-{uuid4().hex[:12]}'
+                user = User(username=username, email=email, google_sub=subject)
+                db.session.add(user)
+            elif not user.is_active:
+                return None
+            elif user.google_sub is None:
+                linked = User.query.filter_by(id=user.id, google_sub=None).update(
+                    {User.google_sub: subject, User.admin_granted: False}
+                )
+                if not linked:
+                    db.session.rollback()
+                    continue
+
+            user.email = email
+            if isinstance(name, str) and name.strip():
+                user.full_name = name.strip()[:120]
             user.last_login = datetime.utcnow()
             user.last_ip_address = request.remote_addr
             db.session.commit()
-            
-            log_audit_event(user_id=user.id, team_id=user.team_id, action='LOGIN_SUCCESS')
-            
-            next_page = request.args.get('next')
-            if next_page and next_page.startswith('/') and not next_page.startswith('//') and '\\' not in next_page:
-                return redirect(next_page)
-            
-            # Redirect based on admin status
-            if user.is_admin:
-                return redirect(url_for('admin.dashboard'))
-            else:
-                return redirect(url_for('challenges.list_challenges'))
-        else:
-            log_audit_event(action='LOGIN_FAILED', details={'username': username})
-            flash('Invalid username or password', 'error')
-    
-    return render_template('login.html')
+            return user
+        except IntegrityError:
+            db.session.rollback()
+    return None
 
 
-@auth_bp.route('/register', methods=['GET', 'POST'])
-def register():
-    """Registration page and handler"""
+@auth_bp.get('/login')
+def login():
     if current_user.is_authenticated:
         return redirect(url_for('index'))
-    
-    # Check if registration is enabled (check database settings first, then config)
+    return arena_page() or render_template('login.html', google_enabled=google_login_configured(),
+                                          next_page=_local_next(request.args.get('next')))
+
+
+@auth_bp.get('/api/session')
+def session_info():
     from models.settings import Settings
-    registration_enabled = Settings.get('allow_registration', True)
-    
-    if not registration_enabled:
-        flash('Registration is currently disabled. Please contact an administrator.', 'error')
-        return redirect(url_for('auth.login'))
-    
-    if request.method == 'POST':
-        username = request.form.get('username')
-        email = request.form.get('email')
-        password = request.form.get('password')
-        confirm_password = request.form.get('confirm_password')
-        full_name = request.form.get('full_name')
-        
-        # Validation
-        if not all([username, email, password, confirm_password]):
-            flash('Please fill in all required fields', 'error')
-            return render_template('register.html')
-            
-        # Validate username (alphanumeric and underscore only, 3-30 chars)
-        if not re.match(r'^[a-zA-Z0-9_]{3,30}$', username):
-            flash('Username must be 3-30 characters long and contain only letters, numbers, and underscores', 'error')
-            return render_template('register.html')
-            
-        # Validate email format
-        if not re.match(r'^[\w\.-]+@[\w\.-]+\.\w+$', email):
-            flash('Please enter a valid email address', 'error')
-            return render_template('register.html')
-        
-        if password != confirm_password:
-            flash('Passwords do not match', 'error')
-            return render_template('register.html')
-        
-        if len(password) < 6:
-            flash('Password must be at least 6 characters long', 'error')
-            return render_template('register.html')
-        
-        # Check if user already exists
-        if User.query.filter_by(username=username).first():
-            flash('Username already taken', 'error')
-            return render_template('register.html')
-        
-        if User.query.filter_by(email=email).first():
-            flash('Email already registered', 'error')
-            return render_template('register.html')
-        
-        # Create new user
-        user = User(
-            username=username,
-            email=email,
-            full_name=full_name
-        )
-        user.set_password(password)
-        
-        db.session.add(user)
-        # TOCTOU FIX: Two concurrent registrations with the same username/email
-        # can both pass the existence checks above. Catch IntegrityError from the
-        # DB UNIQUE constraint and return a friendly message instead of a 500.
-        try:
-            db.session.commit()
-        except Exception as commit_err:
-            db.session.rollback()
-            err_msg = str(commit_err).lower()
-            if 'unique' in err_msg or 'duplicate' in err_msg or 'integrity' in err_msg:
-                flash('Username or email already taken. Please try a different one.', 'error')
-                return render_template('register.html')
-            raise
-        
-        # Send verification email if required
-        from models.settings import Settings
-        require_verification = Settings.get('require_email_verification', True)
-        if require_verification:
-            try:
-                token = generate_confirmation_token(user.email)
-                base_url = Settings.get('base_url', '')
-                if base_url:
-                    verify_url = f"{base_url.rstrip('/')}{url_for('auth.verify_email', token=token)}"
-                else:
-                    verify_url = url_for('auth.verify_email', token=token, _external=True)
-                    
-                html = f'<p>Welcome to {current_app.config.get("CTF_NAME", "the CTF")}!</p><p>Please verify your email by clicking the link below:</p><p><a href="{verify_url}" style="display:inline-block;padding:10px 20px;background-color:#667eea;color:white;text-decoration:none;border-radius:5px;font-weight:bold;">Verify Email Address</a></p>'
-                
-                import gevent
-                from utils.email import send_email_async
-                app = current_app._get_current_object()
-                gevent.spawn(send_email_async, app, user.email, 'Verify your email address', html)
-                flash('Registration successful! A verification email has been sent to your address. Please verify before logging in.', 'success')
-            except Exception as e:
-                current_app.logger.error(f"Error preparing verification email: {e}")
-                flash('Registration successful, but there was an unexpected error preparing the email system.', 'warning')
-        else:
-            flash('Registration successful! Please login.', 'success')
-        
-        log_audit_event(user_id=user.id, action='REGISTER')
-        
-        # Clear any stale session cookies. This prevents an issue where testing with 
-        # database resets causes old session cookies to instantly log the user in 
-        # (since the new user gets the same database ID as the old deleted one).
-        logout_user()
-        
-        return redirect(url_for('auth.login'))
-    
-    return render_template('register.html')
+
+    messages = get_flashed_messages(with_categories=True) if request.args.get('messages') else []
+    user = None
+    if current_user.is_authenticated:
+        user = {
+            'id': current_user.id, 'username': current_user.username, 'email': current_user.email,
+            'full_name': current_user.full_name, 'is_admin': current_user.is_admin,
+            'created_at': current_user.created_at.isoformat() if current_user.created_at else None,
+        }
+    logo = Settings.get('ctf_logo', '')
+    event = {
+        'name': Settings.get('ctf_name', current_app.config['CTF_NAME']),
+        'description': Settings.get('ctf_description', current_app.config['CTF_DESCRIPTION']),
+        'logo': url_for('serve_logo', filename=logo) if logo else None,
+        'scoreboard_visible': Settings.get('scoreboard_visible', True, type='bool'),
+        'theme': Settings.get('site_theme', 'default'),
+        'background_css': Settings.get('custom_background_css', '')
+        if Settings.get('custom_background_enabled', False, type='bool') else '',
+    }
+    response = jsonify(user=user, csrf_token=CSRFProtection.generate_csrf_token(),
+                       google_enabled=google_login_configured(), messages=messages, event=event)
+    response.headers['Cache-Control'] = 'no-store'
+    return response
 
 
-@auth_bp.route('/logout')
+@auth_bp.get('/auth/google')
+def google_login():
+    if current_user.is_authenticated:
+        return redirect(url_for('index'))
+    if not google_login_configured():
+        return redirect(url_for('auth.login'))
+    session['google_next'] = _local_next(request.args.get('next'))
+    try:
+        return oauth.google.authorize_redirect(current_app.config['GOOGLE_REDIRECT_URI'],
+                                               hd=GOOGLE_DOMAIN, prompt='select_account')
+    except (OAuthError, RequestException, ValueError):
+        flash('Google sign-in is temporarily unavailable. Please try again.', 'error')
+        return redirect(url_for('auth.login'))
+
+
+@auth_bp.get('/auth/google/callback')
+def google_callback():
+    if not google_login_configured():
+        return redirect(url_for('auth.login'))
+    next_page = session.pop('google_next', None)
+    try:
+        claims = oauth.google.authorize_access_token().get('userinfo')
+    except (OAuthError, JoseError, RequestException, ValueError):
+        claims = None
+
+    identity = _google_identity(claims)
+    if not identity:
+        log_audit_event(action='LOGIN_FAILED')
+        flash(f'Sign in with a verified Google Workspace account at @{GOOGLE_DOMAIN}.', 'error')
+        return redirect(url_for('auth.login'))
+
+    user = _sign_in_google_user(*identity, claims.get('name'))
+    if user is None:
+        log_audit_event(action='LOGIN_FAILED')
+        flash('This account cannot sign in. Contact an event administrator.', 'error')
+        return redirect(url_for('auth.login'))
+
+    session.clear()
+    login_user(user)
+    log_audit_event(user_id=user.id, action='LOGIN_SUCCESS')
+    destination = 'admin.dashboard' if user.is_admin else 'challenges.list_challenges'
+    return redirect(next_page or url_for(destination))
+
+
+@auth_bp.post('/logout')
 @login_required
+@CSRFProtection.csrf_protect()
 def logout():
-    """Logout handler"""
-    _user_id = current_user.id
-    _team_id = current_user.team_id
+    user_id = current_user.id
     logout_user()
-    log_audit_event(user_id=_user_id, team_id=_team_id, action='LOGOUT')
+    session.clear()
+    log_audit_event(user_id=user_id, action='LOGOUT')
     flash('You have been logged out', 'info')
     return redirect(url_for('index'))
 
 
-@auth_bp.route('/profile')
+@auth_bp.get('/profile')
+@auth_bp.get('/api/profile', defaults={'as_json': True}, endpoint='profile_data')
 @login_required
-def profile():
-    """User profile page"""
+def profile(as_json=False):
     from services.scoring import ScoringService
-    
+
+    if not as_json:
+        page = arena_page()
+        if page is not None:
+            return page
     progress = ScoringService.get_user_progress(current_user.id)
-    
+    if as_json:
+        return jsonify(progress)
     return render_template('profile.html', user=current_user, progress=progress)
-
-
-@auth_bp.route('/verify-email/<token>')
-def verify_email(token):
-    email = verify_token(token, salt='email-confirm-salt')
-    if not email:
-        flash('The verification link is invalid or has expired.', 'error')
-        return redirect(url_for('auth.login'))
-        
-    user = User.query.filter_by(email=email).first()
-    if not user:
-        flash('User not found.', 'error')
-        return redirect(url_for('auth.login'))
-        
-    if getattr(user, 'is_verified', False):
-        flash('Account already verified. Please login.', 'success')
-    else:
-        user.is_verified = True
-        db.session.commit()
-        log_audit_event(user_id=user.id, action='EMAIL_VERIFIED')
-        flash('You have successfully verified your email! You can now login.', 'success')
-        
-    return redirect(url_for('auth.login'))
-
-
-@auth_bp.route('/resend-verification', methods=['POST'])
-def resend_verification():
-    email = request.form.get('email')
-    user = User.query.filter_by(email=email).first()
-    if user and not getattr(user, 'is_verified', True):
-        token = generate_confirmation_token(user.email)
-        from models.settings import Settings
-        base_url = Settings.get('base_url', '')
-        if base_url:
-            verify_url = f"{base_url.rstrip('/')}{url_for('auth.verify_email', token=token)}"
-        else:
-            verify_url = url_for('auth.verify_email', token=token, _external=True)
-            
-        html = f'<p>Please verify your email by clicking the link below:</p><p><a href="{verify_url}" style="display:inline-block;padding:10px 20px;background-color:#667eea;color:white;text-decoration:none;border-radius:5px;font-weight:bold;">Verify Email Address</a></p>'
-        
-        import gevent
-        from utils.email import send_email_async
-        app = current_app._get_current_object()
-        gevent.spawn(send_email_async, app, user.email, 'Verify your email address', html)
-        flash('Verification email resent. Please check your inbox.', 'success')
-    else:
-        flash('Invalid request or user already verified.', 'error')
-    return redirect(url_for('auth.login'))
-
-
-@auth_bp.route('/forgot-password', methods=['GET', 'POST'])
-def forgot_password():
-    if current_user.is_authenticated:
-        return redirect(url_for('index'))
-        
-    if request.method == 'POST':
-        email = request.form.get('email')
-        user = User.query.filter_by(email=email).first()
-        if user:
-            token = generate_confirmation_token(user.email)
-            from models.settings import Settings
-            base_url = Settings.get('base_url', '')
-            if base_url:
-                reset_url = f"{base_url.rstrip('/')}{url_for('auth.reset_password', token=token)}"
-            else:
-                reset_url = url_for('auth.reset_password', token=token, _external=True)
-                
-            html = f'<p>To reset your password, click the link below:</p><p><a href="{reset_url}" style="display:inline-block;padding:10px 20px;background-color:#667eea;color:white;text-decoration:none;border-radius:5px;font-weight:bold;">Reset Password</a></p>'
-            import gevent
-            from utils.email import send_email_async
-            app = current_app._get_current_object()
-            gevent.spawn(send_email_async, app, user.email, 'Password Reset Request', html)
-        
-        flash('If an account exists with that email, a password reset link has been sent.', 'info')
-        return redirect(url_for('auth.login'))
-        
-    return render_template('forgot_password.html')
-
-
-@auth_bp.route('/reset-password/<token>', methods=['GET', 'POST'])
-def reset_password(token):
-    if current_user.is_authenticated:
-        return redirect(url_for('index'))
-        
-    email = verify_token(token, salt='email-confirm-salt')
-    if not email:
-        flash('The password reset link is invalid or has expired.', 'error')
-        return redirect(url_for('auth.login'))
-        
-    if request.method == 'POST':
-        password = request.form.get('password')
-        confirm_password = request.form.get('confirm_password')
-        
-        if not password or password != confirm_password:
-            flash('Passwords do not match or are empty', 'error')
-            return render_template('reset_password.html', token=token)
-            
-        if len(password) < 6:
-            flash('Password must be at least 6 characters long', 'error')
-            return render_template('reset_password.html', token=token)
-            
-        user = User.query.filter_by(email=email).first()
-        if user:
-            user.set_password(password)
-            db.session.commit()
-            log_audit_event(user_id=user.id, action='PASSWORD_RESET')
-            flash('Your password has been updated! You can now login.', 'success')
-            return redirect(url_for('auth.login'))
-            
-    return render_template('reset_password.html', token=token)

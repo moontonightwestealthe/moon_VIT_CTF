@@ -8,7 +8,6 @@ class ContainerInstance(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     challenge_id = db.Column(db.Integer, db.ForeignKey('challenges.id'), nullable=False)
     user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
-    team_id = db.Column(db.Integer, db.ForeignKey('teams.id'), nullable=True)
     
     # Docker container details
     container_id = db.Column(db.String(128), nullable=False, unique=True)
@@ -41,7 +40,6 @@ class ContainerInstance(db.Model):
     # Relationships
     challenge = db.relationship('Challenge', backref='container_instances')
     user = db.relationship('User', backref='container_instances')
-    team = db.relationship('Team', backref='container_instances')
     
     def __repr__(self):
         return f'<ContainerInstance {self.container_name} (user={self.user_id}, challenge={self.challenge_id})>'
@@ -64,7 +62,6 @@ class ContainerInstance(db.Model):
             'id': self.id,
             'challenge_id': self.challenge_id,
             'user_id': self.user_id,
-            'team_id': self.team_id,
             'container_id': self.container_id,
             'container_name': self.container_name,
             'docker_image': self.docker_image,
@@ -128,13 +125,7 @@ class ContainerInstance(db.Model):
         if cached_flag:
             return cached_flag
         
-        # Try mapping cache (team-based)
-        if self.team_id:
-            team_part = f'team_{self.team_id}'
-        else:
-            team_part = f'user_{self.user_id}'
-        
-        mapping_key = f"dynamic_flag_mapping:{self.challenge_id}:{team_part}"
+        mapping_key = f"dynamic_flag_mapping:{self.challenge_id}:user_{self.user_id}"
         mapped_flag = cache_service.get(mapping_key)
         return mapped_flag
     

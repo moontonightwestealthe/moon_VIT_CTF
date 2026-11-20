@@ -27,7 +27,6 @@ def parse_args():
     p = argparse.ArgumentParser(description='Preview and optionally delete act_unlock records via direct MySQL connection')
     p.add_argument('--act', help='ACT name to filter, e.g. "ACT II"', default=None)
     p.add_argument('--user', type=int, help='User id to filter', default=None)
-    p.add_argument('--team', type=int, help='Team id to filter', default=None)
     p.add_argument('--all', action='store_true', help='Delete all matching rows (default is preview only)')
     p.add_argument('--yes-delete-all', action='store_true', help='When used with --all, skip confirmation')
     p.add_argument('--host', default=os.getenv('DATABASE_HOST', '127.0.0.1'))
@@ -46,9 +45,6 @@ def build_where_clause(args, params):
     if args.user is not None:
         where.append('user_id = %s')
         params.append(args.user)
-    if args.team is not None:
-        where.append('team_id = %s')
-        params.append(args.team)
     if where:
         return 'WHERE ' + ' AND '.join(where)
     return ''
@@ -80,7 +76,7 @@ def main():
     try:
         params = []
         where_clause = build_where_clause(args, params)
-        select_sql = f"SELECT id, act, user_id, team_id, unlocked_by_challenge_id, unlocked_at FROM act_unlocks {where_clause} ORDER BY unlocked_at;"
+        select_sql = f"SELECT id, act, user_id, unlocked_by_challenge_id, unlocked_at FROM act_unlocks {where_clause} ORDER BY unlocked_at;"
 
         with conn.cursor() as cur:
             cur.execute(select_sql, params)
@@ -92,7 +88,7 @@ def main():
 
         print(f'Found {len(rows)} record(s):')
         for r in rows:
-            print(f" - id={r['id']} act={r['act']} user_id={r['user_id']} team_id={r['team_id']} unlocked_by_challenge_id={r['unlocked_by_challenge_id']} unlocked_at={r['unlocked_at']}")
+            print(f" - id={r['id']} act={r['act']} user_id={r['user_id']} unlocked_by_challenge_id={r['unlocked_by_challenge_id']} unlocked_at={r['unlocked_at']}")
 
         if not args.all:
             print('\nPreview only. Re-run with --all to remove these records.')

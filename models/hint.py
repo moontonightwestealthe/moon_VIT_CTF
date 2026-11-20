@@ -27,23 +27,13 @@ class Hint(db.Model):
     
     def is_unlocked_by_user(self, user_id):
         """Check if hint is unlocked by user"""
-        # Explicitly filter by user_id only to avoid accidental team leakage if team_id is None
         return self.unlocks.filter(HintUnlock.user_id == user_id).first() is not None
     
-    def is_unlocked_by_team(self, team_id):
-        """Check if hint is unlocked by team"""
-        # Also check if unlocked by any user in the team (legacy support or mixed mode)
-        # But primarily check team_id
-        return self.unlocks.filter(
-            HintUnlock.team_id == team_id
-        ).first() is not None
-    
-    def can_unlock(self, user_id=None, team_id=None):
-        """Check if user/team can unlock this hint (checks prerequisites)
+    def can_unlock(self, user_id):
+        """Check if a user can unlock this hint (checks prerequisites)
         
         Args:
             user_id: User ID to check (for solo mode)
-            team_id: Team ID to check (for team mode)
             
         Returns:
             tuple: (can_unlock: bool, reason: str or None)
@@ -58,10 +48,7 @@ class Hint(db.Model):
             # Prerequisite was deleted, allow unlock
             return (True, None)
         
-        if team_id:
-            prereq_unlocked = prerequisite.is_unlocked_by_team(team_id)
-        else:
-            prereq_unlocked = prerequisite.is_unlocked_by_user(user_id)
+        prereq_unlocked = prerequisite.is_unlocked_by_user(user_id)
         
         if not prereq_unlocked:
             return (False, f'You must unlock Hint #{prerequisite.order} first')
@@ -88,13 +75,12 @@ class Hint(db.Model):
 
 
 class HintUnlock(db.Model):
-    """Track which hints have been unlocked by which users/teams"""
+    """Track which hints have been unlocked by which users"""
     __tablename__ = 'hint_unlocks'
     
     id = db.Column(db.Integer, primary_key=True)
     hint_id = db.Column(db.Integer, db.ForeignKey('hints.id', ondelete='CASCADE'), nullable=False)
     user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False)
-    team_id = db.Column(db.Integer, db.ForeignKey('teams.id', ondelete='CASCADE'), nullable=True)
     cost_paid = db.Column(db.Integer, nullable=False)  # Points deducted when unlocked
     
     # Timestamps
@@ -102,7 +88,6 @@ class HintUnlock(db.Model):
     
     # Relationships
     user = db.relationship('User', backref=db.backref('hint_unlocks', lazy='dynamic'))
-    team = db.relationship('Team', backref=db.backref('hint_unlocks', lazy='dynamic'))
     
     def __repr__(self):
         return f'<HintUnlock {self.hint_id} by User {self.user_id}>'

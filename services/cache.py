@@ -29,25 +29,9 @@ class CacheService:
         self.redis_client = redis.from_url(redis_url, decode_responses=True)
     
     # Scoreboard caching
-    def get_scoreboard(self):
-        """Get cached scoreboard"""
-        data = self.redis_client.get('scoreboard:team')
-        return json.loads(data) if data else None
-    
-    def set_scoreboard(self, scoreboard_data, ttl=60):
-        """Cache scoreboard data"""
-        self.redis_client.setex(
-            'scoreboard:team',
-            ttl,
-            json.dumps(scoreboard_data, cls=DecimalEncoder)
-        )
-    
     def invalidate_scoreboard(self):
         """Clear scoreboard cache"""
-        self.redis_client.delete('scoreboard_full_team', 'scoreboard_full_individual')
-        self.redis_client.delete('scoreboard:team')
         self.redis_client.delete('scoreboard:individual')
-        self.redis_client.delete('scoreboard_team', 'scoreboard_individual')
     
     # Challenge caching
     def get_challenge(self, challenge_id):
@@ -73,7 +57,7 @@ class CacheService:
         if keys:
             self.redis_client.delete(*keys)
     
-    # User/Team caching
+    # User caching
     def get_user_score(self, user_id):
         """Get cached user score"""
         data = self.redis_client.get(f'user:{user_id}:score')
@@ -83,27 +67,9 @@ class CacheService:
         """Cache user score"""
         self.redis_client.setex(f'user:{user_id}:score', ttl, score)
     
-    def get_team_score(self, team_id):
-        """Get cached team score"""
-        data = self.redis_client.get(f'team:{team_id}:score')
-        return int(data) if data else None
-    
-    def set_team_score(self, team_id, score, ttl=300):
-        """Cache team score"""
-        self.redis_client.setex(f'team:{team_id}:score', ttl, score)
-    
     def invalidate_user(self, user_id):
         """Clear user cache"""
         self.redis_client.delete(f'user:{user_id}:score')
-    
-    def invalidate_team(self, team_id):
-        """Clear team cache"""
-        self.redis_client.delete(f'team:{team_id}:score')
-        # Also invalidate all team members
-        from models.user import User
-        members = User.query.filter_by(team_id=team_id).all()
-        for member in members:
-            self.invalidate_user(member.id)
     
     # Stats caching
     def get_stats(self):

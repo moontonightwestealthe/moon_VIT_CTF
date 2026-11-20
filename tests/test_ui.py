@@ -16,11 +16,12 @@ class UIFlows(unittest.TestCase):
         return re.search(r'name="csrf-token" content="([^"]+)"', response.text).group(1)
 
     def login(self, admin=False):
-        response = self.client.post('/login', data={'username': 'preview-admin' if admin else 'preview-player', 'password': 'PreviewOnly123!', 'csrf_token': self.token()})
-        self.assertEqual(response.status_code, 302)
+        with self.client.session_transaction() as session:
+            session['_user_id'] = '1:fixture-admin' if admin else '2:fixture-player'
+            session['_fresh'] = True
 
     def test_public_pages_and_assets(self):
-        for path in ['/', '/login', '/register', '/forgot-password', '/about', '/static/js/theme.js', '/static/js/app.js', '/static/js/notifications.js', '/static/js/scoreboard.js', '/static/css/design.css', '/static/images/cyscom-logo.webp', '/static/vendor/bootstrap.min.css']:
+        for path in ['/', '/login', '/about', '/api/session', '/static/js/theme.js', '/static/js/app.js', '/static/js/notifications.js', '/static/js/scoreboard.js', '/static/css/design.css', '/static/images/cyscom-logo.webp', '/static/vendor/bootstrap.min.css']:
             with self.subTest(path=path):
                 self.assertEqual(self.client.get(path).status_code, 200)
         error_response = self.client.get('/requirements')
@@ -39,14 +40,14 @@ class UIFlows(unittest.TestCase):
 
     def test_player_pages(self):
         self.login()
-        for path in ['/', '/challenges/', '/challenges/1', '/profile', '/teams/', '/teams/1', '/teams/create', '/teams/join', '/scoreboard/', '/api/notifications']:
+        for path in ['/', '/challenges/', '/challenges/1', '/profile', '/challenges/api/catalog', '/challenges/1/api', '/scoreboard/', '/api/notifications']:
             with self.subTest(path=path):
                 response = self.client.get(path, follow_redirects=True)
                 self.assertEqual(response.status_code, 200, response.text[:200])
 
     def test_admin_pages(self):
         self.login(admin=True)
-        endpoints = ['admin.dashboard', 'admin.manage_challenges', 'admin.create_challenge', 'admin.manage_branching', 'admin.manage_users', 'admin.manage_teams', 'admin.manage_notifications', 'admin.flag_abuse', 'admin.hint_logs', 'admin.backups', 'admin.settings']
+        endpoints = ['admin.dashboard', 'admin.manage_challenges', 'admin.create_challenge', 'admin.manage_branching', 'admin.manage_users', 'admin.manage_notifications', 'admin.hint_logs', 'admin.dynamic_flags_monitor', 'admin.docker_status', 'admin.backups', 'admin.settings']
         with app.test_request_context():
             paths = [url_for(endpoint) for endpoint in endpoints]
         for path in paths + ['/admin/challenges/1/edit']:
@@ -65,10 +66,24 @@ class UIFlows(unittest.TestCase):
         response = self.client.post('/challenges/1/submit', data={'flag': 'incorrect'}, headers=headers)
         self.assertFalse(response.json['success'])
         from services.cache import cache_service
-        cache_service.redis_client.delete('solve_lock:1:1')
+        cache_service.redis_client.delete('solve_lock:1:2')
         response = self.client.post('/challenges/1/submit', data={'flag': 'CYSCOM{local_preview}'}, headers=headers)
         self.assertTrue(response.json['success'], response.json)
         self.assertEqual(self.client.get('/scoreboard/api/data').json[0]['score'], 100)
+
+    def test_dynamic_container_flags_are_scoped_to_the_participant(self):
+        from models import db
+        from models.challenge import Challenge
+        from services.container_manager import container_orchestrator
+
+        with app.app_context():
+            challenge = db.session.get(Challenge, 1)
+            challenge.docker_enabled = True
+            player_flag = container_orchestrator._generate_dynamic_flag(challenge, user_id=2)
+            other_flag = container_orchestrator._generate_dynamic_flag(challenge, user_id=1)
+            self.assertNotEqual(player_flag, other_flag)
+            self.assertIsNotNone(challenge.check_flag(player_flag, user_id=2))
+            self.assertIsNone(challenge.check_flag(other_flag, user_id=2))
 
     def test_countdown_and_event_status(self):
         self.login()
@@ -94,13 +109,13 @@ class UIFlows(unittest.TestCase):
         with app.test_request_context(), patch('services.websocket.emit') as emit:
             handle_request_scoreboard()
             emit.assert_called_once_with('scoreboard_update', [])
-        self.client.get('/logout')
+        self.client.post('/logout', headers={'X-CSRF-Token': self.client.get('/api/session').json['csrf_token']})
         self.login(admin=True)
-        self.assertEqual(len(self.client.get('/scoreboard/api/data').json), 1)
+        self.assertEqual(len(self.client.get('/scoreboard/api/data').json), 2)
         with app.test_request_context(), patch('services.websocket.emit') as emit:
-            login_user(User.query.filter_by(is_admin=True).first())
+            login_user(User.query.filter_by(google_sub='fixture-admin').first())
             handle_request_scoreboard()
-            self.assertEqual(len(emit.call_args.args[1]), 1)
+            self.assertEqual(len(emit.call_args.args[1]), 2)
         with app.app_context(), patch.object(socketio, 'emit') as emit:
             WebSocketService.emit_scoreboard_update([{'name': 'Private ranking'}])
             self.assertEqual(emit.call_args.kwargs.get('to'), 'scoreboard_admin')
@@ -108,12 +123,12 @@ class UIFlows(unittest.TestCase):
     def test_top_rankings_do_not_truncate_the_full_leaderboard(self):
         self.login()
         from models import db
-        from models.team import Team
+        from models.user import User
         with app.app_context():
-            db.session.add(Team(name='Second team', invite_code='SECOND12'))
+            db.session.add(User(username='third', email='third@vitstudent.ac.in'))
             db.session.commit()
         self.assertEqual(len(self.client.get('/scoreboard/api/top/1').json), 1)
-        self.assertEqual(len(self.client.get('/scoreboard/api/data').json), 2)
+        self.assertEqual(len(self.client.get('/scoreboard/api/data').json), 3)
 
     def test_notification_read_action(self):
         from models import db
@@ -208,6 +223,6 @@ class SubmissionChallengeTypeUI(unittest.TestCase):
         self.assertIn('Challenge Type', export.text)
         self.assertIn('Dynamic', export.text)
         self.assertEqual(len(export.text.strip().splitlines()), 2)
-        self.client.get('/logout')
+        self.client.post('/logout', headers={'X-CSRF-Token': self.client.get('/api/session').json['csrf_token']})
         self.login()
         self.assertEqual(self.client.get('/admin/submissions').status_code, 302)

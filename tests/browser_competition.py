@@ -1,5 +1,4 @@
 """Workspace checks after browser_ui.py has solved the preview challenge."""
-from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 from browser_ui import BASE, login
 
@@ -28,7 +27,7 @@ with sync_playwright() as p:
     login(admin, 'preview-admin')
     player.goto(BASE + '/scoreboard/')
     player.select_option('#standingsView', 'nearby')
-    expect(player.locator('.own-standing')).to_contain_text('Packet Inspectors')
+    expect(player.locator('.own-standing')).to_contain_text('preview-player')
     expect(player.locator('.first-blood')).to_contain_text('1 first blood')
     admin.goto(BASE + '/admin/settings')
     admin.check('#scoreboard_frozen')
@@ -36,7 +35,7 @@ with sync_playwright() as p:
     expect(player.locator('#freezeNotice')).to_be_visible(timeout=20000)
     expect(player.locator('#scoreboardStatus')).to_be_hidden()
     expect(player.locator('.standings-summary')).to_have_count(0)
-    assert player.locator('.leaderboard-stage').evaluate('(el) => getComputedStyle(el).backgroundColor') == 'rgb(21, 31, 46)'
+    assert player.locator('.leaderboard-stage').evaluate('(el) => getComputedStyle(el).backgroundColor') == 'rgb(10, 16, 20)'
     expect(player.locator('.leaderboard-mark')).to_be_visible()
     player.screenshot(path='artifacts/ui/standings-frozen-mobile.png', full_page=True)
     admin.goto(BASE + '/scoreboard/')

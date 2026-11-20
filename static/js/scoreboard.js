@@ -23,10 +23,10 @@ document.addEventListener('DOMContentLoaded', () => {
             const rank = row.insertCell(); rank.className = 'rank-cell'; rank.textContent = entry.rank ?? index + 1;
             if (entry.rank >= 1 && entry.rank <= 3) rank.classList.add(`rank-${entry.rank}`);
             const name = row.insertCell();
-            const label = document.createElement('div'); label.className = 'team-name'; label.textContent = entry.name || 'Unnamed participant'; name.append(label);
+            const label = document.createElement('div'); label.className = 'entrant-name'; label.textContent = entry.name || 'Unnamed participant'; name.append(label);
             if (row.classList.contains('own-standing')) { const you = document.createElement('small'); you.textContent = 'Your entry'; name.append(you); }
             if (entry.first_bloods) { const first = document.createElement('div'); first.className = 'first-blood'; first.textContent = `${entry.first_bloods} first blood${entry.first_bloods === 1 ? '' : 's'}`; name.append(first); }
-            if (entry.affiliation) { const affiliation = document.createElement('div'); affiliation.className = 'team-affiliation'; affiliation.textContent = entry.affiliation; name.append(affiliation); }
+            if (entry.affiliation) { const affiliation = document.createElement('div'); affiliation.className = 'entrant-affiliation'; affiliation.textContent = entry.affiliation; name.append(affiliation); }
             const score = row.insertCell(); score.className = `score-cell${entry.score < 0 ? ' text-danger' : ''}`; score.textContent = entry.score ?? 0;
             const solves = row.insertCell(); solves.className = 'solves-cell'; solves.textContent = entry.solves ?? 0;
         });

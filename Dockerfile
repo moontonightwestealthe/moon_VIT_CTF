@@ -1,3 +1,10 @@
+FROM node:22-bookworm-slim AS arena-build
+WORKDIR /build/arena
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+COPY frontend/ ./
+RUN npm run build
+
 FROM python:3.11-slim-bookworm AS build
 
 WORKDIR /opt/blackbox
@@ -50,6 +57,8 @@ COPY --from=build /opt/venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 
 COPY . .
+COPY --from=arena-build /build/arena/dist /opt/arena/dist
+ENV ARENA_DIST=/opt/arena/dist
 
 RUN useradd -m -u 1001 blackbox
 

@@ -29,8 +29,6 @@ class Challenge(db.Model):
     # Path inside container where the flag file should be written (e.g. /flag.txt)
     docker_flag_path = db.Column(db.String(256), nullable=True)
     # Monitoring
-    # If True, detect exact identical submissions of regex-derived flags across teams
-    detect_regex_sharing = db.Column(db.Boolean, default=False)
     
     # Scoring
     initial_points = db.Column(db.Integer, nullable=False, default=500)
@@ -44,12 +42,11 @@ class Challenge(db.Model):
     unlocks_act = db.Column(db.String(20), nullable=True)  # Which ACT this challenge unlocks when solved
     is_enabled = db.Column(db.Boolean, default=True)  # Temporarily disable challenge
     is_dynamic = db.Column(db.Boolean, default=True)  # Use dynamic scoring
-    requires_team = db.Column(db.Boolean, default=False)  # Require user to be in a team to solve
     
     # Metadata
     author = db.Column(db.String(100))
     difficulty = db.Column(db.String(20))  # easy, medium, hard
-    max_attempts = db.Column(db.Integer, default=0)  # Max attempts per team/user (0=unlimited)
+    max_attempts = db.Column(db.Integer, default=0)  # Max attempts per user (0=unlimited)
     
     # Timestamps
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
@@ -103,19 +100,18 @@ class Challenge(db.Model):
     
     def get_solves_count(self):
         """Get number of solves (excludes manual adjustments)"""
-        return self.solves.filter(db.text('challenge_id IS NOT NULL')).count()
+        return self.solves.filter(db.text('user_id IS NOT NULL')).count()
     
     def get_submissions_count(self):
         """Get total number of submissions"""
         return self.submissions.count()
     
-    def check_flag(self, submitted_flag, team_id=None, user_id=None):
+    def check_flag(self, submitted_flag, user_id=None):
         """Check if submitted flag is correct (checks all flags for this challenge)
         
         Args:
             submitted_flag: The flag string submitted by the user
-            team_id: Optional team_id for dynamic flag validation
-            user_id: Optional user_id for dynamic flag validation (when not in a team)
+            user_id: Optional user_id for dynamic flag validation
         
         Returns:
             Flag object if match found, True for legacy flags, or None if no match
@@ -126,54 +122,45 @@ class Challenge(db.Model):
         # Get all flags for this challenge
         flags = ChallengeFlag.query.filter_by(challenge_id=self.id).all()
         
-        # Check each flag (pass team_id and user_id for template-based flags)
+        # Check configured flags.
         for flag in flags:
-            if flag.check_flag(submitted_flag, team_id=team_id, user_id=user_id):
+            if flag.check_flag(submitted_flag):
                 return flag  # Return the matching flag object
         
         # Check dynamic flags if docker is enabled
-        if self.docker_enabled and (team_id or user_id):
-            # Build the cache key for this team/user's dynamic flag
-            if team_id:
-                team_part = f'team_{team_id}'
-            elif user_id:
-                team_part = f'user_{user_id}'
-            else:
-                team_part = None
+        if self.docker_enabled and user_id:
+            cache_key = f"dynamic_flag_mapping:{self.id}:user_{user_id}"
+            expected_flag = cache_service.get(cache_key)
             
-            if team_part:
-                cache_key = f"dynamic_flag_mapping:{self.id}:{team_part}"
-                expected_flag = cache_service.get(cache_key)
+            if expected_flag:
+                case_sens = getattr(self, 'flag_case_sensitive', True)
+                flag_matched = verify_hmac_flag(submitted_flag, self.id, None, user_id)
+                if not flag_matched:
+                    # Fallback: plain equality for flags generated before HMAC system
+                    flag_matched = (submitted_flag == expected_flag)
+                    if not flag_matched and not case_sens:
+                        flag_matched = (submitted_flag.lower() == expected_flag.lower())
                 
-                if expected_flag:
-                    case_sens = getattr(self, 'flag_case_sensitive', True)
-                    flag_matched = verify_hmac_flag(submitted_flag, self.id, team_id, user_id)
-                    if not flag_matched:
-                        # Fallback: plain equality for flags generated before HMAC system
-                        flag_matched = (submitted_flag == expected_flag)
-                        if not flag_matched and not case_sens:
-                            flag_matched = (submitted_flag.lower() == expected_flag.lower())
-                    
-                    if flag_matched:
-                        # Return a lightweight Flag-like object instead of boolean True.
-                        # Downstream code expects an object with certain attributes
-                        # (e.g., id, is_regex, is_case_sensitive, flag_value, points_override,
-                        # unlocks_challenge_id). Returning a small object prevents
-                        # AttributeError/TypeError when attributes are accessed.
+                if flag_matched:
+                    # Return a lightweight Flag-like object instead of boolean True.
+                    # Downstream code expects an object with certain attributes
+                    # (e.g., id, is_regex, is_case_sensitive, flag_value, points_override,
+                    # unlocks_challenge_id). Returning a small object prevents
+                    # AttributeError/TypeError when attributes are accessed.
 
-                        class _DynamicFlagMatch:
-                            def __init__(self, value, case_sensitive):
-                                self.id = None
-                                self.is_regex = False
-                                # Use challenge-level case sensitivity as best-effort
-                                self.is_case_sensitive = case_sensitive
-                                self.flag_value = value
-                                self.points_override = None
-                                self.unlocks_challenge_id = None
-                                self.flag_label = None
+                    class _DynamicFlagMatch:
+                        def __init__(self, value, case_sensitive):
+                            self.id = None
+                            self.is_regex = False
+                            # Use challenge-level case sensitivity as best-effort
+                            self.is_case_sensitive = case_sensitive
+                            self.flag_value = value
+                            self.points_override = None
+                            self.unlocks_challenge_id = None
+                            self.flag_label = None
 
-                        return _DynamicFlagMatch(submitted_flag, case_sens)
-        
+                    return _DynamicFlagMatch(submitted_flag, case_sens)
+
         # Legacy support: check old flag column if no flags defined
         if not flags and self.flag:
             if self.flag_case_sensitive:
@@ -189,12 +176,8 @@ class Challenge(db.Model):
         """Check if challenge is solved by user"""
         return self.solves.filter_by(user_id=user_id).first() is not None
     
-    def is_solved_by_team(self, team_id):
-        """Check if challenge is solved by team"""
-        return self.solves.filter_by(team_id=team_id).first() is not None
-    
-    def is_unlocked_for_user(self, user_id, team_id=None):
-        """Check if challenge is unlocked for user/team based on prerequisites and flags"""
+    def is_unlocked_for_user(self, user_id):
+        """Check if challenge is unlocked for user based on prerequisites and flags"""
         from models.branching import ChallengePrerequisite, ChallengeUnlock
         
         # If not hidden, it's always unlocked
@@ -213,39 +196,17 @@ class Challenge(db.Model):
                 return True  # No prerequisites defined, so unlocked
             
             for prereq in prerequisites:
-                # Check if prerequisite is solved by user or team
-                if team_id:
-                    if not prereq.prerequisite_challenge.is_solved_by_team(team_id):
-                        return False
-                else:
-                    if not prereq.prerequisite_challenge.is_solved_by_user(user_id):
-                        return False
-            
+                if not prereq.prerequisite_challenge.is_solved_by_user(user_id):
+                    return False
             return True  # All prerequisites met
         
         # Check flag unlock mode
         if self.unlock_mode == 'flag_unlock':
-            # Check if challenge was unlocked by a flag
-            query = ChallengeUnlock.query.filter(ChallengeUnlock.challenge_id == self.id)
-            
-            if team_id:
-                # If in a team, check if unlocked by user OR by team
-                query = query.filter(
-                    db.or_(
-                        ChallengeUnlock.user_id == user_id,
-                        ChallengeUnlock.team_id == team_id
-                    )
-                )
-            else:
-                # If solo, ONLY check user_id (ignore team_id=None records from other solo users)
-                query = query.filter(ChallengeUnlock.user_id == user_id)
-                
-            unlock = query.first()
-            return unlock is not None
+            return ChallengeUnlock.query.filter_by(challenge_id=self.id, user_id=user_id).first() is not None
         
         return False
     
-    def get_missing_prerequisites(self, user_id, team_id=None):
+    def get_missing_prerequisites(self, user_id):
         """Get list of prerequisite challenges that are not yet solved"""
         from models.branching import ChallengePrerequisite
         
@@ -256,12 +217,8 @@ class Challenge(db.Model):
         missing = []
         
         for prereq in prerequisites:
-            if team_id:
-                if not prereq.prerequisite_challenge.is_solved_by_team(team_id):
-                    missing.append(prereq.prerequisite_challenge)
-            else:
-                if not prereq.prerequisite_challenge.is_solved_by_user(user_id):
-                    missing.append(prereq.prerequisite_challenge)
+            if not prereq.prerequisite_challenge.is_solved_by_user(user_id):
+                missing.append(prereq.prerequisite_challenge)
         
         return missing
     
@@ -289,8 +246,6 @@ class Challenge(db.Model):
             'docker_image': self.docker_image,
             'docker_connection_info': self.docker_connection_info,
             'docker_flag_path': self.docker_flag_path,
-            'detect_regex_sharing': self.detect_regex_sharing,
-            'requires_team': self.requires_team,
             'unlocks_act': self.unlocks_act
         }
         

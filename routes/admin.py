@@ -4,7 +4,6 @@ from functools import wraps
 from datetime import datetime
 from models import db
 from models.user import User
-from models.team import Team
 from models.challenge import Challenge
 from models.submission import Submission, Solve
 from models.file import ChallengeFile
@@ -15,6 +14,7 @@ from services.file_storage import file_storage
 import json
 from models.notification import Notification
 from services.websocket import WebSocketService
+from security_utils import CSRFProtection
 
 admin_bp = Blueprint('admin', __name__, url_prefix='/admin')
 
@@ -37,14 +37,14 @@ def dashboard():
     # Get statistics
     stats = {
         'users': User.query.count(),
-        'teams': Team.query.count(),
         'challenges': Challenge.query.count(),
         'submissions': Submission.query.count(),
-        'solves': Solve.query.filter(Solve.challenge_id.isnot(None)).count()
+        'solves': Solve.query.filter(Solve.challenge_id.isnot(None), Solve.user_id.isnot(None)).count()
     }
     
     # Recent activity
-    recent_solves = Solve.query.order_by(Solve.solved_at.desc()).limit(10).all()
+    recent_solves = Solve.query.filter(Solve.challenge_id.isnot(None), Solve.user_id.isnot(None)) \
+        .order_by(Solve.solved_at.desc()).limit(10).all()
     
     return render_template('admin/dashboard.html', stats=stats, recent_solves=recent_solves)
 
@@ -107,16 +107,13 @@ def create_challenge():
             max_attempts=int(data.get('max_attempts', 0)),
             is_visible=data.get('is_visible') == 'true',
             is_dynamic=data.get('is_dynamic') == 'true',
-            requires_team=data.get('requires_team') == 'true',
             author=data.get('author'),
             difficulty=data.get('difficulty'),
             unlocks_act=unlocks_act_value,
             # Docker fields
             docker_enabled=data.get('docker_enabled') == 'true',
             docker_image=data.get('docker_image') if data.get('docker_enabled') == 'true' else None,
-            docker_connection_info=data.get('docker_connection_info') if data.get('docker_enabled') == 'true' else None,
-            docker_flag_path=data.get('docker_flag_path') if data.get('docker_enabled') == 'true' else None,
-            detect_regex_sharing=data.get('detect_regex_sharing') == 'true'
+            docker_connection_info=data.get('docker_connection_info') if data.get('docker_enabled') == 'true' else None
         )
         
         db.session.add(challenge)
@@ -291,7 +288,6 @@ def edit_challenge(challenge_id):
         challenge.max_attempts = int(data.get('max_attempts', 0))
         challenge.is_visible = data.get('is_visible') == 'true'
         challenge.is_dynamic = data.get('is_dynamic') == 'true'
-        challenge.requires_team = data.get('requires_team') == 'true'
         challenge.author = data.get('author')
         challenge.difficulty = data.get('difficulty')
         challenge.unlocks_act = (data.get('unlocks_act') if data.get('unlocks_act') else None) if act_system_enabled else None
@@ -313,8 +309,6 @@ def edit_challenge(challenge_id):
             challenge.docker_image = None
             challenge.docker_connection_info = None
 
-        # Regex sharing detection toggle
-        challenge.detect_regex_sharing = data.get('detect_regex_sharing') == 'true'
         
         # Update primary flag in challenge_flags table
         primary_flag = ChallengeFlag.query.filter_by(
@@ -613,14 +607,6 @@ def delete_challenge(challenge_id):
     except Exception as e:
         current_app.logger.warning(f"Error cleaning up container records for challenge {challenge_id}: {e}")
 
-    # Step 7b: Remove any flag abuse records referencing this challenge
-    try:
-        from models.flag_abuse import FlagAbuseAttempt
-        FlagAbuseAttempt.query.filter_by(challenge_id=challenge_id).delete()
-    except Exception:
-        pass
-    
-    # Step 8: Delete associated files from filesystem
     file_storage.delete_challenge_files(challenge_id)
     
     # Step 9: Delete file records from database
@@ -737,6 +723,7 @@ def manage_users():
 @admin_bp.route('/users/<int:user_id>/toggle-admin', methods=['POST'])
 @login_required
 @admin_required
+@CSRFProtection.csrf_protect()
 def toggle_admin(user_id):
     """Toggle admin status for a user"""
     user = User.query.get_or_404(user_id)
@@ -744,7 +731,10 @@ def toggle_admin(user_id):
     if user.id == current_user.id:
         return jsonify({'success': False, 'message': 'Cannot modify your own admin status'}), 400
     
-    user.is_admin = not user.is_admin
+    if not user.google_sub or user.is_configured_admin:
+        return jsonify({'success': False, 'message': 'Admin access for this account cannot be changed here'}), 400
+
+    user.admin_granted = not user.admin_granted
     db.session.commit()
     
     return jsonify({
@@ -757,6 +747,7 @@ def toggle_admin(user_id):
 @admin_bp.route('/users/<int:user_id>/toggle-active', methods=['POST'])
 @login_required
 @admin_required
+@CSRFProtection.csrf_protect()
 def toggle_active(user_id):
     """Toggle active status for a user"""
     user = User.query.get_or_404(user_id)
@@ -766,44 +757,13 @@ def toggle_active(user_id):
     
     user.is_active = not user.is_active
     db.session.commit()
+    cache_service.invalidate_scoreboard()
     
     return jsonify({
         'success': True,
         'is_active': user.is_active,
         'message': f'User {user.username} active status updated'
     })
-
-
-# Team Management
-@admin_bp.route('/teams')
-@login_required
-@admin_required
-def manage_teams():
-    """Manage teams page"""
-    teams = Team.query.all()
-    return render_template('admin/teams.html', teams=teams)
-
-
-@admin_bp.route('/teams/<int:team_id>/delete', methods=['POST'])
-@login_required
-@admin_required
-def delete_team(team_id):
-    """Delete a team"""
-    team = Team.query.get_or_404(team_id)
-    
-    # Remove team from all members
-    members = User.query.filter_by(team_id=team_id).all()
-    for member in members:
-        member.team_id = None
-        member.is_team_captain = False
-    
-    db.session.delete(team)
-    db.session.commit()
-    
-    cache_service.invalidate_team(team_id)
-    cache_service.invalidate_scoreboard()
-    
-    return jsonify({'success': True, 'message': 'Team deleted'})
 
 
 # Points Management
@@ -828,7 +788,6 @@ def adjust_user_points(user_id):
     # We'll create a challenge with ID 0 that represents manual adjustments
     adjustment = Solve(
         user_id=user_id,
-        team_id=user.team_id,
         challenge_id=None,  # None indicates manual adjustment
         points_earned=points_delta,
         solved_at=datetime.utcnow()
@@ -838,52 +797,12 @@ def adjust_user_points(user_id):
     db.session.commit()
     
     cache_service.invalidate_scoreboard()
-    if user.team_id:
-        cache_service.invalidate_team(user.team_id)
     cache_service.invalidate_user(user_id)
     
     return jsonify({
         'success': True,
         'new_score': user.get_score(),
         'message': f'Adjusted {user.username} points by {points_delta:+d}. Reason: {reason}'
-    })
-
-
-@admin_bp.route('/teams/<int:team_id>/adjust-points', methods=['POST'])
-@login_required
-@admin_required
-def adjust_team_points(team_id):
-    """Manually adjust team points by creating a solve adjustment"""
-    from models.submission import Solve
-    
-    team = Team.query.get_or_404(team_id)
-    data = request.get_json()
-    
-    points_delta = int(data.get('points', 0))
-    reason = data.get('reason', 'Manual adjustment by admin')
-    
-    if points_delta == 0:
-        return jsonify({'success': False, 'message': 'Points delta cannot be zero'}), 400
-    
-    # Create adjustment solve for team
-    adjustment = Solve(
-        user_id=None,
-        team_id=team_id,
-        challenge_id=None,
-        points_earned=points_delta,
-        solved_at=datetime.utcnow()
-    )
-    
-    db.session.add(adjustment)
-    db.session.commit()
-    
-    cache_service.invalidate_scoreboard()
-    cache_service.invalidate_team(team_id)
-    
-    return jsonify({
-        'success': True,
-        'new_score': team.get_score(),
-        'message': f'Adjusted {team.name} points by {points_delta:+d}. Reason: {reason}'
     })
 
 
@@ -960,38 +879,6 @@ def user_activity(user_id):
                           total_hints=total_hints,
                           total_score=total_score,
                           now=datetime.utcnow())
-
-
-@admin_bp.route('/teams/<int:team_id>/solves', methods=['GET'])
-@login_required
-@admin_required
-def get_team_solves(team_id):
-    """Get solve history for a team including manual adjustments"""
-    from models.submission import Solve
-    from models.challenge import Challenge
-    
-    team = Team.query.get_or_404(team_id)
-    
-    solves = db.session.query(Solve, Challenge).outerjoin(
-        Challenge, Solve.challenge_id == Challenge.id
-    ).filter(
-        Solve.team_id == team_id
-    ).order_by(Solve.solved_at.desc()).all()
-    
-    solve_list = []
-    for solve, challenge in solves:
-        solve_list.append({
-            'challenge_name': challenge.name if challenge else None,
-            'points': solve.points_earned,
-            'solved_at': solve.solved_at.isoformat(),
-            'is_adjustment': challenge is None,
-            'reason': None
-        })
-    
-    return jsonify({
-        'success': True,
-        'solves': solve_list
-    })
 
 
 # Notifications management
@@ -1084,16 +971,6 @@ def update_event_config():
         if ctf_description:
             Settings.set('ctf_description', ctf_description, 'string', 'Description of the CTF event')
         
-        # Update registration and team mode settings
-        allow_registration = 'allow_registration' in request.form
-        Settings.set('allow_registration', allow_registration, 'bool', 'Allow new user registrations')
-        
-        teams_enabled = 'teams_enabled' in request.form
-        Settings.set('teams_enabled', teams_enabled, 'bool', 'Enable teams feature (for solo competitions)')
-        
-        team_mode = 'team_mode' in request.form
-        Settings.set('team_mode', team_mode, 'bool', 'Enable team-based CTF mode')
-        
         # Update scoreboard visibility
         scoreboard_visible = 'scoreboard_visible' in request.form
         Settings.set('scoreboard_visible', scoreboard_visible, 'bool', 'Show scoreboard to users')
@@ -1148,40 +1025,6 @@ def update_event_config():
         flash('Event configuration updated successfully!', 'success')
     except Exception as e:
         flash(f'Error updating configuration: {str(e)}', 'error')
-    
-    return redirect(url_for('admin.settings'))
-
-
-@admin_bp.route('/settings/email-config', methods=['POST'])
-@login_required
-@admin_required
-def update_email_config():
-    """Update email verification configuration"""
-    from models.settings import Settings
-    
-    try:
-        require_email_verification = 'require_email_verification' in request.form
-        Settings.set('require_email_verification', require_email_verification, 'bool', 'Require email verification for new users')
-        
-        mail_server = request.form.get('mail_server', '').strip()
-        if mail_server:
-            Settings.set('mail_server', mail_server, 'string', 'SMTP Server')
-            
-        mail_port = request.form.get('mail_port', '').strip()
-        if mail_port:
-            Settings.set('mail_port', mail_port, 'string', 'SMTP Port')
-            
-        mail_username = request.form.get('mail_username', '').strip()
-        if mail_username:
-            Settings.set('mail_username', mail_username, 'string', 'SMTP Username')
-            
-        mail_password = request.form.get('mail_password', '').strip()
-        if mail_password:
-            Settings.set('mail_password', mail_password, 'string', 'SMTP Password')
-            
-        flash('Email configuration updated successfully!', 'success')
-    except Exception as e:
-        flash(f'Error updating email configuration: {str(e)}', 'error')
     
     return redirect(url_for('admin.settings'))
 
@@ -1253,10 +1096,6 @@ def update_system_settings():
     from services.backup_scheduler import backup_scheduler
     
     try:
-        # Update base URL
-        base_url = request.form.get('base_url', '').strip()
-        Settings.set('base_url', base_url, 'string', 'Platform Base URL for email links')
-        
         # Update timezone
         timezone = request.form.get('timezone', 'UTC')
         Settings.set('timezone', timezone, 'string', 'Platform timezone')
@@ -1717,7 +1556,6 @@ def hint_logs_api():
     page = request.args.get('page', 1, type=int)
     per_page = request.args.get('per_page', 50, type=int)
     user_id = request.args.get('user_id', type=int)
-    team_id = request.args.get('team_id', type=int)
     challenge_id = request.args.get('challenge_id', type=int)
     
     query = HintUnlock.query
@@ -1725,8 +1563,6 @@ def hint_logs_api():
     # Apply filters
     if user_id:
         query = query.filter_by(user_id=user_id)
-    if team_id:
-        query = query.filter_by(team_id=team_id)
     if challenge_id:
         query = query.join(Hint).filter(Hint.challenge_id == challenge_id)
     
@@ -1739,14 +1575,11 @@ def hint_logs_api():
         hint = unlock.hint
         challenge = hint.challenge if hint else None
         user = unlock.user
-        team = unlock.team
         
         logs.append({
             'id': unlock.id,
             'user': user.username if user else 'Unknown',
             'user_id': unlock.user_id,
-            'team': team.name if team else None,
-            'team_id': unlock.team_id,
             'challenge': challenge.name if challenge else 'Unknown',
             'challenge_id': challenge.id if challenge else None,
             'hint_order': hint.order if hint else 0,
@@ -1761,119 +1594,6 @@ def hint_logs_api():
         'pages': hint_unlocks.pages,
         'current_page': hint_unlocks.page
     })
-
-
-# ==================== Flag Abuse Monitoring ====================
-
-@admin_bp.route('/flag-abuse')
-@login_required
-@admin_required
-def flag_abuse():
-    """Flag abuse attempts monitoring page"""
-    from models.flag_abuse import FlagAbuseAttempt
-    from models.challenge import Challenge
-    from models.user import User
-    from models.team import Team
-    
-    # Pagination
-    page = request.args.get('page', 1, type=int)
-    per_page = 50
-    
-    # Filters
-    challenge_id = request.args.get('challenge_id', type=int)
-    team_id = request.args.get('team_id', type=int)
-    user_id = request.args.get('user_id', type=int)
-    severity = request.args.get('severity', type=str)
-    
-    # Build query
-    query = FlagAbuseAttempt.query
-    
-    if challenge_id:
-        query = query.filter_by(challenge_id=challenge_id)
-    if team_id:
-        query = query.filter_by(team_id=team_id)
-    if user_id:
-        query = query.filter_by(user_id=user_id)
-    if severity:
-        query = query.filter_by(severity=severity)
-    
-    # Order by most recent first
-    query = query.order_by(FlagAbuseAttempt.timestamp.desc())
-    
-    # Paginate
-    attempts = query.paginate(page=page, per_page=per_page, error_out=False)
-    
-    # Get filter options
-    challenges = Challenge.query.order_by(Challenge.name).all()
-    teams = Team.query.order_by(Team.name).all()
-    
-    # Get statistics
-    total_attempts = FlagAbuseAttempt.query.count()
-    attempts_today = FlagAbuseAttempt.query.filter(
-        FlagAbuseAttempt.timestamp >= datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
-    ).count()
-    unique_users = db.session.query(FlagAbuseAttempt.user_id).distinct().count()
-    unique_teams = db.session.query(FlagAbuseAttempt.team_id).filter(
-        FlagAbuseAttempt.team_id.isnot(None)
-    ).distinct().count()
-    
-    # Get repeat offenders (teams with multiple attempts)
-    repeat_offenders = FlagAbuseAttempt.get_repeat_offenders(limit=10, min_attempts=3)
-    
-    # Count by severity
-    severity_counts = {
-        'warning': FlagAbuseAttempt.query.filter_by(severity='warning').count(),
-        'suspicious': FlagAbuseAttempt.query.filter_by(severity='suspicious').count(),
-        'critical': FlagAbuseAttempt.query.filter_by(severity='critical').count()
-    }
-    
-    return render_template('admin/flag_abuse.html',
-        attempts=attempts.items,
-        pagination=attempts,
-        challenges=challenges,
-        teams=teams,
-        total_attempts=total_attempts,
-        attempts_today=attempts_today,
-        unique_users=unique_users,
-        unique_teams=unique_teams,
-        repeat_offenders=repeat_offenders,
-        severity_counts=severity_counts,
-        filters={
-            'challenge_id': challenge_id,
-            'team_id': team_id,
-            'user_id': user_id,
-            'severity': severity
-        }
-    )
-
-
-@admin_bp.route('/flag-abuse/<int:attempt_id>/delete', methods=['POST'])
-@login_required
-@admin_required
-def delete_flag_abuse_attempt(attempt_id):
-    """Delete a flag abuse attempt record"""
-    from models.flag_abuse import FlagAbuseAttempt
-    
-    attempt = FlagAbuseAttempt.query.get_or_404(attempt_id)
-    db.session.delete(attempt)
-    db.session.commit()
-    
-    flash('Flag abuse record deleted successfully', 'success')
-    return redirect(url_for('admin.flag_abuse'))
-
-
-@admin_bp.route('/flag-abuse/clear-all', methods=['POST'])
-@login_required
-@admin_required
-def clear_all_flag_abuse():
-    """Clear all flag abuse attempt records"""
-    from models.flag_abuse import FlagAbuseAttempt
-    
-    count = FlagAbuseAttempt.query.delete()
-    db.session.commit()
-    
-    flash(f'Cleared {count} flag abuse records', 'success')
-    return redirect(url_for('admin.flag_abuse'))
 
 
 # ==================== Backup Management ====================
@@ -2453,13 +2173,12 @@ def docker_status():
         ContainerInstance.status.in_(['starting', 'running'])
     ).order_by(ContainerInstance.started_at.desc()).all()
     
-    # Enrich with user/team/challenge info
+    # Enrich with user and challenge info
     container_data = []
     for c in containers:
         container_data.append({
             'id': c.id,
             'user': c.user.username if c.user else 'Unknown',
-            'team': c.team.name if c.team else 'N/A',
             'challenge': c.challenge.name if c.challenge else 'Unknown',
             'container_id': c.container_id[:12] if c.container_id else 'N/A',
             'host_port': c.host_port,
@@ -2591,23 +2310,11 @@ def dynamic_flags_monitor():
         # Get expected flag from multiple sources
         expected_flag = container.get_expected_flag()
         
-        # Check cache mapping
-        if container.team_id:
-            team_part = f'team_{container.team_id}'
-        else:
-            team_part = f'user_{container.user_id}'
-        
-        mapping_key = f"dynamic_flag_mapping:{container.challenge_id}:{team_part}"
+        mapping_key = f"dynamic_flag_mapping:{container.challenge_id}:user_{container.user_id}"
         cached_mapping = cache_service.get(mapping_key)
         
         # Check session cache
         session_cache = cache_service.get(f"dynamic_flag:{container.session_id}")
-        
-        # Parse flag to extract metadata
-        flag_metadata = None
-        if expected_flag:
-            from services.container_manager import ContainerOrchestrator
-            flag_metadata = ContainerOrchestrator.parse_dynamic_flag(expected_flag)
         
         container_data.append({
             'container': {
@@ -2620,16 +2327,13 @@ def dynamic_flags_monitor():
                 'expires_at': container.expires_at.isoformat() if container.expires_at else None,
                 'challenge_id': container.challenge_id,
                 'user_id': container.user_id,
-                'team_id': container.team_id
             },
             'challenge_name': container.challenge.name if container.challenge else 'Unknown',
             'username': container.user.username if container.user else 'Unknown',
-            'team_name': container.team.name if container.team else 'Solo',
             'expected_flag': expected_flag,
             'flag_in_db': container.dynamic_flag,
             'flag_in_cache_mapping': cached_mapping,
             'flag_in_session_cache': session_cache,
-            'flag_metadata': flag_metadata,
             'flag_sources': {
                 'db': bool(container.dynamic_flag),
                 'mapping': bool(cached_mapping),
@@ -2681,7 +2385,6 @@ def verify_dynamic_flag():
         'container': {
             'id': container.id,
             'challenge_name': container.challenge.name if container.challenge else 'Unknown',
-            'team_name': container.team.name if container.team else 'Solo',
             'username': container.user.username if container.user else 'Unknown',
             'status': container.status,
             'is_expired': container.is_expired()
@@ -2693,7 +2396,7 @@ def verify_dynamic_flag():
 @login_required
 @admin_required
 def check_flag_uniqueness():
-    """Check if dynamic flags are unique across teams and detect any collisions"""
+    """Check if dynamic flags are unique across containers and detect any collisions"""
     from models.container import ContainerInstance
     from collections import defaultdict
     
@@ -2712,8 +2415,6 @@ def check_flag_uniqueness():
                 'container_id': container.id,
                 'challenge_id': container.challenge_id,
                 'challenge_name': container.challenge.name if container.challenge else 'Unknown',
-                'team_id': container.team_id,
-                'team_name': container.team.name if container.team else 'Solo',
                 'user_id': container.user_id,
                 'username': container.user.username if container.user else 'Unknown',
                 'created_at': container.created_at.isoformat()
@@ -2726,109 +2427,14 @@ def check_flag_uniqueness():
         if len(instances) > 1
     }
     
-    # Check for team collisions (same flag for different teams on same challenge)
-    team_collisions = []
-    for flag, instances in flag_registry.items():
-        challenge_teams = defaultdict(list)
-        for inst in instances:
-            key = (inst['challenge_id'], inst['team_id'])
-            challenge_teams[key].append(inst)
-        
-        # Check if same challenge has different teams with same flag
-        challenge_groups = defaultdict(list)
-        for (chal_id, team_id), insts in challenge_teams.items():
-            challenge_groups[chal_id].append({'team_id': team_id, 'instances': insts})
-        
-        for chal_id, teams_data in challenge_groups.items():
-            if len(teams_data) > 1:
-                team_collisions.append({
-                    'flag': flag,
-                    'challenge_id': chal_id,
-                    'teams': teams_data
-                })
-    
     return jsonify({
         'success': True,
         'total_active_containers': len(containers),
         'unique_flags': len(flag_registry),
         'duplicates_found': len(duplicates),
         'duplicates': duplicates,
-        'team_collisions_found': len(team_collisions),
-        'team_collisions': team_collisions,
-        'is_robust': len(duplicates) == 0 and len(team_collisions) == 0
+        'is_robust': not duplicates
     })
-
-@admin_bp.route('/cheating-detection/analyze')
-@login_required
-@admin_required
-def analyze_cheating():
-    """Analyze audit logs for cheating patterns.
-
-    Optional query parameter:
-      ?hours=N  — limit analysis to the last N hours (default: all-time)
-    """
-    from models.audit_log import AuditLog
-    from sqlalchemy import func
-    from datetime import datetime, timedelta
-
-    hours = request.args.get('hours', type=int, default=None)
-
-    def apply_window(q):
-        """Optionally restrict query to a recent time window."""
-        if hours:
-            cutoff = datetime.utcnow() - timedelta(hours=hours)
-            return q.filter(AuditLog.timestamp >= cutoff)
-        return q
-
-    # Flag sharing: Same IP used by more than 2 distinct teams submitting flags.
-    # Threshold >2 reduces false positives on shared NAT networks.
-    flag_sharing_base = db.session.query(
-        AuditLog.ip_address,
-        func.count(func.distinct(AuditLog.team_id)).label('team_count')
-    ).filter(
-        AuditLog.action == 'SUBMIT_FLAG',
-        AuditLog.team_id.isnot(None)
-    )
-    flag_sharing_base = apply_window(flag_sharing_base)
-    flag_sharing_ips = flag_sharing_base.group_by(
-        AuditLog.ip_address
-    ).having(
-        func.count(func.distinct(AuditLog.team_id)) > 2
-    ).all()
-
-    flag_sharing_results = [{'ip': ip, 'team_count': count} for ip, count in flag_sharing_ips]
-
-    # Account sharing: Same user logging in or submitting from more than 3 distinct IPs.
-    # Explicit join condition and null guard prevent surprises if AuditLog later
-    # gains a second FK to User, and make the intent clear to future readers.
-    from models.user import User as _User
-    account_sharing_base = db.session.query(
-        AuditLog.user_id,
-        _User.username,
-        func.count(func.distinct(AuditLog.ip_address)).label('ip_count')
-    ).join(_User, AuditLog.user_id == _User.id).filter(
-        AuditLog.user_id.isnot(None),
-        AuditLog.action.in_(['LOGIN_SUCCESS', 'SUBMIT_FLAG'])
-    )
-    account_sharing_base = apply_window(account_sharing_base)
-    account_sharing_users = account_sharing_base.group_by(
-        AuditLog.user_id, _User.username
-    ).having(
-        func.count(func.distinct(AuditLog.ip_address)) > 3
-    ).all()
-
-    account_sharing_results = [
-        {'user_id': uid, 'username': uname, 'ip_count': count}
-        for uid, uname, count in account_sharing_users
-    ]
-
-    return jsonify({
-        'success': True,
-        'window_hours': hours,
-        'flag_sharing_suspects': flag_sharing_results,
-        'account_sharing_suspects': account_sharing_results
-    })
-
 
 @admin_bp.route('/submissions')
 @login_required
@@ -2846,7 +2452,7 @@ def submissions():
     from sqlalchemy.orm import joinedload
     from models.challenge import Challenge
     challenge_type = request.args.get('challenge_type', '')
-    query = Submission.query.options(joinedload(Submission.user), joinedload(Submission.team), joinedload(Submission.challenge))
+    query = Submission.query.options(joinedload(Submission.user), joinedload(Submission.challenge))
     if challenge_type in ('dynamic', 'static'):
         query = query.filter(Submission.challenge.has(Challenge.docker_enabled == (challenge_type == 'dynamic')))
 
@@ -2889,7 +2495,7 @@ def export_submissions():
     from sqlalchemy.orm import joinedload
     from models.challenge import Challenge
     challenge_type = request.args.get('challenge_type', '')
-    query = Submission.query.options(joinedload(Submission.user), joinedload(Submission.team), joinedload(Submission.challenge))
+    query = Submission.query.options(joinedload(Submission.user), joinedload(Submission.challenge))
     if challenge_type in ('dynamic', 'static'):
         query = query.filter(Submission.challenge.has(Challenge.docker_enabled == (challenge_type == 'dynamic')))
     if challenge_id:
@@ -2905,14 +2511,13 @@ def export_submissions():
 
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow(['ID', 'Time', 'Username', 'Team', 'Challenge', 'Challenge Type', 'Flag Submitted', 'Correct', 'IP Address'])
+    writer.writerow(['ID', 'Time', 'Username', 'Challenge', 'Challenge Type', 'Flag Submitted', 'Correct', 'IP Address'])
 
     for s in subs:
         writer.writerow([
             s.id,
             s.submitted_at.strftime('%Y-%m-%d %H:%M:%S') if s.submitted_at else '',
             s.user.username if s.user else s.user_id,
-            s.team.name if s.team else '',
             s.challenge.name if s.challenge else s.challenge_id,
             ('Dynamic' if s.challenge.docker_enabled else 'Static') if s.challenge else '',
             s.submitted_flag,

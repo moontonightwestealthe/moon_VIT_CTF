@@ -23,10 +23,6 @@
                         <input type="text" id="filterUser" class="form-control" placeholder="Search by username...">
                     </div>
                     <div class="col-md-4">
-                        <label class="form-label">Team</label>
-                        <input type="text" id="filterTeam" class="form-control" placeholder="Search by team...">
-                    </div>
-                    <div class="col-md-4">
                         <label class="form-label">Challenge</label>
                         <input type="text" id="filterChallenge" class="form-control" placeholder="Search by challenge...">
                     </div>
@@ -85,7 +81,6 @@
                             <tr>
                                 <th>Time</th>
                                 <th>User</th>
-                                <th>Team</th>
                                 <th>Challenge</th>
                                 <th>Hint #</th>
                                 <th>Cost</th>
@@ -108,16 +103,6 @@
                                         <span class="text-muted">Unknown</span>
                                     {% endif %}
                                 </td>
-                                <td>
-                                    {% if unlock.team %}
-                                        <a href="{{ url_for('admin.manage_teams') }}?team_id={{ unlock.team_id }}">
-                                            {{ unlock.team.name }}
-                                        </a>
-                                    {% else %}
-                                        <span class="text-muted">-</span>
-                                    {% endif %}
-                                </td>
-                                <td>
                                     {% if unlock.hint and unlock.hint.challenge %}
                                         <a href="{{ url_for('admin.edit_challenge', challenge_id=unlock.hint.challenge.id) }}">
                                             {{ unlock.hint.challenge.name }}
@@ -139,7 +124,7 @@
                             </tr>
                             {% else %}
                             <tr>
-                                <td colspan="6" class="text-center text-muted py-4">
+                                <td colspan="5" class="text-center text-muted py-4">
                                     No hint unlocks yet
                                 </td>
                             </tr>
@@ -221,20 +206,17 @@ document.querySelectorAll('[data-timestamp]').forEach(el => {
 
 function applyFilters() {
     const user = document.getElementById('filterUser').value.trim().toLowerCase();
-    const team = document.getElementById('filterTeam').value.trim().toLowerCase();
     const challenge = document.getElementById('filterChallenge').value.trim().toLowerCase();
     
     const rows = document.querySelectorAll('#logsTableBody tr');
     rows.forEach(row => {
         const userText = row.children[1]?.textContent.toLowerCase() || '';
-        const teamText = row.children[2]?.textContent.toLowerCase() || '';
-        const challengeText = row.children[3]?.textContent.toLowerCase() || '';
+        const challengeText = row.children[2]?.textContent.toLowerCase() || '';
         
         const matchesUser = !user || userText.includes(user);
-        const matchesTeam = !team || teamText.includes(team);
         const matchesChallenge = !challenge || challengeText.includes(challenge);
         
-        if (matchesUser && matchesTeam && matchesChallenge) {
+        if (matchesUser && matchesChallenge) {
             row.style.display = '';
         } else {
             row.style.display = 'none';
@@ -244,7 +226,6 @@ function applyFilters() {
 
 function clearFilters() {
     document.getElementById('filterUser').value = '';
-    document.getElementById('filterTeam').value = '';
     document.getElementById('filterChallenge').value = '';
     document.querySelectorAll('#logsTableBody tr').forEach(row => {
         row.style.display = '';
@@ -262,7 +243,7 @@ function exportLogs() {
     }
     
     // Create CSV content
-    let csv = 'Time,User,Team,Challenge,Hint #,Cost\n';
+    let csv = 'Time,User,Challenge,Hint #,Cost\n';
     rows.forEach(row => {
         const cells = Array.from(row.children).map(cell => {
             const text = cell.textContent.trim().replace(/"/g, '""');

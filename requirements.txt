@@ -6,8 +6,9 @@ Flask-WTF==1.1.1
 Flask-SocketIO==5.3.4
 Flask-Migrate==4.0.5
 PyMySQL==1.1.0
-SQLAlchemy>=2.0.41
-cryptography==41.0.3
+SQLAlchemy>=2.0.41,<2.1
+Authlib==1.9.10
+requests>=2.32,<3
 redis==5.0.0
 flask-caching==2.0.2
 python-socketio==5.9.0
@@ -17,9 +18,7 @@ gevent>=25.5.1
 gevent-websocket==0.10.1
 dnspython>=2.7.0
 Werkzeug==2.3.7
-bcrypt==4.0.1
 WTForms==3.0.1
-email-validator==2.0.0
 python-dotenv==1.0.0
 python-dateutil==2.8.2
 gunicorn==21.2.0; platform_system != "Windows"

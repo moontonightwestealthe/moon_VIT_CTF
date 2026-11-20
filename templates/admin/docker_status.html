@@ -34,12 +34,11 @@
                             <tr>
                                 <th style="cursor: pointer;" onclick="sortTable(0)">ID</th>
                                 <th style="cursor: pointer;" onclick="sortTable(1)">User</th>
-                                <th style="cursor: pointer;" onclick="sortTable(2)">Team</th>
-                                <th style="cursor: pointer;" onclick="sortTable(3)">Challenge</th>
-                                <th style="cursor: pointer;" onclick="sortTable(4)">Container ID</th>
-                                <th style="cursor: pointer;" onclick="sortTable(5)">Port</th>
-                                <th style="cursor: pointer;" onclick="sortTable(6)">Status</th>
-                                <th style="cursor: pointer;" onclick="sortTable(7)">Started</th>
+                                <th style="cursor: pointer;" onclick="sortTable(2)">Challenge</th>
+                                <th style="cursor: pointer;" onclick="sortTable(3)">Container ID</th>
+                                <th style="cursor: pointer;" onclick="sortTable(4)">Port</th>
+                                <th style="cursor: pointer;" onclick="sortTable(5)">Status</th>
+                                <th style="cursor: pointer;" onclick="sortTable(6)">Started</th>
                                 <th>Expires</th>
                                 <th>Actions</th>
                             </tr>
@@ -49,7 +48,6 @@
                             <tr id="container-row-{{ c.id }}">
                                 <td>{{ c.id }}</td>
                                 <td>{{ c.user }}</td>
-                                <td>{{ c.team }}</td>
                                 <td>{{ c.challenge }}</td>
                                 <td><code>{{ c.container_id }}</code></td>
                                 <td>{{ c.host_port }}</td>

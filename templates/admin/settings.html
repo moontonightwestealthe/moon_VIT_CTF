@@ -61,51 +61,7 @@
                                       rows="3">{{ settings.get('ctf_description', 'Welcome to our CTF platform!') }}</textarea>
                             <div class="form-text">A brief description displayed on the homepage</div>
                         </div>
-                        
                         <div class="row">
-                            <div class="col-md-6 mb-3">
-                                <div class="form-check form-switch">
-                                    <input class="form-check-input" type="checkbox" id="allow_registration" name="allow_registration" 
-                                           {% if settings.get('allow_registration', True) %}checked{% endif %}>
-                                    <label class="form-check-label" for="allow_registration">
-                                        <strong>Allow User Registration</strong>
-                                    </label>
-                                </div>
-                                <div class="form-text">
-                                    <i class="bi bi-info-circle"></i> When <strong>enabled</strong>: Users can create new accounts via the Register page.<br>
-                                    <i class="bi bi-info-circle"></i> When <strong>disabled</strong>: Only admins can create user accounts. Registration page will be hidden.
-                                </div>
-                            </div>
-                            
-                            <div class="col-md-6 mb-3">
-                                <div class="form-check form-switch">
-                                    <input class="form-check-input" type="checkbox" id="teams_enabled" name="teams_enabled" 
-                                           {% if settings.get('teams_enabled', True) %}checked{% endif %}>
-                                    <label class="form-check-label" for="teams_enabled">
-                                        <strong>Enable Teams</strong>
-                                    </label>
-                                </div>
-                                <div class="form-text">
-                                    <i class="bi bi-info-circle"></i> When <strong>enabled</strong>: Users can create and join teams. Team scoring is active.<br>
-                                    <i class="bi bi-info-circle"></i> When <strong>disabled</strong>: Solo competition mode. Teams menu is hidden. Individual scoring only.
-                                </div>
-                            </div>
-                        </div>
-                        
-                        <div class="row">
-                            <div class="col-md-6 mb-3">
-                                <div class="form-check form-switch">
-                                    <input class="form-check-input" type="checkbox" id="team_mode" name="team_mode" 
-                                           {% if settings.get('team_mode', True) %}checked{% endif %}>
-                                    <label class="form-check-label" for="team_mode">
-                                        <strong>Team Mode (Require Teams)</strong>
-                                    </label>
-                                </div>
-                                <div class="form-text">
-                                    <i class="bi bi-info-circle"></i> When <strong>enabled</strong>: Users must be in a team to solve challenges.<br>
-                                    <i class="bi bi-info-circle"></i> When <strong>disabled</strong>: Users can solve challenges individually, teams are optional.
-                                </div>
-                            </div>
                             
                             <div class="col-md-6 mb-3">
                                 <label for="first_blood_bonus" class="form-label"><strong>First Blood Bonus Points</strong></label>
@@ -124,7 +80,7 @@
                                     <option value="parabolic" {% if current_decay == 'parabolic' %}selected{% endif %}>Parabolic (Steeper early decay)</option>
                                 </select>
                                 <div class="form-text">
-                                    <i class="bi bi-info-circle"></i> <strong>Logarithmic:</strong> Points decrease smoothly and gradually as more teams solve.<br>
+                                    <i class="bi bi-info-circle"></i> <strong>Logarithmic:</strong> Points decrease smoothly and gradually as more participants solve.<br>
                                     <i class="bi bi-info-circle"></i> <strong>Parabolic:</strong> Steeper decrease initially, then levels out.
                                 </div>
                             </div>
@@ -153,59 +109,6 @@
                         
                         <button type="submit" class="btn btn-primary">
                             <i class="bi bi-save"></i> Save Event Configuration
-                        </button>
-                    </form>
-                </div>
-            </div>
-            
-            <!-- Email Configuration -->
-            <div class="card mb-4">
-                <div class="card-header bg-success text-white">
-                    <h5 class="mb-0"><i class="bi bi-envelope"></i> Email Configuration</h5>
-                </div>
-                <div class="card-body">
-                    <form method="POST" action="{{ url_for('admin.update_email_config') }}">
-                        <div class="mb-4">
-                            <div class="form-check form-switch">
-                                <input class="form-check-input" type="checkbox" id="require_email_verification" name="require_email_verification"
-                                       {% if settings.get('require_email_verification', True) %}checked{% endif %}>
-                                <label class="form-check-label" for="require_email_verification">
-                                    <strong>Require Email Verification</strong>
-                                </label>
-                            </div>
-                            <div class="form-text">When enabled, new users must verify their email address before logging in.</div>
-                        </div>
-                        
-                        <div class="row">
-                            <div class="col-md-6 mb-3">
-                                <label for="mail_server" class="form-label"><strong>SMTP Server</strong></label>
-                                <input type="text" class="form-control" id="mail_server" name="mail_server" 
-                                       value="{{ settings.get('mail_server', 'smtp.gmail.com') }}">
-                            </div>
-                            
-                            <div class="col-md-6 mb-3">
-                                <label for="mail_port" class="form-label"><strong>SMTP Port</strong></label>
-                                <input type="number" class="form-control" id="mail_port" name="mail_port" 
-                                       value="{{ settings.get('mail_port', '587') }}">
-                            </div>
-                            
-                            <div class="col-md-6 mb-3">
-                                <label for="mail_username" class="form-label"><strong>SMTP Username (Email)</strong></label>
-                                <input type="email" class="form-control" id="mail_username" name="mail_username" 
-                                       value="{{ settings.get('mail_username', '') }}">
-                            </div>
-                            
-                            <div class="col-md-6 mb-3">
-                                <label for="mail_password" class="form-label"><strong>SMTP Password / App Password</strong></label>
-                                <input type="text" class="form-control font-monospace" id="mail_password" name="mail_password" 
-                                       placeholder="{% if settings.get('mail_password') %}(saved — paste to update){% else %}Enter app password{% endif %}"
-                                       autocomplete="off" spellcheck="false">
-                                <div class="form-text">Leave blank to keep the existing password. For Gmail, use your App Password (spaces are OK).</div>
-                            </div>
-                        </div>
-                        
-                        <button type="submit" class="btn btn-success">
-                            <i class="bi bi-save"></i> Save Email Configuration
                         </button>
                     </form>
                 </div>
@@ -248,14 +151,6 @@
                 </div>
                 <div class="card-body">
                     <form method="POST" action="{{ url_for('admin.update_system_settings') }}">
-                        <div class="mb-4">
-                            <label for="base_url" class="form-label"><strong>Platform Base URL</strong></label>
-                            <input type="url" class="form-control" id="base_url" name="base_url" 
-                                   placeholder="e.g., https://ctf.example.com" value="{{ settings.get('base_url', '') }}">
-                            <div class="form-text">
-                                <i class="bi bi-info-circle"></i> Used for generating absolute links in emails (password reset, verification). If blank, the current domain/IP is used automatically.
-                            </div>
-                        </div>
                         
                         <div class="row">
                             <div class="col-md-6 mb-3">
@@ -325,7 +220,7 @@
                                 <option value="{{ value }}" {% if settings.get('site_theme', 'default') == value %}selected{% endif %}>{{ label }}</option>
                                 {% endfor %}
                             </select>
-                            <div class="form-text" id="adminThemeNotice" role="status">The saved palette applies to the whole site. Theme changes are managed here by administrators.</div>
+                            <div class="form-text" id="adminThemeNotice" role="status">The saved palette applies to the participant site.</div>
                         </div>
                         <div class="mb-3">
                             <div class="form-check form-switch">

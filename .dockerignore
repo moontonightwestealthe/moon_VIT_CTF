@@ -9,6 +9,10 @@ __pycache__/
 venv/
 env/
 ENV/
+.venv*/
+.git/
+**/node_modules/
+**/dist/
 
 # Flask
 instance/

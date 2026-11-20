@@ -33,9 +33,9 @@ class SecurityHeaders:
         csp = (
             "default-src 'self'; "
             "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://cdn.socket.io; "
-            "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+            "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; "
             "img-src 'self' data: https:; "
-            "font-src 'self' https://cdn.jsdelivr.net; "
+            "font-src 'self' https://cdn.jsdelivr.net https://fonts.gstatic.com; "
             "connect-src 'self' ws: wss: https://cdn.jsdelivr.net https://cdn.socket.io; "
             "frame-ancestors 'none';"
         )
@@ -54,7 +54,6 @@ class InputValidator:
     # Regex patterns
     USERNAME_PATTERN = re.compile(r'^[a-zA-Z0-9_-]{3,32}$')
     EMAIL_PATTERN = re.compile(r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$')
-    TEAM_NAME_PATTERN = re.compile(r'^[a-zA-Z0-9\s_-]{3,50}$')
     FLAG_PATTERN = re.compile(r'^.{1,255}$')  # Basic length check
     
     @staticmethod
@@ -79,39 +78,6 @@ class InputValidator:
         
         if len(email) > 255:
             return False, "Email too long"
-        
-        return True, None
-    
-    @staticmethod
-    def validate_password(password):
-        """Validate password strength"""
-        if not password or not isinstance(password, str):
-            return False, "Password is required"
-        
-        if len(password) < 6:
-            return False, "Password must be at least 6 characters"
-        
-        if len(password) > 128:
-            return False, "Password too long"
-        
-        # Check for basic complexity
-        has_upper = any(c.isupper() for c in password)
-        has_lower = any(c.islower() for c in password)
-        has_digit = any(c.isdigit() for c in password)
-        
-        if not (has_upper and has_lower and has_digit):
-            return False, "Password must contain uppercase, lowercase, and digit"
-        
-        return True, None
-    
-    @staticmethod
-    def validate_team_name(team_name):
-        """Validate team name format"""
-        if not team_name or not isinstance(team_name, str):
-            return False, "Team name is required"
-        
-        if not InputValidator.TEAM_NAME_PATTERN.match(team_name):
-            return False, "Team name must be 3-50 characters (letters, numbers, spaces, _, -)"
         
         return True, None
     

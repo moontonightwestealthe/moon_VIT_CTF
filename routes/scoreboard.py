@@ -2,6 +2,7 @@ from flask import Blueprint, render_template, jsonify, flash, redirect, url_for
 from flask_login import login_required, current_user
 from services.scoring import ScoringService
 from services.cache import cache_service
+from routes.arena import arena_page
 
 scoreboard_bp = Blueprint('scoreboard', __name__, url_prefix='/scoreboard')
 
@@ -10,6 +11,10 @@ scoreboard_bp = Blueprint('scoreboard', __name__, url_prefix='/scoreboard')
 def view_scoreboard():
     """View scoreboard page"""
     from models.settings import Settings
+
+    page = arena_page()
+    if page is not None:
+        return page
     
     # Check if CTF has started (admins bypass this check)
     is_admin = current_user.is_authenticated and current_user.is_admin
@@ -28,10 +33,8 @@ def view_scoreboard():
         flash('The scoreboard is currently hidden by the admins.', 'info')
         return redirect(url_for('index'))
     
-    # Check if teams are enabled
-    teams_enabled = Settings.get('teams_enabled', default=True, type='bool')
     
-    return render_template('scoreboard.html', teams_enabled=teams_enabled, scoreboard_visible=scoreboard_visible)
+    return render_template('scoreboard.html', scoreboard_visible=scoreboard_visible)
 
 
 @scoreboard_bp.route('/api/data')
@@ -52,14 +55,12 @@ def get_scoreboard_data():
     if not scoreboard_visible and (not current_user.is_authenticated or not current_user.is_admin):
         return jsonify([])
     
-    # Check if teams are enabled
-    teams_enabled = Settings.get('teams_enabled', default=True, type='bool')
     
     from services.standings import standings_for
     from flask import request
     rows = standings_for(current_user)
     if request.args.get('nearby') == '1':
-        entrant = current_user.team_id if teams_enabled else current_user.id
+        entrant = current_user.id
         index = next((i for i, row in enumerate(rows) if row['id'] == entrant), None)
         return jsonify(rows[max(0, index - 2):index + 3] if index is not None else [])
     return jsonify(rows[:100])
@@ -68,8 +69,8 @@ def get_scoreboard_data():
 
 @scoreboard_bp.route('/api/top/<int:limit>')
 @login_required
-def get_top_teams(limit):
-    """Get top N teams or users"""
+def get_top_participants(limit):
+    """Get top N participants"""
     from models.settings import Settings
     
     is_admin = current_user.is_authenticated and current_user.is_admin
@@ -77,8 +78,6 @@ def get_top_teams(limit):
         return jsonify([])
     limit = min(limit, 100)
 
-    # Check if teams are enabled
-    teams_enabled = Settings.get('teams_enabled', default=True, type='bool')
     
     from services.standings import standings_for
     return jsonify(standings_for(current_user)[:max(0, limit)])
@@ -92,16 +91,14 @@ def get_platform_stats():
     
     if not stats:
         from models.user import User
-        from models.team import Team
         from models.challenge import Challenge
         from models.submission import Submission, Solve
         
         stats = {
             'total_users': User.query.count(),
-            'total_teams': Team.query.filter_by(is_active=True).count(),
             'total_challenges': Challenge.query.filter_by(is_visible=True, is_enabled=True).count(),
             'total_submissions': Submission.query.count(),
-            'total_solves': Solve.query.filter(Solve.challenge_id.isnot(None)).count(),
+            'total_solves': Solve.query.filter(Solve.challenge_id.isnot(None), Solve.user_id.isnot(None)).count(),
             'challenges_by_category': {}
         }
         
@@ -116,3 +113,19 @@ def get_platform_stats():
         cache_service.set_stats(stats, ttl=300)
     
     return jsonify(stats)
+
+
+@scoreboard_bp.get('/api/view')
+@login_required
+def scoreboard_view_data():
+    from models.settings import Settings
+    from services.standings import frozen_snapshot, standings_for
+
+    visible = current_user.is_admin or Settings.get('scoreboard_visible', True, type='bool')
+    snapshot = frozen_snapshot()
+    rows = standings_for(current_user) if visible else []
+    index = next((i for i, row in enumerate(rows) if row['id'] == current_user.id), None)
+    return jsonify(
+        rows=rows[:100], nearby=rows[max(0, index - 2):index + 3] if index is not None else [],
+        visible=visible, started=Settings.is_ctf_started(), frozen_at=snapshot['at'] if snapshot else None,
+    )

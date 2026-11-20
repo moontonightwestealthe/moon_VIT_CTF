@@ -1,67 +1,16 @@
 {% extends "base.html" %}
-
-{% block title %}Login - {{ ctf_name }}{% endblock %}
-
+{% block title %}Sign in · CyberArena{% endblock %}
 {% block content %}
-<div class="row justify-content-center">
-    <div class="col-md-6 col-lg-5">
-        <div class="card auth-card">
-            <div class="card-body p-5">
-                <h2 class="text-center mb-4">
-                    Login
-                </h2>
-                
-                <form method="POST" action="{{ url_for('auth.login', next=request.args.get('next')) }}">
-                    <div class="mb-3">
-                        <label for="username" class="form-label">Username</label>
-                        <input type="text" class="form-control" id="username" name="username" 
-                               required autofocus autocomplete="username">
-                    </div>
-                    
-                    <div class="mb-3">
-                        <label for="password" class="form-label">Password</label>
-                        <input type="password" class="form-control" id="password" name="password" 
-                               required autocomplete="current-password">
-                    </div>
-                    
-                    <div class="mb-3 form-check">
-                        <input type="checkbox" class="form-check-input" id="remember" name="remember">
-                        <label class="form-check-label" for="remember">
-                            Remember me
-                        </label>
-                    </div>
-                    
-                    <div class="d-grid">
-                        <button type="submit" class="btn btn-primary btn-lg">
-                            Login
-                        </button>
-                    </div>
-                </form>
-                
-                <div class="text-center mt-4">
-                    {% if registration_enabled %}
-                    <p class="mb-2">Don't have an account? 
-                        <a href="{{ url_for('auth.register') }}">Register here</a>
-                    </p>
-                    {% endif %}
-                    <p class="mb-0">
-                        <a href="{{ url_for('auth.forgot_password') }}">Forgot Password?</a>
-                    </p>
-                </div>
-                
-                {% if unverified_email %}
-                <div class="mt-4 p-3 border rounded text-center" style="background-color: var(--bs-tertiary-bg, rgba(128,128,128,0.1));">
-                    <p class="small mb-2">Didn't receive the verification email?</p>
-                    <form method="POST" action="{{ url_for('auth.resend_verification') }}">
-                        <input type="hidden" name="email" value="{{ unverified_email }}">
-                        <button type="submit" class="btn btn-sm btn-outline-secondary">
-                            Resend Verification Email
-                        </button>
-                    </form>
-                </div>
-                {% endif %}
-            </div>
-        </div>
+<section class="card mx-auto" style="max-width: 34rem" aria-labelledby="sign-in">
+    <div class="card-header">Sign in</div>
+    <div class="card-body">
+        <h1 class="h3" id="sign-in">Sign in to CyberArena</h1>
+        <p>Use your verified Google Workspace account ending in <strong>@vitstudent.ac.in</strong>.</p>
+        {% if google_enabled %}
+        <a class="btn btn-primary" href="{{ url_for('auth.google_login', next=next_page) }}">Continue with Google</a>
+        {% else %}
+        <p role="status">Google sign-in is unavailable. Contact an event administrator.</p>
+        {% endif %}
     </div>
-</div>
+</section>
 {% endblock %}

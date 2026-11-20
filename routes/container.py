@@ -8,14 +8,28 @@ from flask_login import login_required, current_user
 from models import db
 from models.container import ContainerInstance, ContainerEvent
 from models.challenge import Challenge
-from models.settings import DockerSettings
+from models.settings import Settings
+from security_utils import CSRFProtection
 from services.container_manager import container_orchestrator
 from datetime import datetime
 
 container_bp = Blueprint('container', __name__, url_prefix='/container')
 
+
+def container_access_error(challenge_id):
+    if current_user.is_admin:
+        return None
+    if not Settings.is_ctf_running():
+        return jsonify(success=False, error='The event is currently unavailable.'), 403
+    challenge = db.session.get(Challenge, challenge_id)
+    if not challenge or not challenge.is_enabled or not challenge.is_unlocked_for_user(current_user.id):
+        return jsonify(success=False, error='Challenge not found'), 404
+    return None
+
+
 @container_bp.route('/start', methods=['POST'])
 @login_required
+@CSRFProtection.csrf_protect()
 def start_container():
     """Start a Docker container for a challenge"""
     try:
@@ -24,17 +38,15 @@ def start_container():
         
         if not challenge_id:
             return jsonify({'success': False, 'error': 'Missing challenge_id'}), 400
-        
-        # Get user's team (if any)
-        team = current_user.get_team()
-        team_id = team.id if team else None
+        error = container_access_error(challenge_id)
+        if error:
+            return error
         
         # Start container
         result = container_orchestrator.start_container(
             challenge_id=challenge_id,
             user_id=current_user.id,
             ip_address=request.remote_addr or '0.0.0.0',
-            team_id=team_id
         )
         
         if result['success']:
@@ -51,6 +63,7 @@ def start_container():
 
 @container_bp.route('/stop', methods=['POST'])
 @login_required
+@CSRFProtection.csrf_protect()
 def stop_container():
     """Stop a running container"""
     try:
@@ -79,6 +92,7 @@ def stop_container():
 
 @container_bp.route('/revert', methods=['POST'])
 @login_required
+@CSRFProtection.csrf_protect()
 def revert_container():
     """Revert (restart) a container"""
     try:
@@ -87,16 +101,14 @@ def revert_container():
         
         if not challenge_id:
             return jsonify({'success': False, 'error': 'Missing challenge_id'}), 400
-        
-        # Get user's team (if any)
-        team = current_user.get_team()
-        team_id = team.id if team else None
+        error = container_access_error(challenge_id)
+        if error:
+            return error
         
         result = container_orchestrator.revert_container(
             challenge_id=challenge_id,
             user_id=current_user.id,
             ip_address=request.remote_addr or '0.0.0.0',
-            team_id=team_id
         )
         
         if result['success']:
@@ -153,7 +165,7 @@ def list_my_containers():
                 challenge,
                 container.host_ip,
                 container.host_port
-            ) if challenge and challenge.docker_connection_info else None
+            ) if challenge and container.host_port else None
             
             result.append({
                 **container.to_dict(),
@@ -175,6 +187,7 @@ def list_my_containers():
 
 @container_bp.route('/force-cleanup', methods=['POST'])
 @login_required
+@CSRFProtection.csrf_protect()
 def force_cleanup():
     """
     Force cleanup of user's expired/stuck containers.

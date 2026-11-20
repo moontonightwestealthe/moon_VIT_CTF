@@ -19,7 +19,7 @@ max_requests_jitter = 500
 accesslog = os.getenv('ACCESS_LOG', '-')
 errorlog = os.getenv('ERROR_LOG', '-')
 loglevel = 'info'
-access_log_format = '%(h)s %(l)s %(u)s %(t)s "%(r)s" %(s)s %(b)s "%(f)s" "%(a)s"'
+access_log_format = '%(h)s %(t)s "%(m)s %(U)s %(H)s" %(s)s %(b)s'
 
 proc_name = 'ctf_platform'
 

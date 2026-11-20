@@ -1,7 +1,7 @@
 import gevent.monkey
 gevent.monkey.patch_all()
 
-from flask import Flask, render_template, send_from_directory, send_file, abort
+from flask import Flask, render_template, send_from_directory, send_file, abort, request, jsonify, redirect, url_for
 from flask_login import LoginManager
 from flask.json.provider import DefaultJSONProvider
 from config import config
@@ -67,57 +67,47 @@ def create_app(config_name=None):
     login_manager.login_message = None
     
     @login_manager.user_loader
-    def load_user(user_id):
-        return User.query.get(int(user_id))
+    def load_user(identity):
+        user_id, separator, subject = identity.partition(':')
+        if not separator or not subject or not user_id.isdecimal():
+            return None
+        return User.query.filter_by(id=int(user_id), google_sub=subject, is_active=True).first()
+
+    @login_manager.unauthorized_handler
+    def login_required_response():
+        if request.accept_mimetypes.best == 'application/json':
+            return jsonify(success=False, message='Sign in to continue.'), 401
+        return redirect(url_for('auth.login', next=request.full_path.rstrip('?')))
     
     # Register blueprints
-    from routes.auth import auth_bp
+    from routes.auth import auth_bp, oauth
     from routes.challenges import challenges_bp
-    from routes.teams import teams_bp
     from routes.scoreboard import scoreboard_bp
     from routes.admin import admin_bp
     from routes.notifications import notifications_bp
-    from routes.setup import setup_bp
     from routes.hints import hints_bp
     from routes.container import container_bp
+    from routes.arena import arena_bp, arena_page
     
-    app.register_blueprint(setup_bp)
+    oauth.init_app(app)
+    app.register_blueprint(arena_bp)
     app.register_blueprint(auth_bp)
     app.register_blueprint(challenges_bp)
-    app.register_blueprint(teams_bp)
     app.register_blueprint(scoreboard_bp)
     app.register_blueprint(admin_bp)
     app.register_blueprint(notifications_bp)
     app.register_blueprint(hints_bp)
     app.register_blueprint(container_bp)
     
-    # Setup check middleware
-    @app.before_request
-    def check_setup():
-        """Redirect to setup if no admin exists"""
-        from flask import request
-        from routes.setup import is_setup_complete
-        
-        if request.path.startswith('/setup') or \
-           request.path.startswith('/static') or \
-           request.path.startswith('/health') or \
-           request.path.startswith('/files'):
-            return None
-        
-        try:
-            if not is_setup_complete():
-                from flask import redirect, url_for
-                return redirect(url_for('setup.initial_setup'))
-        except:
-            pass
-        
-        return None
-    
     # Main routes
     @app.route('/')
     def index():
         """Homepage"""
-        return render_template('index.html')
+        return arena_page() or render_template('index.html')
+
+    @app.get('/leaderboard')
+    def leaderboard():
+        return redirect(url_for('scoreboard.view_scoreboard'))
 
     @app.route('/api/event-status')
     def event_status():
@@ -237,19 +227,15 @@ def create_app(config_name=None):
         from models.settings import Settings
         
         # Load from database settings (with fallback to config)
-        ctf_name = Settings.get('ctf_name', app.config.get('CTF_NAME', 'CYSCOM'))
+        ctf_name = Settings.get('ctf_name', app.config['CTF_NAME'])
         ctf_description = Settings.get('ctf_description', app.config.get('CTF_DESCRIPTION', ''))
-        allow_registration = Settings.get('allow_registration', True)
         ctf_logo = Settings.get('ctf_logo', '')
-        teams_enabled = Settings.get('teams_enabled', True, type='bool')
         scoreboard_visible = Settings.get('scoreboard_visible', True, type='bool')
         
         return {
             'ctf_name': ctf_name,
             'ctf_description': ctf_description,
-            'registration_enabled': allow_registration,
             'ctf_logo': ctf_logo,
-            'teams_enabled': teams_enabled,
             'scoreboard_visible': scoreboard_visible,
             'competition_state': Settings.get_ctf_status(),
             'settings': Settings
@@ -296,22 +282,20 @@ def main():
 app = create_app()
 
 if not app.testing:
-    # Initialize backup scheduler for production (gunicorn)
     with app.app_context():
+        try:
+            from scripts.db_schema import ensure_docker_schema
+            ensure_docker_schema()
+            app.logger.info("Database schema ready")
+        except Exception as e:
+            app.logger.warning(f"Could not ensure database schema on startup: {e}")
+
         try:
             from services.backup_scheduler import init_backup_scheduler
             scheduler = init_backup_scheduler(app)
             scheduler.reschedule()
         except Exception as e:
             app.logger.warning(f"Could not initialize backup scheduler during app creation: {e}")
-
-        # Ensure DB schema has required docker-related columns and defaults
-        try:
-            from scripts.db_schema import ensure_docker_schema
-            ensure_docker_schema()
-            app.logger.info("Ensured docker DB schema and defaults")
-        except Exception as e:
-            app.logger.warning(f"Could not ensure docker DB schema on startup: {e}")
 
     # Initialize container reconciliation background task
     try:

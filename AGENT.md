@@ -1,0 +1,84 @@
+# CyberArena agent handoff
+
+## User requests, in order
+
+1. Read the repository and maintain an AI-agent guide with exact file and symbol pointers. An agent editing a UI header should be able to jump directly to its component or template. Keep this file current with the full request, implementation decisions, verification, deployment status, and future work for handoff.
+2. Remove the nonworking built-in cheating detection, including automated flag-sharing and account-sharing analysis. Preserve dynamic flag hashing.
+3. Remove team creation, invitations, membership, shared scoring, and team-only gates. Competition state belongs to individuals.
+4. Replace all prior login methods with Google sign-in for verified `@vitstudent.ac.in` accounts and support designated admins.
+5. Use the extensively tested Blackbox backend in this checkout with the frontend of [Ace-9999/cyberarena](https://github.com/Ace-9999/cyberarena). Apply the CyberArena name and look to both the participant site and admin console while keeping the backend features and information.
+6. Deploy the result on the user's Windows system. The user created the Google Web OAuth client and confirmed the local environment is configured.
+7. Import the challenges bundled with CyberArena and make the admin background solid black without the inherited decorative photograph.
+
+## Implementation and decisions
+
+- Imported the React frontend at commit `e8a0aae3bad3770228cca2ffd254980cd3562ae0`. Vite builds it for Flask to serve on the same origin as the HTTP and Socket.IO APIs. The imported Supabase client, JWT storage, team screens, and calls to the other backend were removed.
+- Blackbox still owns event state, challenge content, submissions, scoring, hints, ACT and branch progression, scoreboard visibility and freezes, notifications, file uploads, backups, and container lifecycles. The CyberArena admin console uses the existing Jinja forms and routes with a shared terminal-style theme. Site administrators retain control of the event name, description, logo, and palette.
+- Google OpenID Connect uses Authlib with state, nonce, and PKCE. The server checks verified email, exact domain, and Workspace hosted-domain claims. Returning accounts are keyed by `google_sub`. A verified matching legacy email can bind its original participant ID once. Configured admin addresses in `GOOGLE_ADMIN_EMAILS` bootstrap admin access. Administrators can grant or revoke roles for other linked users in Admin → Users. Legacy password sessions use a different cookie and cannot authenticate.
+- Submissions, solves, attempts, hints, and unlocks use the participant ID. Existing activity travels with its recorded actor. Legacy rows with shared ownership alone have no individual recipient. The migration adds `google_sub`, drops old password hashes and the retired abuse-report table, and captures a fresh individual snapshot if an old scoreboard freeze is present.
+- The HMAC implementation in `utils/flag_hmac.py` is byte-for-byte unchanged. Individual container flag creation and validation call the existing user-scoped HMAC path. General submissions and login audit records, rate limits, attempt caps, and dynamic flag diagnostics remain available.
+- The admin shell uses a solid-black background and does not render the decorative image or participant custom background CSS. The selected event palette still applies to participant pages. The CyberArena terminal palette stays active in the admin console.
+- The upstream Roman Challenge is a Crypto puzzle worth 50 points. Its original archive app used a static flag. The local Docker adapter switches that assignment to the existing per-instance `FLAG` environment variable. The original puzzle interaction and assets are preserved.
+
+## Jump directly to the code
+
+| Change | Start here |
+| --- | --- |
+| Participant header, navigation, admin link, sign out | `frontend/src/components/NavBar.jsx` |
+| Landing headline and call to action | `frontend/src/pages/Landing.jsx` and `frontend/src/components/GlitchLogo.jsx` |
+| Login page and session state | `frontend/src/pages/Login.jsx`, `frontend/src/context/AuthContext.jsx`, `routes/auth.py` |
+| API headers, JSON/form payloads, frontend live connection | `frontend/src/api/client.js`, `frontend/src/api/live.js` |
+| Challenge filters, cards, and progress header | `frontend/src/pages/Challenges.jsx`, `frontend/src/context/ProgressContext.jsx` |
+| Challenge detail, flag forms, Docker actions | `frontend/src/pages/ChallengeDetail.jsx`, `frontend/src/components/FlagSubmit.jsx`, `frontend/src/context/InstancesContext.jsx` |
+| React theme and panel heading | `frontend/src/components/theme.css`, `frontend/src/components/TerminalPanel.jsx` |
+| Leaderboard filters, refresh, ranks, and visibility UI | `frontend/src/pages/Leaderboard.jsx` |
+| Participant identity and solve history | `frontend/src/pages/Profile.jsx`, `routes/auth.py` → `profile`; `services/scoring.py` → `get_user_progress` |
+| Participant notifications and read action | `frontend/src/components/Notifications.jsx`, `routes/notifications.py`, `models/notification.py`, `models/notification_read.py` |
+| Admin navigation and common page header | `templates/admin/_sidebar.html`, `templates/base.html` |
+| Admin terminal appearance and fallback themes | `static/css/arena-console.css`, `static/css/design.css`, `static/js/theme.js` |
+| Admin dashboard metrics and recent solves | `templates/admin/dashboard.html`, `routes/admin.py` → `dashboard` |
+| Admin challenge configuration, file upload, flags, and prerequisites | `templates/admin/create_challenge.html`, `templates/admin/edit_challenge.html`, `templates/admin/branching.html`; `routes/admin.py` → `create_challenge`, `edit_challenge`, `manage_branching` |
+| Admin event settings, theme, visibility, and scheduling | `templates/admin/settings.html`, `templates/admin/ctf_control.html`; `routes/admin.py` → `update_event_config`, `update_background_theme`, `ctf_control` |
+| Admin backup and restore | `templates/admin/backups.html`; `routes/admin.py` → `list_backups`, `create_backup`, `restore_backup`; `services/backup_scheduler.py` |
+| Admin submission inspector and CSV | `templates/admin/submissions.html`; `routes/admin.py` → `submissions`, `export_submissions` |
+| App factory, route registration, session loader | `app.py` → `create_app` |
+| Built React document and assets | `routes/arena.py` → `arena_page`, `assets` |
+| OAuth allowlist and deployment options | `config.py`, `.env.example`, `docker-compose.yml` |
+| Account linking and Google claims | `routes/auth.py` → `_google_identity`, `_sign_in_google_user`, `google_callback` |
+| Admin permissions and score adjustments | `models/user.py` → `User.is_admin`, `routes/admin.py` → `toggle_admin`, `adjust_user_points` |
+| Challenge visibility, catalog, and detail | `routes/challenges.py` → `list_challenges`, `view_challenge`; `models/challenge.py` → `is_unlocked_for_user` |
+| Flag validation, solve scoring, and branch unlocks | `routes/challenges.py` → `submit_flag`, `explore_flag`; `models/challenge.py` → `check_flag`; `models/branching.py` |
+| HMAC contract | `utils/flag_hmac.py` → `generate_hmac_flag`, `verify_hmac_flag`; user-scoped callers in `services/container_manager.py` and `models/challenge.py` |
+| Container lifecycle and cleanup | `routes/container.py`, `services/container_manager.py`, `services/container_reconciliation.py` |
+| Hint content, purchase, and logs | `routes/hints.py` → `get_challenge_hints`, `unlock_hint`; `models/hint.py`; `templates/admin/hint_logs.html` |
+| Docker settings, health, and flag diagnostics | `templates/admin/docker_settings.html`, `templates/admin/docker_status.html`, `templates/admin/dynamic_flags.html`; `routes/admin.py` → `docker_settings`, `docker_status`, `dynamic_flags_monitor` |
+| Roman Challenge image and catalog registration | `challenges/roman/Dockerfile`, `challenges/roman/use_instance_flag.py`, `scripts/import_roman_challenge.py` |
+| Standings, freeze, and live events | `routes/scoreboard.py`, `services/scoring.py`, `services/standings.py`, `services/websocket.py` |
+| Schema compatibility and Docker initialization | `scripts/individual_schema.py`, `scripts/db_schema.py`, `docker-entrypoint.sh` |
+| Admin form helpers and CSRF headers | `static/js/app.js` → `fetchWithCSRF`; `security_utils.py` → `CSRFProtection` |
+| Legacy Jinja challenge, standings, and help pages | `templates/challenges.html`, `templates/challenge_detail.html`, `templates/scoreboard.html`, `templates/about.html` |
+| Local browser fixture and checks | `scripts/preview_ui.py`, `tests/ui_fixture.py`, `tests/browser_arena.py` |
+
+## Request flow
+
+- `GET /login` serves the sign-in page. `GET /auth/google` starts the authorization flow and `GET /auth/google/callback` establishes the Flask session. React reads the session, event branding, and CSRF token through `GET /api/session`. Sign-out posts to `/logout`.
+- React uses `GET /challenges/api/catalog` and `GET /challenges/<id>/api` for challenge data. The same challenge handlers serve the older Jinja pages when a React build is unavailable. Flags post as form data to `/challenges/<id>/submit` or `/challenges/<id>/explore`; hints and containers use their existing blueprints.
+- `GET /scoreboard/api/view` returns Top 100 and nearby rankings using the same standings access policy as the existing score API. React refreshes on Socket.IO visibility, freeze, and score events. Redis caches the individual rankings that are not frozen.
+- Admin pages under `/admin/` use `admin_required` and submit to the existing Flask handlers. Shared HTML navigation and style are in `templates/base.html` and `static/css/arena-console.css`.
+
+## Verification and local deployment
+
+- `npm --prefix frontend run build` passed. `python -m unittest discover` reported 33 passing tests, including Google claim acceptance and rejection, unknown OAuth state, retirement of legacy endpoints, idempotent legacy schema upgrade, individual HMAC flag validation, standings freeze and visibility, hints and submissions, and the bounded-query scoreboard test. The fixture uses SQLite and fake Redis.
+- The Edge smoke test passed against `scripts/preview_ui.py --arena`: mobile layout, hint purchases, flag submission, first blood, live leaderboard freeze, admin pages, solid-black admin body, absence of a background image, and sign-out. Preview sign-in exists only in the disposable loopback process.
+- Docker Desktop and Compose are running the app, MariaDB, and Redis. The web image bundles React, and [CyberArena](http://localhost:8000/) binds the web port to loopback. `/health`, built assets, database, cache, admin protection, and the removed team route were checked on the deployed instance. The app connected to the Docker engine using the actual socket group.
+- The user saved credentials and admin addresses in the ignored local `.env`. A request on the deployed instance reached Google's authorization endpoint with hosted-domain hint, state, nonce, PKCE S256, and redirect URI `http://localhost:8000/auth/google/callback`. Keep credentials out of this file and all tracked files.
+- A live Google callback linked one account in MariaDB. The linked account has admin access under the configured allowlist. Browser coverage of the admin pages used a disposable admin fixture.
+- The local Docker daemon loads challenge instances on the `ctf_challenges` network. Their host ports follow `CHALLENGE_BIND_ADDRESS`, which inherits the loopback app bind here. For Roman Challenge import commands, see [README.md](README.md#import-roman-challenge).
+- [Roman Challenge](http://localhost:8000/challenges/1) is registered once in the live catalog. The end-to-end Docker test used a disposable SQLite entrant and isolated Redis database to verify container launch, loopback binding, puzzle response, individual HMAC flag acceptance, 50 points, and cleanup. No test score was submitted to the live event. The deployed admin dashboard also returned HTML without the inherited photo.
+- Use `docker compose ps` for status, `docker compose logs --tail=60 blackbox` for app logs, and `docker compose up -d --build --wait blackbox` to redeploy. After editing OAuth environment values alone, use `docker compose up -d --force-recreate --wait blackbox`.
+
+## Future handoff
+
+- Before a future upgrade of an existing event, take a database backup and complete the individual migration. Restart any challenge instances launched with shared flags. For a public deployment, register its HTTPS callback and enable the production Flask configuration.
+- The source repository also bundles SQL injection, cookie-tampering, and IDOR exploit lab images. Those intentionally vulnerable images were excluded from the deployed catalog.
+- For future features, update this file with the changed entry points, commands, outcomes, and pending work. Keep verified results and actual blockers distinguishable from planned work.

@@ -166,7 +166,7 @@ def analyze_tables():
     from models import db
     
     tables = [
-        'users', 'teams', 'challenges', 'submissions', 'solves',
+        'users', 'challenges', 'submissions', 'solves',
         'settings', 'challenge_files', 'hints', 'hint_unlocks'
     ]
     
@@ -188,7 +188,7 @@ def optimize_tables():
     from models import db
     
     tables = [
-        'users', 'teams', 'challenges', 'submissions', 'solves',
+        'users', 'challenges', 'submissions', 'solves',
         'settings', 'challenge_files', 'hints', 'hint_unlocks'
     ]
     

@@ -8,7 +8,7 @@ from models import db
 logger = logging.getLogger(__name__)
 
 
-def log_audit_event(user_id=None, team_id=None, action=None, details=None):
+def log_audit_event(user_id=None, action=None, details=None):
     """
     Write a single audit row in its own independent, committed transaction.
 
@@ -25,7 +25,7 @@ def log_audit_event(user_id=None, team_id=None, action=None, details=None):
        or corrupt the caller's open SQLAlchemy session.
 
     3. **No delete-orphan / relationship side-effects** – we bypass the ORM
-       completely, so nullable user_id / team_id cause no cascade errors.
+       completely, so nullable user_id cause no cascade errors.
     """
     try:
         ip_address = '0.0.0.0'
@@ -44,13 +44,12 @@ def log_audit_event(user_id=None, team_id=None, action=None, details=None):
             conn.execute(
                 db.text(
                     "INSERT INTO audit_logs "
-                    "  (user_id, team_id, ip_address, action, details, user_agent, timestamp) "
+                    "  (user_id, ip_address, action, details, user_agent, timestamp) "
                     "VALUES "
-                    "  (:user_id, :team_id, :ip_address, :action, :details, :user_agent, :timestamp)"
+                    "  (:user_id, :ip_address, :action, :details, :user_agent, :timestamp)"
                 ),
                 {
                     "user_id":    user_id,
-                    "team_id":    team_id,
                     "ip_address": ip_address,
                     "action":     action,
                     "details":    details_json,
