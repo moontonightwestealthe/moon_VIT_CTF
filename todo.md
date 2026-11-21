@@ -191,8 +191,9 @@ reviewable.
 
 ### Design spec (transcribed from the attached "CyberArena Redesign.pdf")
 
-> The PDF is not in the repo. If the user puts it at `docs/design/cyberarena-redesign.pdf`, read
-> it with the Read tool. Otherwise use this spec, which is complete enough to build from.
+> The mockups are in `docs/design/CyberArena Redesign.pdf` (4 pages: Challenges, Challenge
+> detail, Leaderboard, Admin › Users). Look at it with the Read tool when building those pages.
+> This spec is the written version; where they disagree, the PDF wins on visuals.
 
 **Look:** a light, calm, "university portal" style. Navy header, very light blue-grey page
 background, white cards with 1px borders, rounded corners (cards 12px, buttons and inputs 8px,
