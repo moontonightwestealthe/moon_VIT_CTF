@@ -1,6 +1,6 @@
 from datetime import datetime
 from models import db
-from utils.flag_hmac import verify_hmac_flag
+from utils.flag_hmac import generate_hmac_flag
 
 class Challenge(db.Model):
     """Challenge model for CTF problems"""
@@ -116,8 +116,9 @@ class Challenge(db.Model):
         Returns:
             Flag object if match found, True for legacy flags, or None if no match
         """
+        import hmac
+        import re
         from models.branching import ChallengeFlag
-        from services.cache import cache_service
         
         # Get all flags for this challenge
         flags = ChallengeFlag.query.filter_by(challenge_id=self.id).all()
@@ -129,37 +130,40 @@ class Challenge(db.Model):
         
         # Check dynamic flags if docker is enabled
         if self.docker_enabled and user_id:
-            cache_key = f"dynamic_flag_mapping:{self.id}:user_{user_id}"
-            expected_flag = cache_service.get(cache_key)
-            
-            if expected_flag:
-                case_sens = getattr(self, 'flag_case_sensitive', True)
-                flag_matched = verify_hmac_flag(submitted_flag, self.id, None, user_id)
-                if not flag_matched:
-                    # Fallback: plain equality for flags generated before HMAC system
-                    flag_matched = (submitted_flag == expected_flag)
+            from services.container_manager import dynamic_flag_prefix
+
+            case_sens = getattr(self, 'flag_case_sensitive', True)
+            expected = generate_hmac_flag(self.id, None, user_id, dynamic_flag_prefix(self))
+            submitted = submitted_flag.strip()
+            if not case_sens:
+                expected = expected.lower()
+                submitted = submitted.lower()
+            flag_matched = hmac.compare_digest(expected.encode(), submitted.encode())
+
+            # Legacy flags used a base64 payload in place of the 64-digit hex digest.
+            if not flag_matched and not re.fullmatch(r'[^{]*\{[0-9a-fA-F]{64}\}', submitted):
+                from services.cache import cache_service
+
+                cache_key = f"dynamic_flag_mapping:{self.id}:user_{user_id}"
+                cached_flag = cache_service.get(cache_key)
+                if cached_flag:
+                    flag_matched = submitted_flag == cached_flag
                     if not flag_matched and not case_sens:
-                        flag_matched = (submitted_flag.lower() == expected_flag.lower())
-                
-                if flag_matched:
-                    # Return a lightweight Flag-like object instead of boolean True.
-                    # Downstream code expects an object with certain attributes
-                    # (e.g., id, is_regex, is_case_sensitive, flag_value, points_override,
-                    # unlocks_challenge_id). Returning a small object prevents
-                    # AttributeError/TypeError when attributes are accessed.
+                        flag_matched = submitted_flag.lower() == cached_flag.lower()
 
-                    class _DynamicFlagMatch:
-                        def __init__(self, value, case_sensitive):
-                            self.id = None
-                            self.is_regex = False
-                            # Use challenge-level case sensitivity as best-effort
-                            self.is_case_sensitive = case_sensitive
-                            self.flag_value = value
-                            self.points_override = None
-                            self.unlocks_challenge_id = None
-                            self.flag_label = None
+            if flag_matched:
+                # Downstream scoring and unlock logic expects a flag-like object.
+                class _DynamicFlagMatch:
+                    def __init__(self, value, case_sensitive):
+                        self.id = None
+                        self.is_regex = False
+                        self.is_case_sensitive = case_sensitive
+                        self.flag_value = value
+                        self.points_override = None
+                        self.unlocks_challenge_id = None
+                        self.flag_label = None
 
-                    return _DynamicFlagMatch(submitted_flag, case_sens)
+                return _DynamicFlagMatch(submitted_flag, case_sens)
 
         # Legacy support: check old flag column if no flags defined
         if not flags and self.flag:

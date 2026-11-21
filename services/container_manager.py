@@ -21,6 +21,13 @@ from services.cache import cache_service
 from utils.flag_hmac import generate_hmac_flag
 
 
+def dynamic_flag_prefix(challenge) -> str:
+    flag = getattr(challenge, 'flag', None) or ''
+    if '{' in flag:
+        return flag.split('{', 1)[0] or 'CYS'
+    return 'CYS'
+
+
 class ContainerOrchestrator:
     """Orchestrates Docker containers for CTF challenges"""
     
@@ -622,20 +629,9 @@ class ContainerOrchestrator:
         raise Exception("No available ports in range")
 
     def _generate_dynamic_flag(self, challenge, user_id):
-        """Generate HMAC-based deterministic flag. Not stored — recomputed on verify."""
+        """Generate a deterministic HMAC flag for the participant's container."""
         try:
-
-            prefix = 'CYS'
-            if challenge and getattr(challenge, 'flag', None) and '{' in challenge.flag:
-                try:
-                    prefix = challenge.flag.split('{', 1)[0]
-                except Exception:
-                    pass
-
-            flag = generate_hmac_flag(challenge.id, None, user_id, prefix)
-
-            # Keep the cache key so check_flag in challenge.py can look it up.
-            # We store the HMAC flag here instead of the old random base64 value.
+            flag = generate_hmac_flag(challenge.id, None, user_id, dynamic_flag_prefix(challenge))
             cache_key = f"dynamic_flag_mapping:{challenge.id}:user_{user_id}"
             cache_service.set(cache_key, flag, ttl=86400)
 
