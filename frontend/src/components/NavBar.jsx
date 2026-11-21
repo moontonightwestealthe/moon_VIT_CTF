@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { useProgress } from '../context/ProgressContext';
 import Notifications from './Notifications';
 import UserMenu from './UserMenu';
+import { ColorModeToggle } from './ui';
 import { Logo } from './ui/Logo';
 import './AppHeader.css';
 
@@ -104,6 +105,7 @@ export default function NavBar() {
           <Notifications trigger={triggerProps(id + '-notifications')} />
           {!user.is_admin && !isAdminPage && <span className="ca-header-points">{points} pts</span>}
           <UserMenu user={user} logout={logout} trigger={triggerProps(id + '-account')} />
+          <ColorModeToggle compact />
         </div>
       </div>
     </header>

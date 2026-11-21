@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
-import { Banner, Button, Card, ColorModeToggle, Logo } from '../components/ui';
+import { Banner, Button, Card, ColorModeToggle, GoogleLogo, Logo } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import './Login.css';
 
@@ -29,7 +29,8 @@ export default function Login() {
         {error && <Banner tone="danger">{error}</Banner>}
         {!session && !error && <Banner>Checking sign-in availability…</Banner>}
         {session?.google_enabled && (
-          <Button href={'/auth/google' + (next ? '?next=' + encodeURIComponent(next) : '')}>
+          <Button className="ca-google-button" href={'/auth/google' + (next ? '?next=' + encodeURIComponent(next) : '')}>
+            <GoogleLogo />
             Continue with Google
           </Button>
         )}

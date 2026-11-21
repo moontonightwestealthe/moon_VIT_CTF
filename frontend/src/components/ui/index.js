@@ -12,3 +12,4 @@ export { ProgressBar } from './ProgressBar';
 export { SearchInput } from './SearchInput';
 export { Select } from './Select';
 export { StatusDot } from './StatusDot';
+export { GoogleLogo } from './GoogleLogo';

@@ -11,16 +11,15 @@ const options = [
 
 export function ColorModeToggle({ compact = false }) {
   const name = useId();
-  const { preference, setPreference } = useColorMode();
+  const { preference, mode, setPreference } = useColorMode();
 
   if (compact) {
-    const index = options.findIndex((option) => option.value === preference);
-    const { icon: Icon, label } = options[index];
-    const next = options[(index + 1) % options.length];
-    const text = `Color mode: ${label}. Switch to ${next.label}.`;
+    const next = mode === 'dark' ? 'light' : 'dark';
+    const Icon = mode === 'dark' ? Sun : Moon;
+    const text = `Switch to ${next} mode`;
 
     return (
-      <Button variant="icon" title={text} aria-label={text} onClick={() => setPreference(next.value)}>
+      <Button variant="icon" title={text} aria-label={text} onClick={() => setPreference(next)}>
         <Icon size={16} aria-hidden="true" />
       </Button>
     );

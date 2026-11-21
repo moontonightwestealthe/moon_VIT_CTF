@@ -44,3 +44,16 @@
 .ca-login-home:focus-visible {
   outline-color: var(--ca-focus);
 }
+
+.ca-google-button {
+  gap: 0.75rem;
+}
+
+.ca-google-logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  background: #fff;
+}

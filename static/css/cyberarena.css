@@ -582,3 +582,8 @@ code, pre, kbd, samp, input[name="flag"], .flag-input, .ca-code { font-family: v
     }
     .btn:active, .ca-btn:active { transform: none; }
 }
+
+/* Header light/dark switch: show the icon for the mode you would switch to. */
+#caModeSwitch .ca-mode-icon-sun { display: none; }
+[data-mode="dark"] #caModeSwitch .ca-mode-icon-sun { display: inline; }
+[data-mode="dark"] #caModeSwitch .ca-mode-icon-moon { display: none; }
