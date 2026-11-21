@@ -1,0 +1,95 @@
+# CyberArena style guide (revision 2)
+
+This replaces the colour, type, shape and motion rules in the original mockups
+(`CyberArena Redesign.pdf`). Keep the mockups' **layout and content**. Change the look to the
+rules below. The goal is a formal, restrained, institutional look, like a university portal or
+an exam board site. It must not look like a generic AI-generated dashboard.
+
+## Brand assets
+- `frontend/src/assets/brand/wordmark-navy.png` (light surfaces) and `wordmark-light.png`
+  (dark surfaces): the full logo (building + "cyberarena"), transparent, 1559×280. Show it at
+  28–32px tall in the header, 40–48px on Login and Landing. Always include `alt="CyberArena"`.
+- `frontend/src/assets/brand/mark.svg`: the building alone (viewBox 640×560, `currentColor` +
+  one amber arch). Inline it via a `Logo`/`BrandMark` component when a small mark is needed.
+- `favicon.svg`: navy square app icon.
+- The amber arch belongs to the logo. **Amber appears nowhere else on the site.**
+- Copies for Flask templates are in `static/images/brand/`.
+
+## Colour: three colours only
+| Role | Light | Dark |
+|---|---|---|
+| **White** (surfaces) | `#FFFFFF`; page background `#F6F8FB` (the logo's off-white) | surfaces `#1A1F27`, page `#12161C` |
+| **Blue** (brand, the only accent) | `#123A73`; hover `#0D2C58`; tint `#E9EEF6` | `#8FB0E6` for text/links/borders; fills `#123A73`; tint `#1C2A40` |
+| **Slate** (text, borders, quiet UI) | ink `#1E2530`, muted `#56606E`, border `#CDD3DC`, faint `#E6E9EE` | ink `#E6EAF0`, muted `#A3ADBB`, border `#343C48`, faint `#262D37` |
+
+- No green, red, amber, cyan, purple, or gold/silver/bronze anywhere in the UI. Tokens like
+  `--ca-success`, `--ca-danger`, `--ca-warning`, `--ca-info`, `--ca-amber` stay defined as
+  aliases so nothing breaks, but they point at blue or slate.
+- State is shown with **words and icons**, not colour:
+  - Solved: blue check icon + "Solved".
+  - Running: blue filled square marker + "Running".
+  - Error: slate icon + bold "Error:" prefix + a left rule in blue.
+  - Locked: slate lock icon + "Locked".
+- Contrast is WCAG AA: 4.5:1 for text, 3:1 for control borders.
+- Event palettes (`data-theme`) no longer change colours. Ignore the attribute visually.
+
+## Type: one family
+- Everything uses `"Times New Roman", Times, "Liberation Serif", Georgia, serif`: headings,
+  body, buttons, inputs, tables, nav. Remove the Google Fonts link (Space Grotesk / Inter /
+  JetBrains Mono).
+- The single exception: flag inputs and connection strings use
+  `ui-monospace, "Cascadia Mono", Consolas, monospace`, because characters like l/1 and O/0 must
+  be distinguishable there. Nothing else is monospace.
+- Scale: body 17px / line-height 1.55; small 14px; h1 34px; h2 22px; h3 18px. Weights 400 and
+  700 only. Headings are ink colour, not blue.
+- Eyebrows and table headers: 13px, uppercase, letter-spacing .08em, muted.
+- Numbers in tables: `font-variant-numeric: tabular-nums lining-nums`.
+
+## Shape
+- `border-radius: 0` on everything: cards, buttons, inputs, chips/tags, avatars (square
+  initials), popovers, dialogs, progress bars, badges. The only exception is a native radio
+  input.
+- No shadows. Separate things with 1px slate borders and whitespace.
+- No gradients, glows, blurs, or decorative backgrounds.
+- Card: white, 1px border, 24px padding. "Accent" cards get a 3px **blue top rule** (as in the
+  mockups); no other decoration.
+
+## Components
+- **Header:** white bar with a 1px border below and a 3px blue rule on top. The wordmark sits on
+  the left. Nav links are ink text; the active link is blue with a 2px blue underline. On the
+  right: bell, points as plain text ("120 pts", muted; hidden for admins), and a user menu with
+  a square avatar. No pills.
+- **Buttons:** rectangular, 40px tall, 0 radius.
+  - Primary: blue fill, white text.
+  - Secondary: white with a 1px blue border and blue text.
+  - Quiet: ink text with an underline on hover.
+  - Destructive: secondary style, and the label says what happens ("Stop instance").
+  - The old `amber`, `amber-soft` and `danger-outline` variants become primary/secondary aliases.
+- **Tags (Chip):** rectangular, 1px border, 13px uppercase, slate text. A `primary` tone uses a
+  blue border and blue text. Difficulty is a neutral tag ("EASY"). Points are plain text.
+  Category tags have no icons.
+- **Banners:** white/surface background, 1px border, 3px blue left rule, ink text, one small
+  slate icon. Errors start with a bold "Error:".
+- **Progress bar:** 4px, blue on faint slate, square ends.
+- **Tables:** 1px row separators, uppercase muted headers, own row in blue tint. Rank #1–#3 are
+  not coloured; #1 may be bold.
+- **Status markers:** an 8px square (not a circle). Blue = active/solved; slate = idle/locked.
+- **Avatars:** square, blue tint background, blue initials.
+- **Icons (lucide):** functional only (search, bell, chevron, menu, copy, download,
+  external-link, check, lock, alert, refresh, play, stop, sun/moon/monitor). Stroke width 1.5,
+  16px, slate or currentColor. Remove decorative icons: category icons, star before points,
+  book on the guide button, the clock in placeholder cards, and icons in headings.
+- **No emoji** anywhere, including admin templates and server messages.
+
+## Motion: smooth and minimal
+- Interactive elements: `transition: background-color .15s ease, color .15s ease,
+  border-color .15s ease`. Buttons get `transform: translateY(1px)` on `:active`.
+- Route changes: the page content fades in (opacity 0→1, translateY 4px→0, 180ms ease-out),
+  keyed on the route.
+- Popovers, menus and dialogs: fade 120ms. Collapsibles: height or opacity 150ms.
+- Nothing bounces, spins (except a loading spinner), pulses, or loops.
+- `@media (prefers-reduced-motion: reduce)`: disable all of the above.
+
+## Copy
+Sentence case for UI copy, with plain, formal wording. No exclamation marks except in the
+"First blood" note. No marketing filler.
