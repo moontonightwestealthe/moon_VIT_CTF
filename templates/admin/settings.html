@@ -35,14 +35,21 @@
                     
                     <form method="POST" action="{{ url_for('admin.update_event_config') }}" enctype="multipart/form-data">
                         <div class="row">
-                            <div class="col-md-6 mb-3">
+                            <div class="col-md-4 mb-3">
                                 <label for="ctf_name" class="form-label"><strong>CTF Name</strong></label>
                                 <input type="text" class="form-control" id="ctf_name" name="ctf_name" 
                                        value="{{ settings.get('ctf_name', 'Capture The Flag') }}" required>
                                 <div class="form-text">The name of your CTF event</div>
                             </div>
                             
-                            <div class="col-md-6 mb-3">
+                            <div class="col-md-4 mb-3">
+                                <label for="event_subtitle" class="form-label"><strong>Event subtitle</strong></label>
+                                <input type="text" class="form-control" id="event_subtitle" name="event_subtitle"
+                                       value="{{ settings.get('event_subtitle', '') }}" aria-describedby="event_subtitle_help">
+                                <div class="form-text" id="event_subtitle_help">Shown above the welcome heading, e.g. FALL SEMESTER 2026–27</div>
+                            </div>
+
+                            <div class="col-md-4 mb-3">
                                 <label for="ctf_logo" class="form-label"><strong>CTF Logo</strong></label>
                                 <input type="file" class="form-control" id="ctf_logo" name="ctf_logo" accept="image/*">
                                 <div class="form-text">

@@ -4,6 +4,17 @@ from datetime import datetime
 from models.settings import Settings
 from models.user import User
 from services.scoring import ScoringService
+from utils.identity import split_vit_name
+
+
+def _with_identity(row):
+    if 'display_name' in row and 'reg_no' in row:
+        return row
+    display_name, reg_no = split_vit_name(row.get('affiliation'), row['name'])
+    row = dict(row)
+    row.setdefault('display_name', display_name)
+    row.setdefault('reg_no', reg_no)
+    return row
 
 
 def frozen_snapshot():
@@ -32,12 +43,12 @@ def standings_for(user):
     if snapshot and not user.is_admin:
         excluded = set(admin_ids)
         participants = (row for row in snapshot.get('rows', []) if row['id'] not in excluded)
-        return [dict(row, rank=rank) for rank, row in enumerate(participants, 1)]
+        return [dict(_with_identity(row), rank=rank) for rank, row in enumerate(participants, 1)]
     from services.cache import cache_service
     key = 'scoreboard:individual'
     cached = cache_service.get(key)
     if isinstance(cached, dict) and cached.get('admin_ids') == admin_ids:
-        return cached['rows']
+        return [_with_identity(row) for row in cached['rows']]
     rows = ScoringService.get_scoreboard(admin_ids=admin_ids)
     cache_service.set(key, {'admin_ids': admin_ids, 'rows': rows}, ttl=60)
     return rows

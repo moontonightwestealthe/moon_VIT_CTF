@@ -127,5 +127,6 @@ def scoreboard_view_data():
     index = next((i for i, row in enumerate(rows) if row['id'] == current_user.id), None)
     return jsonify(
         rows=rows[:100], nearby=rows[max(0, index - 2):index + 3] if index is not None else [],
+        me=rows[index] if index is not None and not current_user.is_admin else None,
         visible=visible, started=Settings.is_ctf_started(), frozen_at=snapshot['at'] if snapshot else None,
     )
