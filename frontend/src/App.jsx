@@ -10,6 +10,7 @@ import ChallengeDetail from './pages/ChallengeDetail';
 import NavBar from './components/NavBar';
 import Leaderboard from './pages/Leaderboard';
 import Profile from './pages/Profile';
+import NotFound from './pages/NotFound';
 import { useColorMode } from './lib/colorMode';
 
 const UiKit = import.meta.env.DEV ? lazy(() => import('./pages/UiKit')) : null;
@@ -63,7 +64,7 @@ export default function App() {
           <Route path="/scoreboard" element={<ProtectedRoute><Leaderboard /></ProtectedRoute>} />
           <Route path="/leaderboard" element={<Navigate replace to="/scoreboard/" />} />
           <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
-          <Route path="*" element={<p className="arena-page">Page unavailable. <a href="/">CyberArena home</a></p>} />
+          <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>
     </BrowserRouter>

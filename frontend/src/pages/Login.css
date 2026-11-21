@@ -1,0 +1,52 @@
+.ca-login {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-block-size: 100vh;
+  min-block-size: 100dvh;
+  padding: 4.5rem 1rem;
+  background: var(--ca-bg);
+}
+
+.ca-login-mode {
+  position: absolute;
+  inset-block-start: 1rem;
+  inset-inline-end: 1rem;
+}
+
+.ca-card.ca-login-card {
+  display: grid;
+  gap: 1rem;
+  inline-size: min(100%, 27.5rem);
+  padding: clamp(1.25rem, 6vw, 2rem);
+  text-align: center;
+}
+
+.ca-login-mark {
+  display: grid;
+  place-items: center;
+  justify-self: center;
+  inline-size: 3.5rem;
+  block-size: 3.5rem;
+  border-radius: var(--ca-radius-card);
+  background: var(--ca-navy);
+  color: var(--ca-amber);
+}
+
+.ca-login-card :is(h1, p) {
+  margin: 0;
+}
+
+.ca-login-card p {
+  color: var(--ca-muted);
+  overflow-wrap: anywhere;
+}
+
+.ca-login-home {
+  justify-self: center;
+  font-size: var(--ca-font-size-small);
+}
+
+.ca-login-home:focus-visible {
+  outline-color: var(--ca-focus);
+}
