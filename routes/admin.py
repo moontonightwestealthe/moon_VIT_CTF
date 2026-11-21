@@ -817,6 +817,8 @@ def delete_challenge(challenge_id):
     Submission.query.filter_by(challenge_id=challenge_id).delete()
     
     # Step 3: Delete hint unlocks (references hints.id)
+    hint_ids = db.select(Hint.id).where(Hint.challenge_id == challenge_id)
+    HintUnlock.query.filter(HintUnlock.hint_id.in_(hint_ids)).delete(synchronize_session=False)
     Hint.query.filter_by(challenge_id=challenge_id).delete()
     
     # Step 4: Delete unlock records

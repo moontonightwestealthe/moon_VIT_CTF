@@ -93,12 +93,16 @@ class ScoringService:
         user_scores = defaultdict(int)
         user_counts = defaultdict(int)
         user_last = {}
+        last_challenge_solves = {}
         user_first = defaultdict(int)
         for solve in solves:
             user_id = solve.user_id
             points = values.get(solve.challenge_id, solve.points_earned)
             if solve.challenge_id is not None:
                 user_counts[user_id] += 1
+                last_solve = last_challenge_solves.get(user_id)
+                if solve.solved_at and (last_solve is None or solve.solved_at > last_solve):
+                    last_challenge_solves[user_id] = solve.solved_at
                 if solve.is_first_blood:
                     user_first[user_id] += 1
                     if solve.challenge_id in values:
@@ -121,7 +125,11 @@ class ScoringService:
                                    display_name=display_name, reg_no=reg_no,
                                    score=user_scores[entrant.id], solves=user_counts[entrant.id],
                                    last_solve=last.isoformat() if last else None))
-        scoreboard.sort(key=lambda entry: (-entry['score'], entry['last_solve'] or '9999', entry['id']))
+        def rank_key(entry):
+            last_solve = last_challenge_solves.get(entry['id'])
+            return (-entry['score'], last_solve.isoformat() if last_solve else '9999', entry['id'])
+
+        scoreboard.sort(key=rank_key)
 
         # Add rankings
         for rank, entry in enumerate(scoreboard, 1):
