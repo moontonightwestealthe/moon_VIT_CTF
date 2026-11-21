@@ -1,402 +1,231 @@
 {% extends "base.html" %}
+{% from 'admin/_macros.html' import page_header, stat, status, tag, empty_state %}
 
-{% block title %}Dynamic Flags Monitor - Admin - {{ ctf_name }}{% endblock %}
+{% block title %}Dynamic flags - Admin - {{ ctf_name }}{% endblock %}
 
 {% block content %}
-<div class="row">
-    <div class="col-md-3">
-        {% include 'admin/_sidebar.html' %}
-    </div>
-    
-    <div class="col-md-9">
-        <div class="d-flex justify-content-between align-items-center mb-4">
-            <h2>
-                <i class="bi bi-shield-lock"></i> Dynamic Flags Monitor
-            </h2>
-            <div>
-                <button class="btn btn-primary" onclick="checkUniqueness()">
-                    <i class="bi bi-search"></i> Check Uniqueness
-                </button>
-                <button class="btn btn-secondary" onclick="location.reload()">
-                    <i class="bi bi-arrow-clockwise"></i> Refresh
-                </button>
-            </div>
-        </div>
+<div class="ca-shell">
+    {% include 'admin/_sidebar.html' %}
+    <div class="ca-dashboard">
+        {% call page_header('Dynamic flags') %}
+        <button type="button" class="ca-btn ca-btn--outline" onclick="checkUniqueness(this)">Check uniqueness</button>
+        <a class="ca-btn ca-btn--ghost" href="{{ url_for('admin.dynamic_flags_monitor') }}">Refresh</a>
+        {% endcall %}
 
-        <div class="alert alert-info">
-            <i class="bi bi-info-circle"></i>
-        </div>
+        {% set unique %}<span id="unique-flags-count">—</span>{% endset %}
+        {% set collisions %}<span id="collisions-count">—</span>{% endset %}
+        <dl class="ca-dashboard-stats">
+            {{ stat('Active containers', active_count) }}
+            {{ stat('Unique flags', unique) }}
+            {{ stat('Collisions', collisions) }}
+        </dl>
+        <div id="uniqueness-results" class="ca-banner" role="status" hidden></div>
 
-        <!-- Statistics Cards -->
-        <div class="row mb-4">
-            <div class="col-md-4">
-                <div class="card text-center border-primary">
-                    <div class="card-body">
-                        <h5 class="card-title text-primary">
-                            <i class="bi bi-box"></i> Active Containers
-                        </h5>
-                        <h2 class="display-4">{{ active_count }}</h2>
-                    </div>
-                </div>
-            </div>
-            <div class="col-md-4">
-                <div class="card text-center border-success">
-                    <div class="card-body">
-                        <h5 class="card-title text-success">
-                            <i class="bi bi-flag"></i> Unique Flags
-                        </h5>
-                        <h2 class="display-4" id="unique-flags-count">{{ containers|length }}</h2>
-                    </div>
-                </div>
-            </div>
-            <div class="col-md-4">
-                <div class="card text-center border-warning">
-                    <div class="card-body">
-                        <h5 class="card-title text-warning">
-                            <i class="bi bi-exclamation-triangle"></i> Collisions
-                        </h5>
-                        <h2 class="display-4" id="collisions-count">-</h2>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Uniqueness Check Results (initially hidden) -->
-        <div id="uniqueness-results" class="alert" style="display: none;"></div>
-
-        <!-- Active Containers Table -->
-        <div class="card">
-            <div class="card-header">
-                <h5 class="mb-0">
-                    <i class="bi bi-list-ul"></i> Active Containers & Flags
-                </h5>
-            </div>
-            <div class="card-body">
-                {% if containers %}
-                <div class="table-responsive">
-                    <table class="table table-hover">
-                        <thead>
-                            <tr>
-                                <th>ID</th>
-                                <th>Challenge</th>
-                                <th>Participant</th>
-                                <th>Status</th>
-                                <th>Dynamic Flag</th>
-                                <th>Flag Sources</th>
-                                <th>Remaining</th>
-                                <th>Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for data in containers %}
-                            <tr class="{% if data.is_expired %}table-secondary{% elif not data.is_consistent %}table-warning{% endif %}">
-                                <td>
-                                    <code>#{{ data.container.id }}</code>
-                                </td>
-                                <td>
-                                    <strong>{{ data.challenge_name }}</strong>
-                                    <br>
-                                    <small class="text-muted">
-                                        <i class="bi bi-box-seam"></i> {{ data.container.docker_image[:30] }}...
-                                    </small>
-                                </td>
-                                <td>
-                                    <i class="bi bi-person"></i> {{ data.username }}
-                                    <br>
-                                </td>
-                                <td>
-                                    <span class="badge 
-                                        {% if data.container.status == 'running' %}bg-success
-                                        {% elif data.container.status == 'starting' %}bg-warning
-                                        {% elif data.container.status == 'stopped' %}bg-secondary
-                                        {% else %}bg-danger
-                                        {% endif %}">
-                                        {{ data.container.status|upper }}
-                                    </span>
-                                    {% if data.is_expired %}
-                                    <br><span class="badge bg-danger">EXPIRED</span>
-                                    {% endif %}
-                                </td>
-                                <td>
-                                    {% if data.expected_flag %}
-                                    <div class="input-group input-group-sm" style="max-width: 400px;">
-                                        <input type="text" 
-                                               class="form-control font-monospace flag-input" 
-                                               id="flag-{{ data.container.id }}"
-                                               value="{{ data.expected_flag }}" 
-                                               readonly
-                                               style="font-size: 0.85rem;">
-                                        <button class="btn btn-outline-secondary" 
-                                                type="button" 
-                                                onclick='copyFlag({{ data.expected_flag|tojson }}, {{ data.container.id }}, this)'>
-                                            <i class="bi bi-clipboard"></i>
-                                        </button>
-                                    </div>
-                                    {% if not data.is_consistent %}
-                                    <div class="alert alert-warning alert-sm mt-2 mb-0 p-2">
-                                        <i class="bi bi-exclamation-triangle"></i> 
-                                        <small>Flag mismatch detected!</small>
-                                    </div>
-                                    {% endif %}
-                                    {% else %}
-                                    <span class="text-danger">
-                                        <i class="bi bi-x-circle"></i> No flag generated
-                                    </span>
-                                    {% endif %}
-                                </td>
-                                <td>
-                                    <small>
-                                        {% if data.flag_sources.db %}
-                                        <span class="badge bg-primary">DB</span>
-                                        {% endif %}
-                                        {% if data.flag_sources.mapping %}
-                                        <span class="badge bg-info">Mapping</span>
-                                        {% endif %}
-                                        {% if data.flag_sources.session %}
-                                        <span class="badge bg-secondary">Session</span>
-                                        {% endif %}
-                                        {% if not data.flag_sources.db and not data.flag_sources.mapping and not data.flag_sources.session %}
-                                        <span class="text-muted">None</span>
-                                        {% endif %}
-                                    </small>
-                                </td>
-                                <td>
-                                    <span class="{% if data.is_expired %}text-danger{% else %}text-success{% endif %}">
-                                        {{ data.remaining_time }}
-                                    </span>
-                                </td>
-                                <td>
-                                    <button class="btn btn-sm btn-outline-primary" 
-                                            onclick="testFlag({{ data.container.id }}, '{{ data.expected_flag }}')">
-                                         Test
-                                    </button>
-                                    <button class="btn btn-sm btn-outline-info" 
-                                            onclick="showDetails({{ data.container.id | tojson }})">
-                                        <i class="bi bi-info-circle"></i>
-                                    </button>
-                                </td>
-                            </tr>
+        <section class="ca-card ca-card--accent" aria-labelledby="flag-verify-heading">
+            <h2 id="flag-verify-heading">Verify a flag</h2>
+            <p>Docker flags are derived from <code>FLAG_HMAC_SECRET</code> for each user and challenge.</p>
+            <form id="flag-verification" class="ca-form" onsubmit="verifySelection(event)">
+                <div class="ca-toolbar">
+                    <div>
+                        <label for="verify-user">User</label>
+                        <select id="verify-user" name="user_id" required>
+                            <option value="">Select a user</option>
+                            {% for user in users %}
+                            <option value="{{ user.id }}">{{ user.username }}{{ ' (Admin)' if user.is_admin else '' }}</option>
                             {% endfor %}
-                        </tbody>
-                    </table>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="verify-challenge">Challenge</label>
+                        <select id="verify-challenge" name="challenge_id" required>
+                            <option value="">Select a Docker challenge</option>
+                            {% for challenge in challenges %}
+                            <option value="{{ challenge.id }}">{{ challenge.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label for="verify-flag">Flag</label>
+                        <input id="verify-flag" name="submitted_flag" class="font-monospace flag-input" required autocomplete="off" spellcheck="false">
+                    </div>
+                    <button class="ca-btn ca-btn--primary align-self-end" type="submit">Verify flag</button>
                 </div>
-                {% else %}
-                <div class="alert alert-info mb-0">
-                    <i class="bi bi-info-circle"></i> No active containers with dynamic flags at the moment.
-                </div>
-                {% endif %}
-            </div>
-        </div>
+                <div id="flag-verification-result" class="ca-banner mt-3" role="status" hidden></div>
+            </form>
+        </section>
 
-        <!-- Verification Instructions -->
-        <div class="card mt-4">
-            <div class="card-header">
-                <h5 class="mb-0">
-                    <i class="bi bi-question-circle"></i> How Dynamic Flags Work
-                </h5>
+        <section class="ca-card" aria-labelledby="docker-challenges-heading">
+            <h2 id="docker-challenges-heading">Docker challenges</h2>
+            {% if challenges %}
+            <div class="table-responsive">
+                <table class="ca-table">
+                    <thead><tr><th scope="col">Challenge</th><th scope="col">Flag prefix</th><th scope="col" class="text-end">Running instances</th></tr></thead>
+                    <tbody>
+                        {% for challenge in challenges %}
+                        <tr><td>{{ challenge.name }}</td><td><code>{{ flag_prefix(challenge) }}</code></td><td class="text-end">{{ running_counts.get(challenge.id, 0) }}</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
             </div>
-            <div class="card-body"><p>Docker flags are generated with HMAC for each participant and challenge. Use this console to inspect stored values and test a specific container flag.</p></div>
-        </div>
+            {% else %}{{ empty_state('No Docker challenges') }}{% endif %}
+        </section>
+
+        <section class="ca-card ca-form" aria-labelledby="container-flags-heading">
+            <h2 id="container-flags-heading">Active containers and flags</h2>
+            {% if containers %}
+            <div class="table-responsive">
+                <table class="ca-table">
+                    <thead><tr>
+                        <th scope="col">ID</th><th scope="col">Challenge</th><th scope="col">User</th><th scope="col">Status</th>
+                        <th scope="col">Dynamic flag</th><th scope="col">Flag sources</th><th scope="col">Remaining</th><th scope="col">Actions</th>
+                    </tr></thead>
+                    <tbody>
+                        {% for data in containers %}
+                        <tr>
+                            <td>{{ data.container.id }}</td>
+                            <td>{{ data.challenge_name }}</td>
+                            <td>{{ data.username }}{% if data.is_admin %} {{ tag('Admin', 'primary') }}{% endif %}</td>
+                            <td>{{ status(data.container.status|capitalize, data.container.status == 'running') }}{% if data.is_expired %}<div>{{ status('Expired') }}</div>{% endif %}</td>
+                            <td>
+                                {% if data.expected_flag %}
+                                <div class="ca-toolbar">
+                                    <input id="flag-{{ data.container.id }}" class="font-monospace flag-input" value="{{ data.expected_flag }}" readonly aria-label="Flag for container {{ data.container.id }}">
+                                    <button class="ca-btn ca-btn--outline" type="button" onclick='copyFlag({{ data.expected_flag|tojson }}, {{ data.container.id }}, this)'>Copy</button>
+                                </div>
+                                {% if not data.is_consistent %}{{ status('Flag mismatch') }}{% endif %}
+                                {% else %}{{ status('No flag generated') }}{% endif %}
+                            </td>
+                            <td>
+                                {% if data.flag_sources.db %}{{ tag('Database') }}{% endif %}
+                                {% if data.flag_sources.mapping %}{{ tag('Mapping') }}{% endif %}
+                                {% if data.flag_sources.session %}{{ tag('Session') }}{% endif %}
+                                {% if not (data.flag_sources.db or data.flag_sources.mapping or data.flag_sources.session) %}None{% endif %}
+                            </td>
+                            <td>{{ data.remaining_time }}</td>
+                            <td>
+                                <div class="ca-toolbar">
+                                    <button type="button" class="ca-btn ca-btn--outline" onclick='testFlag({{ data.container.id }}, {{ data.expected_flag|tojson }})'>Test flag</button>
+                                    <button type="button" class="ca-btn ca-btn--ghost" onclick="showDetails({{ data.container.id }})">Details</button>
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}{{ empty_state('No active containers') }}{% endif %}
+        </section>
     </div>
 </div>
 
-<!-- Details Modal -->
-<div class="modal fade" id="detailsModal" tabindex="-1">
-    <div class="modal-dialog modal-lg">
+<div class="modal fade" id="detailsModal" tabindex="-1" aria-labelledby="details-heading">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title">Container Details</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                <h2 class="modal-title" id="details-heading">Container details</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <div class="modal-body">
-                <pre id="details-content" style="max-height: 500px; overflow-y: auto;"></pre>
-            </div>
+            <div class="modal-body"><pre id="details-content" class="text-wrap"></pre></div>
         </div>
     </div>
 </div>
+{% endblock %}
 
-<style>
-.flag-input {
-    cursor: pointer;
-}
-.flag-input:hover {
-    background-color: var(--surface);
-}
-</style>
-
+{% block extra_js %}
 <script>
-function copyFlag(flag, containerId, button) {
-    navigator.clipboard.writeText(flag).then(() => {
-        const btn = button;
-        const originalHTML = btn.innerHTML;
-        btn.innerHTML = '';
-        btn.classList.add('btn-success');
-        btn.classList.remove('btn-outline-secondary');
-        
-        setTimeout(() => {
-            btn.innerHTML = originalHTML;
-            btn.classList.remove('btn-success');
-            btn.classList.add('btn-outline-secondary');
-        }, 2000);
-    }).catch(err => {
-        alert('Failed to copy: ' + err);
+const containers = {{ containers|tojson }};
+let verificationAttempt = 0;
+
+function showResult(element, message, isError = false) {
+    element.classList.toggle('ca-banner--error', isError);
+    element.textContent = message;
+    element.hidden = false;
+}
+
+async function copyFlag(flag, containerId, button) {
+    try {
+        await navigator.clipboard.writeText(flag);
+        button.textContent = 'Copied';
+        setTimeout(() => { button.textContent = 'Copy'; }, 2000);
+    } catch {
+        document.getElementById('flag-' + containerId).select();
+    }
+}
+
+async function verifyFlag(payload) {
+    const attempt = ++verificationAttempt;
+    const result = document.getElementById('flag-verification-result');
+    showResult(result, 'Verifying flag…');
+    try {
+        const response = await fetchWithCSRF('/admin/dynamic-flags/verify', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        const data = await response.json();
+        if (attempt !== verificationAttempt) return;
+        if (!data.success) {
+            showResult(result, 'Error: ' + (data.error || data.message || 'Verification failed'), true);
+        } else {
+            showResult(result, data.verification.valid ? 'Valid flag' : 'Invalid flag', !data.verification.valid);
+        }
+    } catch {
+        if (attempt === verificationAttempt) showResult(result, 'Error: Verification failed', true);
+    }
+}
+
+function verifySelection(event) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    verifyFlag({
+        user_id: Number(form.get('user_id')),
+        challenge_id: Number(form.get('challenge_id')),
+        submitted_flag: form.get('submitted_flag')
     });
 }
 
 function testFlag(containerId, expectedFlag) {
-    const testFlag = prompt('Enter flag to test against container #' + containerId + ':', expectedFlag);
-    if (!testFlag) return;
-    
-    fetchWithCSRF('/admin/dynamic-flags/verify', {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-            container_id: containerId,
-            submitted_flag: testFlag
-        })
-    })
-    .then(response => response.json())
-    .then(data => {
-        if (data.success) {
-            const verification = data.verification;
-            let message = '';
-            let icon = '';
-            let alertClass = '';
-            
-            if (verification.valid) {
-                icon = '';
-                alertClass = 'alert-success';
-                message = `${icon} <strong>VALID FLAG!</strong><br>`;
-                message += `Expected: <code>${verification.expected}</code><br>`;
-                if (verification.note) {
-                    message += `Note: ${verification.note}`;
-                }
-            } else {
-                icon = '';
-                alertClass = 'alert-danger';
-                message = `${icon} <strong>INVALID FLAG</strong><br>`;
-                message += `Submitted: <code>${verification.submitted}</code><br>`;
-                message += `Expected: <code>${verification.expected}</code><br>`;
-                if (verification.reason) {
-                    message += `Reason: ${verification.reason}`;
-                }
-            }
-            
-            const alertDiv = document.createElement('div');
-            alertDiv.className = `alert ${alertClass} alert-dismissible fade show`;
-            alertDiv.innerHTML = message + '<button type="button" class="btn-close" data-bs-dismiss="alert"></button>';
-            
-            document.querySelector('.card-body').insertBefore(alertDiv, document.querySelector('.table-responsive'));
-            
-            setTimeout(() => alertDiv.remove(), 10000);
-        } else {
-            alert('Error: ' + data.error);
-        }
-    })
-    .catch(error => {
-        alert('Request failed: ' + error);
-    });
-}
-
-function checkUniqueness() {
-    const btn = button;
-    btn.disabled = true;
-    btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Checking...';
-    
-    fetchWithCSRF('/admin/dynamic-flags/check-uniqueness', {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-        }
-    })
-    .then(response => response.json())
-    .then(data => {
-        btn.disabled = false;
-        btn.innerHTML = '<i class="bi bi-search"></i> Check Uniqueness';
-        
-        if (data.success) {
-            const resultsDiv = document.getElementById('uniqueness-results');
-            const collisionsCount = document.getElementById('collisions-count');
-            const uniqueFlagsCount = document.getElementById('unique-flags-count');
-            
-            uniqueFlagsCount.textContent = data.unique_flags;
-            collisionsCount.textContent = data.duplicates_found;
-            
-            let message = '';
-            let alertClass = 'alert-success';
-            
-            if (data.is_robust) {
-                message = ` <strong>All Clear!</strong><br>`;
-                message += ` All ${data.total_active_containers} active containers have unique flags<br>`;
-                message += ` No duplicate flags detected<br>`;
-                message += `<strong>System is robust and fair!</strong>`;
-            } else {
-                alertClass = 'alert-danger';
-                message = `<i class="bi bi-exclamation-triangle-fill"></i> <strong>Issues Detected!</strong><br>`;
-                message += `Total Active Containers: ${data.total_active_containers}<br>`;
-                message += `Unique Flags: ${data.unique_flags}<br>`;
-                
-                if (data.duplicates_found > 0) {
-                    message += `<br><strong>Duplicate Flags: ${data.duplicates_found}</strong><br>`;
-                    for (const [flag, instances] of Object.entries(data.duplicates)) {
-                        message += `<code>${flag}</code> used by ${instances.length} containers<br>`;
-                    }
-                }
-                
-            }
-            
-            resultsDiv.className = `alert ${alertClass}`;
-            resultsDiv.innerHTML = message;
-            resultsDiv.style.display = 'block';
-            
-            resultsDiv.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        } else {
-            alert('Error: ' + data.error);
-        }
-    })
-    .catch(error => {
-        btn.disabled = false;
-        btn.innerHTML = '<i class="bi bi-search"></i> Check Uniqueness';
-        alert('Request failed: ' + error);
-    });
-}
-
-function showDetails(containerId) {
-    // Fetch full container details
-    const container = {{ containers | tojson }}.find(c => c.container.id === containerId);
-    if (container) {
-        const details = {
-            'Container ID': container.container.id,
-            'Container Name': container.container.container_name,
-            'Docker Container ID': container.container.container_id,
-            'Challenge': container.challenge_name,
-            'User': container.username,
-            'Status': container.container.status,
-            'Dynamic Flag': container.expected_flag,
-            'Flag in DB': container.flag_in_db,
-            'Flag in Cache Mapping': container.flag_in_cache_mapping,
-            'Flag in Session Cache': container.flag_in_session_cache,
-            'Flag Sources': container.flag_sources,
-            'Is Consistent': container.is_consistent,
-            'Created At': container.container.created_at,
-            'Expires At': container.container.expires_at,
-            'Remaining Time': container.remaining_time,
-            'Is Expired': container.is_expired,
-            'Session ID': container.container.session_id,
-            'Port': container.container.port,
-            'Host': container.container.host_ip,
-            'Host Port': container.container.host_port,
-            'Docker Image': container.container.docker_image
-        };
-        
-        document.getElementById('details-content').textContent = JSON.stringify(details, null, 2);
-        new bootstrap.Modal(document.getElementById('detailsModal')).show();
+    const submittedFlag = prompt('Enter a flag to test for container ' + containerId, expectedFlag || '');
+    if (submittedFlag) {
+        verifyFlag({ container_id: containerId, submitted_flag: submittedFlag });
+        document.getElementById('flag-verification').scrollIntoView({ block: 'center' });
     }
 }
 
-// Auto-refresh every 30 seconds
-setTimeout(() => location.reload(), 30000);
+async function checkUniqueness(button) {
+    button.disabled = true;
+    const results = document.getElementById('uniqueness-results');
+    showResult(results, 'Checking flag uniqueness…');
+    try {
+        const response = await fetchWithCSRF('/admin/dynamic-flags/check-uniqueness', { method: 'POST' });
+        const data = await response.json();
+        if (!data.success) {
+            showResult(results, 'Error: ' + (data.error || data.message || 'Uniqueness check failed'), true);
+            return;
+        }
+        document.getElementById('unique-flags-count').textContent = data.unique_flags;
+        document.getElementById('collisions-count').textContent = data.duplicates_found;
+        showResult(results, data.is_robust ? 'No duplicate flags found.' : 'Duplicate flags found.', !data.is_robust);
+        for (const [flag, instances] of Object.entries(data.duplicates)) {
+            const line = document.createElement('div');
+            const code = document.createElement('code');
+            code.textContent = flag;
+            line.append(code, ' used by ' + instances.length + ' containers');
+            results.append(line);
+        }
+    } catch {
+        showResult(results, 'Error: Uniqueness check failed', true);
+    } finally {
+        button.disabled = false;
+    }
+}
+
+function showDetails(containerId) {
+    const details = containers.find(item => item.container.id === containerId);
+    if (details) {
+        document.getElementById('details-content').textContent = JSON.stringify(details, null, 2);
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('detailsModal')).show();
+    }
+}
 </script>
 {% endblock %}

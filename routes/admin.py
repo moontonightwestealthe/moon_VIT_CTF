@@ -1,7 +1,7 @@
 from flask import Blueprint, render_template, request, jsonify, flash, redirect, url_for, current_app, abort
 from flask_login import login_required, current_user
 from functools import wraps
-from datetime import datetime
+from datetime import date, datetime, time, timedelta, timezone
 from models import db
 from models.user import User
 from models.challenge import Challenge
@@ -748,6 +748,36 @@ def manage_users():
     return render_template('admin/users.html', users=users)
 
 
+@admin_bp.route('/users/export')
+@login_required
+@admin_required
+def export_users():
+    import csv
+    from io import StringIO
+    from flask import Response
+    from utils.identity import split_vit_name
+
+    def csv_cell(value):
+        if isinstance(value, str) and value.lstrip().startswith(('=', '+', '-', '@')):
+            return "'" + value
+        return value
+
+    output = StringIO()
+    writer = csv.writer(output, quoting=csv.QUOTE_ALL)
+    writer.writerow(['ID', 'Username', 'Display name', 'Reg no', 'Email', 'Score',
+                     'Solves', 'Role', 'Status', 'Created at', 'Last login'])
+    for user in User.query.order_by(User.id):
+        name, reg_no = split_vit_name(user.full_name, user.username)
+        writer.writerow(map(csv_cell, (
+            user.id, user.username, name, reg_no, user.email,
+            None if user.is_admin else user.get_score(), user.get_solves_count(),
+            'Admin' if user.is_admin else 'Participant',
+            'Active' if user.is_active else 'Disabled', user.created_at, user.last_login,
+        )))
+    return Response(output.getvalue(), mimetype='text/csv',
+                    headers={'Content-Disposition': 'attachment; filename=users.csv'})
+
+
 @admin_bp.route('/users/<int:user_id>/toggle-admin', methods=['POST'])
 @login_required
 @admin_required
@@ -898,11 +928,15 @@ def user_activity(user_id):
     total_submissions = Submission.query.filter_by(user_id=user_id).count()
     total_hints = len(hints_unlocked)
     total_score = user.get_score()
+    recent_submissions = user.submissions.order_by(
+        Submission.submitted_at.desc(), Submission.id.desc()
+    ).limit(10).all()
     
     return render_template('admin/user_activity.html', 
                           user=user,
                           solves_pagination=solves_pagination,
                           hints_unlocked=hints_unlocked,
+                          recent_submissions=recent_submissions,
                           total_solves=total_solves,
                           total_submissions=total_submissions,
                           total_hints=total_hints,
@@ -1570,15 +1604,42 @@ def get_branching_connections():
 @admin_required
 def hint_logs():
     """View hint unlock logs"""
+    from utils.timezone import get_platform_timezone
+
+    def date_boundary(field, offset):
+        try:
+            day = date.fromisoformat(request.args.get(field, '')) + timedelta(days=offset)
+            local = get_platform_timezone().localize(datetime.combine(day, time.min))
+            return local.astimezone(timezone.utc).replace(tzinfo=None)
+        except (ValueError, OverflowError):
+            return None
+
     page = request.args.get('page', 1, type=int)
-    per_page = 50
-    
-    # Get all hint unlocks with pagination
-    hint_unlocks = HintUnlock.query.order_by(HintUnlock.unlocked_at.desc()).paginate(
-        page=page, per_page=per_page, error_out=False
+    query = HintUnlock.query
+    user_search = request.args.get('user', '').strip()
+    challenge_search = request.args.get('challenge', '').strip()
+    if user_search:
+        query = query.join(User).filter(db.or_(
+            db.func.lower(User.username).contains(user_search.lower(), autoescape=True),
+            db.func.lower(User.full_name).contains(user_search.lower(), autoescape=True),
+        ))
+    if challenge_search:
+        query = query.join(Hint).join(Challenge).filter(
+            db.func.lower(Challenge.name).contains(challenge_search.lower(), autoescape=True)
+        )
+    start = date_boundary('start_date', 0)
+    end = date_boundary('end_date', 1)
+    if start is not None:
+        query = query.filter(HintUnlock.unlocked_at >= start)
+    if end is not None:
+        query = query.filter(HintUnlock.unlocked_at < end)
+
+    hint_unlocks = query.order_by(HintUnlock.unlocked_at.desc(), HintUnlock.id.desc()).paginate(
+        page=page, per_page=50, error_out=False
     )
-    
-    return render_template('admin/hint_logs.html', hint_unlocks=hint_unlocks)
+    pagination_args = {key: value for key, value in request.args.items() if key != 'page'}
+    return render_template('admin/hint_logs.html', hint_unlocks=hint_unlocks,
+                           pagination_args=pagination_args)
 
 
 @admin_bp.route('/hint-logs/api')
@@ -2314,16 +2375,18 @@ def dynamic_flags_monitor():
     """Admin interface to monitor and verify dynamic flags for all active containers"""
     from models.container import ContainerInstance
     from services.cache import cache_service
+    from services.container_manager import dynamic_flag_prefix
     
     # Get all active containers (running or starting)
     active_containers = ContainerInstance.query.filter(
         ContainerInstance.status.in_(['starting', 'running'])
     ).order_by(ContainerInstance.created_at.desc()).all()
     
-    # Get all containers (including stopped) for verification history
-    all_containers = ContainerInstance.query.order_by(
-        ContainerInstance.created_at.desc()
-    ).limit(100).all()
+    challenges = Challenge.query.filter_by(docker_enabled=True).order_by(Challenge.name).all()
+    running_counts = dict(db.session.query(
+        ContainerInstance.challenge_id, db.func.count(ContainerInstance.id)
+    ).filter_by(status='running').group_by(ContainerInstance.challenge_id).all())
+    users = User.query.order_by(User.username).all()
     
     # Build detailed container info with flag data
     container_data = []
@@ -2351,6 +2414,7 @@ def dynamic_flags_monitor():
             },
             'challenge_name': container.challenge.name if container.challenge else 'Unknown',
             'username': container.user.username if container.user else 'Unknown',
+            'is_admin': bool(container.user and container.user.is_admin),
             'expected_flag': expected_flag,
             'flag_in_db': container.dynamic_flag,
             'flag_in_cache_mapping': cached_mapping,
@@ -2367,50 +2431,75 @@ def dynamic_flags_monitor():
             'is_expired': container.is_expired()
         })
     
-    return render_template('admin/dynamic_flags.html', 
-                         containers=container_data,
-                         active_count=len(active_containers),
-                         total_count=len(all_containers))
+    return render_template('admin/dynamic_flags.html', containers=container_data,
+                           active_count=len(active_containers), users=users,
+                           challenges=challenges, running_counts=running_counts,
+                           flag_prefix=dynamic_flag_prefix)
 
 
 @admin_bp.route('/dynamic-flags/verify', methods=['POST'])
 @login_required
 @admin_required
 def verify_dynamic_flag():
-    """API endpoint to verify a submitted flag against a specific container"""
+    """Verify a Docker flag for a user and challenge or a specific container."""
+    import hmac
+    import re
     from models.container import ContainerInstance
-    
-    data = request.get_json()
+    from services.container_manager import dynamic_flag_prefix
+    from utils.flag_hmac import generate_hmac_flag
+
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(success=False, error='Expected a JSON object'), 400
     container_id = data.get('container_id')
     submitted_flag = data.get('submitted_flag')
-    
-    if not container_id or not submitted_flag:
-        return jsonify({
-            'success': False,
-            'error': 'container_id and submitted_flag are required'
-        }), 400
-    
-    container = ContainerInstance.query.get(container_id)
-    if not container:
-        return jsonify({
-            'success': False,
-            'error': 'Container not found'
-        }), 404
-    
-    # Verify the flag
-    verification = container.verify_flag(submitted_flag)
-    
-    return jsonify({
-        'success': True,
-        'verification': verification,
-        'container': {
+
+    if not isinstance(submitted_flag, str) or not submitted_flag.strip():
+        return jsonify(success=False, error='A submitted flag is required'), 400
+
+    container = None
+    if container_id is not None:
+        if type(container_id) is not int:
+            return jsonify(success=False, error='Invalid container ID'), 400
+        container = db.session.get(ContainerInstance, container_id)
+        if not container:
+            return jsonify(success=False, error='Container not found'), 404
+        user_id, challenge_id = container.user_id, container.challenge_id
+    else:
+        user_id, challenge_id = data.get('user_id'), data.get('challenge_id')
+        if type(user_id) is not int or type(challenge_id) is not int:
+            return jsonify(success=False, error='Select a user and a Docker challenge'), 400
+
+    user = db.session.get(User, user_id)
+    challenge = db.session.get(Challenge, challenge_id)
+    if not user or not challenge or not challenge.docker_enabled:
+        return jsonify(success=False, error='User or Docker challenge not found'), 404
+
+    def matches(expected, submitted):
+        if not challenge.flag_case_sensitive:
+            expected, submitted = expected.lower(), submitted.lower()
+        return hmac.compare_digest(expected.encode(), submitted.encode())
+
+    expected = generate_hmac_flag(challenge_id, None, user_id, dynamic_flag_prefix(challenge))
+    valid = matches(expected, submitted_flag.strip())
+    if not valid and not re.fullmatch(r'[^{]*\{[0-9a-fA-F]{64}\}', submitted_flag.strip()):
+        legacy = (container.get_expected_flag() if container else
+                  cache_service.get(f'dynamic_flag_mapping:{challenge_id}:user_{user_id}'))
+        if legacy and matches(legacy, submitted_flag):
+            expected, valid = legacy, True
+
+    result = {'success': True, 'verification': {
+        'valid': valid, 'expected': expected, 'submitted': submitted_flag,
+    }}
+    if container:
+        result['container'] = {
             'id': container.id,
-            'challenge_name': container.challenge.name if container.challenge else 'Unknown',
-            'username': container.user.username if container.user else 'Unknown',
+            'challenge_name': challenge.name,
+            'username': user.username,
             'status': container.status,
             'is_expired': container.is_expired()
         }
-    })
+    return jsonify(result)
 
 
 @admin_bp.route('/dynamic-flags/check-uniqueness', methods=['POST'])

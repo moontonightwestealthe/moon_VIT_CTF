@@ -1,299 +1,151 @@
 {% extends "base.html" %}
+{% from 'admin/_macros.html' import page_header, stat, tag, status, avatar, empty_state %}
 
-{% block title %}{{ user.username }} - Activity - Admin - {{ ctf_name }}{% endblock %}
+{% set name, reg_no = user.full_name|split_vit_name(user.username) %}
+{% block title %}{{ user.username }} activity - Admin - {{ ctf_name }}{% endblock %}
 
 {% block content %}
-<div class="row">
-    <div class="col-md-3">
-        {% include 'admin/_sidebar.html' %}
-    </div>
-    
-    <div class="col-md-9">
-        <!-- Header -->
-        <div class="d-flex justify-content-between align-items-center mb-4">
-            <div>
-                <h2 class="mb-1">
-                    <i class="bi bi-person-circle"></i> {{ user.username }}
-                </h2>
-                {% if user.full_name %}
-                <p class="text-muted mb-1">{{ user.full_name }}</p>
-                {% endif %}
-                <p class="text-muted mb-0">
-                    <a href="{{ url_for('admin.manage_users') }}" class="text-decoration-none">
-                        <i class="bi bi-arrow-left"></i> Back to Users
-                    </a>
-                </p>
-            </div>
-            <div class="text-end">
-                <small class="text-muted">{{ user.email }}</small>
-            </div>
-        </div>
-        
-        <!-- Stats Cards -->
-        <div class="row mb-4">
-            <div class="col-md-3 mb-3">
-                <div class="card bg-primary text-white">
-                    <div class="card-body">
-                        <h6 class="card-subtitle mb-2 opacity-75">Total Score</h6>
-                        <h3 class="card-title mb-0">{{ total_score }}</h3>
-                    </div>
+<div class="ca-shell">
+    {% include 'admin/_sidebar.html' %}
+    <div class="ca-dashboard">
+        <section class="ca-card ca-card--accent" aria-label="Account details">
+            {% call page_header('User activity') %}
+            <a class="ca-btn ca-btn--outline" href="{{ url_for('admin.manage_users') }}">Back to users</a>
+            {% endcall %}
+            <div class="ca-solve-user mt-3">
+                {{ avatar(name) }}
+                <div>
+                    <h2 class="mb-1">{{ name }}</h2>
+                    <div>{{ user.username }}{% if reg_no %} · {{ reg_no }}{% endif %}</div>
+                    <div>{{ user.email }}</div>
                 </div>
             </div>
-            <div class="col-md-3 mb-3">
-                <div class="card bg-success text-white">
-                    <div class="card-body">
-                        <h6 class="card-subtitle mb-2 opacity-75">Challenges Solved</h6>
-                        <h3 class="card-title mb-0">{{ total_solves }}</h3>
-                    </div>
-                </div>
+            <div class="ca-toolbar mt-3">
+                {{ tag('Admin' if user.is_admin else 'Participant', 'primary' if user.is_admin else 'neutral') }}
+                {{ status('Active' if user.is_active else 'Disabled', user.is_active) }}
             </div>
-            <div class="col-md-3 mb-3">
-                <div class="card bg-info text-white">
-                    <div class="card-body">
-                        <h6 class="card-subtitle mb-2 opacity-75">Total Submissions</h6>
-                        <h3 class="card-title mb-0">{{ total_submissions }}</h3>
-                    </div>
-                </div>
-            </div>
-            <div class="col-md-3 mb-3">
-                <div class="card bg-warning text-dark">
-                    <div class="card-body">
-                        <h6 class="card-subtitle mb-2 opacity-75">Hints Unlocked</h6>
-                        <h3 class="card-title mb-0">{{ total_hints }}</h3>
-                    </div>
-                </div>
-            </div>
-        </div>
-        
-        <!-- Solved Challenges -->
-        <div class="card mb-4">
-            <div class="card-header d-flex justify-content-between align-items-center">
-                <h5 class="mb-0">
-                    <i class="bi bi-flag-fill"></i> Solved Challenges
-                </h5>
-                <span class="badge bg-secondary">{{ total_solves }} total</span>
-            </div>
-            <div class="card-body">
-                {% if solves_pagination.items %}
-                <div class="table-responsive">
-                    <table class="table table-hover">
-                        <thead>
-                            <tr>
-                                <th>Challenge</th>
-                                <th>Category</th>
-                                <th>Points Earned</th>
-                                <th>Solved At</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for solve, challenge in solves_pagination.items %}
-                            <tr>
-                                <td>
-                                    {% if challenge %}
-                                    <strong>{{ challenge.name }}</strong>
-                                    {% else %}
-                                    <span class="text-muted fst-italic">
-                                        <i class="bi bi-gear"></i> Manual Adjustment
-                                    </span>
-                                    {% endif %}
-                                </td>
-                                <td>
-                                    {% if challenge %}
-                                    <span class="badge bg-secondary">{{ challenge.category }}</span>
-                                    {% else %}
-                                    <span class="text-muted">-</span>
-                                    {% endif %}
-                                </td>
-                                <td>
-                                    <span class="badge {% if solve.points_earned >= 0 %}bg-success{% else %}bg-danger{% endif %}">
-                                        {% if solve.points_earned >= 0 %}+{% endif %}{{ solve.points_earned }}
-                                    </span>
-                                    {% if challenge and challenge.is_dynamic %}
-                                    <small class="text-muted">(dynamic)</small>
-                                    {% endif %}
-                                </td>
-                                <td>
-                                    <small class="text-muted">
-                                        {{ solve.solved_at|format_datetime('%Y-%m-%d %H:%M:%S') }}
-                                    </small>
-                                    <br>
-                                    <small class="text-muted">
-                                        {{ (now - solve.solved_at).days }}d ago
-                                    </small>
-                                </td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-                
-                <!-- Pagination -->
-                {% if solves_pagination.pages > 1 %}
-                <nav aria-label="Page navigation">
-                    <ul class="pagination justify-content-center mb-0">
-                        <!-- Previous Button -->
-                        <li class="page-item {% if not solves_pagination.has_prev %}disabled{% endif %}">
-                            <a class="page-link" 
-                               href="{% if solves_pagination.has_prev %}{{ url_for('admin.user_activity', user_id=user.id, page=solves_pagination.prev_num) }}{% else %}#{% endif %}">
-                                <i class="bi bi-chevron-left"></i> Previous
-                            </a>
-                        </li>
-                        
-                        <!-- Page Numbers -->
-                        {% set start_page = [1, solves_pagination.page - 2]|max %}
-                        {% set end_page = [solves_pagination.pages, solves_pagination.page + 2]|min %}
-                        
-                        {% if start_page > 1 %}
-                        <li class="page-item">
-                            <a class="page-link" href="{{ url_for('admin.user_activity', user_id=user.id, page=1) }}">1</a>
-                        </li>
-                        {% if start_page > 2 %}
-                        <li class="page-item disabled"><span class="page-link">...</span></li>
-                        {% endif %}
-                        {% endif %}
-                        
-                        {% for page_num in range(start_page, end_page + 1) %}
-                        <li class="page-item {% if page_num == solves_pagination.page %}active{% endif %}">
-                            <a class="page-link" href="{{ url_for('admin.user_activity', user_id=user.id, page=page_num) }}">
-                                {{ page_num }}
-                            </a>
-                        </li>
+        </section>
+
+        <dl class="ca-dashboard-stats">
+            {% if not user.is_admin %}{{ stat('Score', total_score) }}{% endif %}
+            {{ stat('Challenges solved', total_solves) }}
+            {{ stat('Submissions', total_submissions) }}
+            {{ stat('Hints unlocked', total_hints) }}
+        </dl>
+
+        <section class="ca-card" aria-labelledby="solves-heading">
+            <h2 id="solves-heading">Solves and adjustments</h2>
+            {% if solves_pagination.items %}
+            <div class="table-responsive">
+                <table class="ca-table">
+                    <thead><tr>
+                        <th scope="col">Challenge</th><th scope="col">Category</th>
+                        <th scope="col" class="text-end">Points earned</th><th scope="col">Time</th>
+                    </tr></thead>
+                    <tbody>
+                        {% for solve, challenge in solves_pagination.items %}
+                        <tr>
+                            <td>{{ challenge.name if challenge else 'Manual adjustment' }}</td>
+                            <td>{{ tag(challenge.category) if challenge and challenge.category else '—' }}</td>
+                            <td class="text-end">{{ '%+d'|format(solve.points_earned) }}{% if challenge and challenge.is_dynamic %} <small>(dynamic)</small>{% endif %}</td>
+                            <td>{{ solve.solved_at|format_datetime('%Y-%m-%d %H:%M:%S') }}</td>
+                        </tr>
                         {% endfor %}
-                        
-                        {% if end_page < solves_pagination.pages %}
-                        {% if end_page < solves_pagination.pages - 1 %}
-                        <li class="page-item disabled"><span class="page-link">...</span></li>
-                        {% endif %}
-                        <li class="page-item">
-                            <a class="page-link" href="{{ url_for('admin.user_activity', user_id=user.id, page=solves_pagination.pages) }}">
-                                {{ solves_pagination.pages }}
-                            </a>
-                        </li>
-                        {% endif %}
-                        
-                        <!-- Next Button -->
-                        <li class="page-item {% if not solves_pagination.has_next %}disabled{% endif %}">
-                            <a class="page-link" 
-                               href="{% if solves_pagination.has_next %}{{ url_for('admin.user_activity', user_id=user.id, page=solves_pagination.next_num) }}{% else %}#{% endif %}">
-                                Next <i class="bi bi-chevron-right"></i>
-                            </a>
-                        </li>
-                    </ul>
-                </nav>
-                <div class="text-center mt-2">
-                    <small class="text-muted">
-                        Page {{ solves_pagination.page }} of {{ solves_pagination.pages }} 
-                        (Showing {{ solves_pagination.items|length }} of {{ solves_pagination.total }} solves)
-                    </small>
+                    </tbody>
+                </table>
+            </div>
+            {% else %}{{ empty_state('No solves or adjustments on this page') }}{% endif %}
+            {% if solves_pagination.pages > 1 %}
+            <nav class="ca-toolbar mt-3" aria-label="Solves pagination">
+                {% if solves_pagination.has_prev %}
+                <a class="ca-btn ca-btn--outline" href="{{ url_for('admin.user_activity', user_id=user.id, page=solves_pagination.prev_num) }}">Previous</a>
+                {% endif %}
+                {% for page_num in solves_pagination.iter_pages() %}
+                {% if page_num %}
+                <a class="ca-btn ca-btn--{{ 'primary' if page_num == solves_pagination.page else 'ghost' }}" href="{{ url_for('admin.user_activity', user_id=user.id, page=page_num) }}"{% if page_num == solves_pagination.page %} aria-current="page"{% endif %}>{{ page_num }}</a>
+                {% else %}<span>…</span>{% endif %}
+                {% endfor %}
+                {% if solves_pagination.has_next %}
+                <a class="ca-btn ca-btn--outline" href="{{ url_for('admin.user_activity', user_id=user.id, page=solves_pagination.next_num) }}">Next</a>
+                {% endif %}
+            </nav>
+            {% endif %}
+        </section>
+
+        <section class="ca-card" aria-labelledby="activity-hints-heading">
+            <h2 id="activity-hints-heading">Hints unlocked</h2>
+            {% if hints_unlocked %}
+            <div class="table-responsive">
+                <table class="ca-table">
+                    <thead><tr>
+                        <th scope="col">Challenge</th><th scope="col">Hint #</th><th scope="col">Cost</th><th scope="col">Time</th>
+                    </tr></thead>
+                    <tbody>
+                        {% for unlock in hints_unlocked %}
+                        <tr>
+                            <td>{{ unlock.hint.challenge.name if unlock.hint and unlock.hint.challenge else 'Unknown challenge' }}</td>
+                            <td>{{ unlock.hint.order if unlock.hint else '—' }}</td>
+                            <td>{{ unlock.cost_paid }}</td>
+                            <td>{{ unlock.unlocked_at|format_datetime('%Y-%m-%d %H:%M:%S') }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}{{ empty_state('No hints unlocked') }}{% endif %}
+        </section>
+
+        <section class="ca-card" aria-labelledby="activity-submissions-heading">
+            <h2 id="activity-submissions-heading">Recent submissions</h2>
+            {% if recent_submissions %}
+            <div class="table-responsive">
+                <table class="ca-table">
+                    <thead><tr>
+                        <th scope="col">Time</th><th scope="col">Challenge</th><th scope="col">Flag submitted</th><th scope="col">Result</th>
+                    </tr></thead>
+                    <tbody>
+                        {% for submission in recent_submissions %}
+                        <tr>
+                            <td>{{ submission.submitted_at|format_datetime('%Y-%m-%d %H:%M:%S') }}</td>
+                            <td>{{ submission.challenge.name if submission.challenge else 'Unknown challenge' }}</td>
+                            <td><code class="text-break">{{ submission.submitted_flag }}</code></td>
+                            <td>{{ tag('Correct' if submission.is_correct else 'Incorrect', 'primary' if submission.is_correct else 'neutral') }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}{{ empty_state('No submissions yet') }}{% endif %}
+        </section>
+
+        {% if not user.is_admin %}
+        <section class="ca-card ca-card--accent" aria-labelledby="activity-points-heading">
+            <h2 id="activity-points-heading">Adjust points</h2>
+            <div id="activity-points-feedback" class="ca-banner mb-3" role="status" hidden></div>
+            <form class="ca-form" onsubmit="adjustPoints(event)">
+                <div class="mb-3">
+                    <label for="points-delta">Points to add or subtract</label>
+                    <input type="number" id="points-delta" value="0" step="1" required>
                 </div>
-                {% endif %}
-                
-                {% else %}
-                <p class="text-muted text-center mb-0">
-                    <i class="bi bi-info-circle"></i> No challenges solved yet
-                </p>
-                {% endif %}
-            </div>
-        </div>
-        
-        <!-- Hints Unlocked -->
-        <div class="card">
-            <div class="card-header d-flex justify-content-between align-items-center">
-                <h5 class="mb-0">
-                    <i class="bi bi-lightbulb"></i> Hints Unlocked
-                </h5>
-                <span class="badge bg-secondary">{{ total_hints }} total</span>
-            </div>
-            <div class="card-body">
-                {% if hints_unlocked %}
-                <div class="table-responsive">
-                    <table class="table table-hover">
-                        <thead>
-                            <tr>
-                                <th>Challenge</th>
-                                <th>Hint #</th>
-                                <th>Cost</th>
-                                <th>Unlocked At</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for hint_unlock in hints_unlocked %}
-                            <tr>
-                                <td>
-                                    {% if hint_unlock.hint and hint_unlock.hint.challenge %}
-                                    <strong>{{ hint_unlock.hint.challenge.name }}</strong>
-                                    {% else %}
-                                    <span class="text-muted">Unknown</span>
-                                    {% endif %}
-                                </td>
-                                <td>
-                                    {% if hint_unlock.hint %}
-                                    <span class="badge bg-info">Hint {{ hint_unlock.hint.order }}</span>
-                                    {% else %}
-                                    <span class="text-muted">-</span>
-                                    {% endif %}
-                                </td>
-                                <td>
-                                    <span class="badge bg-warning text-dark">
-                                        -{{ hint_unlock.cost_paid }} pts
-                                    </span>
-                                </td>
-                                <td>
-                                    <small class="text-muted">
-                                        {{ hint_unlock.unlocked_at|format_datetime('%Y-%m-%d %H:%M:%S') }}
-                                    </small>
-                                </td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-                {% else %}
-                <p class="text-muted text-center mb-0">
-                    <i class="bi bi-info-circle"></i> No hints unlocked yet
-                </p>
-                {% endif %}
-            </div>
-        </div>
-        
-        <!-- Score Adjustment -->
-        <div class="card mt-4 border-primary">
-            <div class="card-header bg-primary text-white">
-                <i class="bi bi-pencil-square"></i> Manual Score Adjustment
-            </div>
-            <div class="card-body">
-                <div class="row">
-                    <div class="col-md-6 mb-3">
-                        <label for="points-delta" class="form-label">Points to Add/Subtract</label>
-                        <input type="number" class="form-control" id="points-delta" 
-                               placeholder="Enter positive or negative number" value="0">
-                        <div class="form-text">
-                            Positive numbers add points, negative subtract
-                        </div>
-                    </div>
-                    <div class="col-md-6 mb-3">
-                        <label class="form-label">Quick Actions</label>
-                        <div class="btn-group d-flex" role="group">
-                            <button class="btn btn-outline-success btn-sm" onclick="setPointsDelta(100)">+100</button>
-                            <button class="btn btn-outline-success btn-sm" onclick="setPointsDelta(50)">+50</button>
-                            <button class="btn btn-outline-danger btn-sm" onclick="setPointsDelta(-50)">-50</button>
-                            <button class="btn btn-outline-danger btn-sm" onclick="setPointsDelta(-100)">-100</button>
-                        </div>
-                    </div>
+                <div class="ca-toolbar mb-3" aria-label="Quick adjustments">
+                    {% for delta in [100, 50, -50, -100] %}
+                    <button type="button" class="ca-btn ca-btn--outline" onclick="setPointsDelta({{ delta }})">{{ '%+d'|format(delta) }}</button>
+                    {% endfor %}
                 </div>
                 <div class="mb-3">
-                    <label for="points-reason" class="form-label">Reason</label>
-                    <input type="text" class="form-control" id="points-reason" 
-                           placeholder="e.g., Bonus for participation, Penalty for rule violation">
+                    <label for="points-reason">Reason</label>
+                    <input type="text" id="points-reason" class="w-100">
                 </div>
-                <button class="btn btn-primary w-100" onclick="adjustPoints()">
-                     Apply Point Adjustment
-                </button>
-            </div>
-        </div>
+                <button type="submit" class="ca-btn ca-btn--primary">Apply adjustment</button>
+            </form>
+        </section>
+        {% endif %}
     </div>
 </div>
+{% endblock %}
 
+{% block extra_js %}
+{% if not user.is_admin %}
 <script>
 const userId = {{ user.id }};
 
@@ -301,79 +153,46 @@ function setPointsDelta(value) {
     document.getElementById('points-delta').value = value;
 }
 
-function adjustPoints() {
-    const delta = parseInt(document.getElementById('points-delta').value);
-    const reason = document.getElementById('points-reason').value;
-    
-    if (isNaN(delta) || delta === 0) {
-        alert('Please enter a valid non-zero number');
+async function adjustPoints(event) {
+    event.preventDefault();
+    const button = event.currentTarget.querySelector('[type="submit"]');
+    const delta = document.getElementById('points-delta').valueAsNumber;
+    const reason = document.getElementById('points-reason').value.trim();
+    if (!Number.isSafeInteger(delta) || delta === 0) {
+        showFlash('Enter a nonzero whole number.', true);
         return;
     }
-    
-    if (!confirm(`Are you sure you want to ${delta > 0 ? 'add' : 'subtract'} ${Math.abs(delta)} points ${delta > 0 ? 'to' : 'from'} {{ user.username }}?`)) {
-        return;
-    }
-    
-    fetchWithCSRF(`/admin/users/${userId}/adjust-points`, {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-            points: delta,
-            reason: reason || 'Manual adjustment by admin'
-        })
-    })
-    .then(response => response.json())
-    .then(data => {
+    const operation = delta > 0 ? 'Add ' + delta + ' points?' : 'Subtract ' + Math.abs(delta) + ' points?';
+    if (!confirm(operation)) return;
+
+    button.disabled = true;
+    let reload = false;
+    try {
+        const response = await fetchWithCSRF('/admin/users/' + userId + '/adjust-points', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ points: delta, reason: reason || 'Manual adjustment by admin' })
+        });
+        const data = await response.json();
+        showFlash(data.message || 'Error adjusting points', !data.success);
         if (data.success) {
-            showFlash(data.message, 'success');
-            // Reload page after 2 seconds
-            setTimeout(() => location.reload(), 2000);
-        } else {
-            showFlash(data.message || 'Error adjusting points', 'danger');
+            reload = true;
+            setTimeout(() => location.reload(), 1500);
         }
-    })
-    .catch(error => {
-        console.error('Error:', error);
-        showFlash('Error adjusting points', 'danger');
-    });
+    } catch {
+        showFlash('Error adjusting points', true);
+    } finally {
+        if (!reload) button.disabled = false;
+    }
 }
 
-function showFlash(message, type) {
-    const container = document.querySelector('.container');
-    const alert = document.createElement('div');
-    alert.className = `alert alert-${type} alert-dismissible fade show mt-3`;
-    alert.innerHTML = `
-        ${message}
-        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-    `;
-    container.insertBefore(alert, container.firstChild);
-    
-    // Auto-dismiss after 5 seconds
-    setTimeout(() => {
-        alert.classList.remove('show');
-        setTimeout(() => alert.remove(), 150);
-    }, 5000);
+function showFlash(message, isError = false) {
+    const alert = document.getElementById('activity-points-feedback');
+    alert.classList.toggle('ca-banner--error', isError);
+    alert.setAttribute('role', isError ? 'alert' : 'status');
+    alert.textContent = message;
+    alert.hidden = false;
 }
 </script>
-
-<style>
-.pagination {
-    margin-top: 1rem;
-}
-
-.page-link {
-    color: var(--bs-primary);
-}
-
-.page-item.active .page-link {
-    background-color: var(--bs-primary);
-    border-color: var(--bs-primary);
-}
-
-.card {
-
-}
-</style>
+{% endif %}
 {% endblock %}
