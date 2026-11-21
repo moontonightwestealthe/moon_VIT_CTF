@@ -349,6 +349,12 @@
                        value="{{ (challenge.docker_flag_path or '') if editing else '' }}" placeholder="/flag.txt">
                 <div class="form-text">The container writes the per-participant flag to this path when it starts.</div>
             </div>
+            {% if editing and challenge.docker_enabled %}
+            <div class="mb-3">
+                <a class="ca-btn ca-btn--outline" href="{{ url_for('admin.docker_upload', challenge_id=challenge.id) }}">Upload new version of the image</a>
+                <div class="form-text">Builds a new image from an archive and replaces this challenge's image after you confirm.</div>
+            </div>
+            {% endif %}
             <a href="{{ url_for('admin.docker_settings') }}">Docker settings</a>
         </div>
     </div>

@@ -7,7 +7,6 @@
 {% set event_labels = {'running': 'Running', 'paused': 'Paused', 'not_started': 'Not started', 'ended': 'Ended'} %}
 {% set start_time = settings.get('ctf_start_time', type='datetime') %}
 {% set end_time = settings.get('ctf_end_time', type='datetime') %}
-{% set upload_path = '/admin/docker/uploads/new' %}
 
 <div class="ca-shell">
     {% include 'admin/_sidebar.html' %}
@@ -75,9 +74,7 @@
             <h2 id="quick-actions-heading">Quick actions</h2>
             <div class="ca-toolbar">
                 <a class="ca-btn ca-btn--primary" href="{{ url_for('admin.create_challenge') }}">New challenge</a>
-                {% if request.url_rule.map.bind_to_environ(request.environ).test(upload_path, method='GET') %}
-                <a class="ca-btn ca-btn--outline" href="{{ upload_path }}">Upload Docker challenge</a>
-                {% endif %}
+                <a class="ca-btn ca-btn--outline" href="{{ url_for('admin.docker_upload') }}">Upload Docker challenge</a>
                 <a class="ca-btn ca-btn--outline" href="{{ url_for('admin.manage_notifications') }}">Send notification</a>
                 <a class="ca-btn ca-btn--outline" href="{{ url_for('admin.ctf_control') }}">{{ 'Resume event' if settings.is_ctf_paused() else 'Pause event' }}</a>
             </div>

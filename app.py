@@ -1,7 +1,7 @@
 import gevent.monkey
 gevent.monkey.patch_all()
 
-from flask import Flask, render_template, send_from_directory, send_file, abort, request, jsonify, redirect, url_for
+from flask import Flask, Request, render_template, send_from_directory, send_file, abort, request, jsonify, redirect, url_for, current_app
 from flask_login import LoginManager, current_user, login_required
 from flask.json.provider import DefaultJSONProvider
 from config import config
@@ -15,6 +15,18 @@ from security_utils import init_security
 from utils.identity import initials, split_vit_name
 import os
 from decimal import Decimal
+
+class UploadLimitedRequest(Request):
+    @property
+    def max_content_length(self):
+        if self.endpoint == 'admin.start_docker_upload':
+            # Leave room for multipart fields and boundaries. The route caps the archive itself.
+            return current_app.config['DOCKER_UPLOAD_MAX_MB'] * 1024 ** 2 + 64 * 1024
+        limit = super().max_content_length
+        if limit is None:
+            return None
+        return min(limit, current_app.config['DEFAULT_MAX_CONTENT_LENGTH'])
+
 
 class DecimalJSONProvider(DefaultJSONProvider):
     """Custom JSON provider to handle Decimal objects"""
@@ -33,6 +45,7 @@ def create_app(config_name=None):
     static_folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static')
     
     app = Flask(__name__, static_folder=static_folder, static_url_path='/static')
+    app.request_class = UploadLimitedRequest
     app.config.from_object(config[config_name])
     app.add_template_filter(initials)
     app.add_template_filter(split_vit_name)
