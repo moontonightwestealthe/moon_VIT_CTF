@@ -98,6 +98,16 @@ def create_app(config_name=None):
         if request.accept_mimetypes.best == 'application/json':
             return jsonify(success=False, message='Sign in to continue.'), 401
         return redirect(url_for('auth.login', next=request.full_path.rstrip('?')))
+
+    @app.after_request
+    def prevent_caching_signed_in_responses(response):
+        if (
+            request.method in ('GET', 'HEAD')
+            and request.endpoint not in ('static', 'arena.assets', 'serve_logo', 'favicon')
+            and current_user.is_authenticated
+        ):
+            response.headers['Cache-Control'] = 'no-store'
+        return response
     
     # Register blueprints
     from routes.auth import auth_bp, oauth

@@ -30,6 +30,15 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 });
 
+if (document.getElementById('userDropdown')) {
+    window.addEventListener('pagehide', event => {
+        if (event.persisted) document.documentElement.hidden = true;
+    });
+    window.addEventListener('pageshow', event => {
+        if (event.persisted) window.location.reload();
+    });
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('[data-bs-toggle="popover"]').forEach(element => {
         new bootstrap.Popover(element, { container: 'body' });
