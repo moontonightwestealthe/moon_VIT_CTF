@@ -279,7 +279,7 @@ def _test_admin_flag(challenge, submitted_flag):
 @CSRFProtection.csrf_protect()
 def submit_flag(challenge_id):
     """Submit a flag for a challenge"""
-    from models.settings import Settings
+    from models.settings import DockerSettings, Settings
     
     # Check CTF status
     ctf_status = None if current_user.is_admin else Settings.get_ctf_status()
@@ -420,12 +420,13 @@ def submit_flag(challenge_id):
             # Auto-stop container if challenge has one (cleanup after solve)
             if challenge.docker_enabled:
                 try:
-                    from services.container_manager import container_orchestrator
-                    stop_result = container_orchestrator.stop_container(challenge_id, current_user.id, force=True)
-                    if stop_result.get('success'):
-                        current_app.logger.info(f"Auto-stopped container for solved challenge {challenge_id} by user {current_user.id}")
-                    else:
-                        current_app.logger.warning(f"Failed to auto-stop container for solved challenge {challenge_id}: {stop_result.get('error', 'Unknown error')}")
+                    if DockerSettings.get_config().auto_cleanup_on_solve:
+                        from services.container_manager import container_orchestrator
+                        stop_result = container_orchestrator.stop_container(challenge_id, current_user.id, force=True)
+                        if stop_result.get('success'):
+                            current_app.logger.info(f"Auto-stopped container for solved challenge {challenge_id} by user {current_user.id}")
+                        else:
+                            current_app.logger.warning(f"Failed to auto-stop container for solved challenge {challenge_id}: {stop_result.get('error', 'Unknown error')}")
                 except Exception as e:
                     current_app.logger.error(f"Error auto-stopping container for solved challenge {challenge_id}: {e}")
 
