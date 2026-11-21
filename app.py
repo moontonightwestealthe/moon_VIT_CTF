@@ -12,6 +12,7 @@ from services.cache import cache_service
 from services.websocket import WebSocketService, socketio
 from services.file_storage import file_storage
 from security_utils import init_security
+from utils.identity import initials, split_vit_name
 import os
 from decimal import Decimal
 
@@ -33,6 +34,8 @@ def create_app(config_name=None):
     
     app = Flask(__name__, static_folder=static_folder, static_url_path='/static')
     app.config.from_object(config[config_name])
+    app.add_template_filter(initials)
+    app.add_template_filter(split_vit_name)
     if not app.testing:
         with app.app_context():
             migrate_legacy_backups()

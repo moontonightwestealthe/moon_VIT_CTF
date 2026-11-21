@@ -56,12 +56,18 @@ def admin_required(f):
 @admin_required
 def dashboard():
     """Admin dashboard"""
-    # Get statistics
+    from models.container import ContainerInstance
+
+    admin_ids = [admin.id for admin in User.current_admins()]
     stats = {
-        'users': User.query.count(),
+        'participants': User.query.count() - len(admin_ids),
         'challenges': Challenge.query.count(),
+        'visible_challenges': Challenge.query.filter_by(is_visible=True, is_enabled=True, is_hidden=False).count(),
         'submissions': Submission.query.count(),
-        'solves': Solve.query.filter(Solve.challenge_id.isnot(None), Solve.user_id.isnot(None)).count()
+        'solves': Solve.query.filter(
+            Solve.challenge_id.isnot(None), Solve.user_id.isnot(None), Solve.user_id.notin_(admin_ids or [-1])
+        ).count(),
+        'running_instances': ContainerInstance.query.filter_by(status='running').count(),
     }
     
     # Recent activity

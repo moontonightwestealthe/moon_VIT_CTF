@@ -1,16 +1,11 @@
 {% extends "base.html" %}
 
-{% block title %}500 Server Error - {{ ctf_name }}{% endblock %}
+{% block title %}500 Server error - {{ ctf_name }}{% endblock %}
 
 {% block content %}
-<div class="error-page text-center py-5">
-    <h1 class="display-1">500</h1>
-    <p class="fs-3"><span class="text-danger">Oops!</span> Internal Server Error.</p>
-    <p class="lead">
-        Something went wrong on our end. Please try again later.
-    </p>
-    <a href="{{ url_for('index') }}" class="btn btn-primary">
-        <i class="bi bi-house"></i> Go Home
-    </a>
-</div>
+<section class="ca-empty error-page">
+    <h1>500 Server error</h1>
+    <p>The request could not be completed. Please try again later.</p>
+    <a href="{{ url_for('index') }}" class="ca-btn ca-btn--primary">Go home</a>
+</section>
 {% endblock %}
