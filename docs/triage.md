@@ -125,5 +125,5 @@ Also fixed outside the checklist: Socket.IO now uses the gevent-websocket worker
 
 - Challenge descriptions and notification bodies render as text
 - Toggle visibility, emit live and refresh React without a reload
-- Upload
-- Restore
+- Backup upload (run against a disposable database)
+- Backup restore (run against a disposable database, never the live DB)
