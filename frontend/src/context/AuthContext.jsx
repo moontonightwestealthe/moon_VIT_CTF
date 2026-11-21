@@ -50,4 +50,5 @@ export function AuthProvider({ children }) {
   return <AuthContext.Provider value={{ session, user, error, logout }}>{children}</AuthContext.Provider>;
 }
 
+// eslint-disable-next-line react-refresh/only-export-components -- Keep the existing provider and hook API.
 export const useAuth = () => useContext(AuthContext);

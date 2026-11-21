@@ -32,8 +32,7 @@ function EventAppearance() {
   useEffect(() => {
     document.documentElement.dataset.theme = palette;
   }, [palette]);
-  if (!event) return null;
-  return <>{event.background_css && <style>{event.background_css}</style>}</>;
+  return null;
 }
 
 function RouteContent() {
@@ -66,10 +65,12 @@ function RouteContent() {
     return () => observer.disconnect();
   }, []);
 
-  return <div ref={ref}><Outlet /></div>;
+  return <div className="ca-route-content" ref={ref}><Outlet /></div>;
 }
 
 function ArenaLayout() {
+  const { pathname } = useLocation();
+
   return (
     <AuthProvider>
       <ProgressProvider>
@@ -77,7 +78,7 @@ function ArenaLayout() {
           <EventAppearance />
           <a className="ca-skip-link" href="#main-content">Skip to content</a>
           <NavBar />
-          <RouteContent />
+          <RouteContent key={pathname} />
         </InstancesProvider>
       </ProgressProvider>
     </AuthProvider>

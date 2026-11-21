@@ -1,7 +1,3 @@
-:root,
-:root[data-mode="light"] { color-scheme: light; }
-:root[data-mode="dark"] { color-scheme: dark; }
-
 *,
 *::before,
 *::after { box-sizing: border-box; }
@@ -11,25 +7,68 @@
   margin: 0;
   background-color: var(--ca-bg);
   color: var(--ca-text);
-  font: var(--ca-font-size-body) / 1.5 var(--ca-font-body);
+  font: var(--ca-font-size-body) / 1.55 var(--ca-font);
 }
 
 :where(h1, h2, h3, h4, h5, h6) {
   margin-block: 0 0.5em;
-  color: var(--ca-navy-ink);
-  font-family: var(--ca-font-heading);
+  color: var(--ca-text);
   font-weight: 700;
   line-height: 1.2;
 }
 
-:where(h1) { font-size: 2rem; }
-:where(h2) { font-size: 1.5rem; }
+:where(h1) { font-size: 2.125rem; }
+:where(h2) { font-size: 1.375rem; }
 :where(h3) { font-size: var(--ca-font-size-card-title); }
 :where(small) { font-size: var(--ca-font-size-small); }
-:where(code, kbd, pre, samp) { font-family: var(--ca-font-mono); }
-:where(button, input, select, textarea) { font: inherit; }
+:where(code, kbd, pre, samp, button, input, select, textarea) { font: inherit; }
 :where(a),
 .ca-link { color: var(--ca-link); }
+
+:where(th, .ca-eyebrow) {
+  color: var(--ca-muted);
+  font-size: 0.8125rem;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+:where(th, td) { font-variant-numeric: tabular-nums lining-nums; }
+
+:where(tbody tr + tr > *) { border-block-start: 1px solid var(--ca-border); }
+
+:where(button, input:not([type="radio"]), select, textarea) {
+  border-radius: var(--ca-radius);
+}
+
+:where(a, button, input, select, textarea, summary) {
+  transition: background-color var(--ca-dur) var(--ca-ease),
+    color var(--ca-dur) var(--ca-ease),
+    border-color var(--ca-dur) var(--ca-ease);
+}
+
+:where(button:active:not(:disabled), .ca-button:active:not([aria-disabled="true"])) {
+  transform: translateY(1px);
+}
+
+svg.lucide { stroke-width: 1.5; }
+
+.arena-page {
+  inline-size: min(100% - 2rem, 1000px);
+  margin-inline: auto;
+  padding-block: 1.5rem 3rem;
+}
+
+.ca-route-content { animation: ca-route-enter 180ms ease-out; }
+
+@keyframes ca-route-enter {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes ca-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
 
 :where(:focus-visible),
 .ca-control:focus-visible,
@@ -48,4 +87,15 @@
   clip-path: inset(50%);
   white-space: nowrap;
   border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root,
+  [data-mode] { --ca-dur: 0ms; }
+
+  :where(button:active:not(:disabled), .ca-button:active:not([aria-disabled="true"])) {
+    transform: none;
+  }
+
+  .ca-route-content { animation: none; }
 }

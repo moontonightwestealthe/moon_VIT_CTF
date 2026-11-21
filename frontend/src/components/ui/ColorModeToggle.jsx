@@ -21,7 +21,7 @@ export function ColorModeToggle({ compact = false }) {
 
     return (
       <Button variant="icon" title={text} aria-label={text} onClick={() => setPreference(next.value)}>
-        <Icon size={18} aria-hidden="true" />
+        <Icon size={16} aria-hidden="true" />
       </Button>
     );
   }
