@@ -324,6 +324,7 @@ def _create_challenge_from_form(data, files):
     db.session.commit()
     
     cache_service.invalidate_all_challenges()
+    cache_service.invalidate_stats()
     return challenge
 
 
@@ -749,6 +750,8 @@ def edit_challenge(challenge_id):
         
         cache_service.invalidate_challenge(challenge_id)
         cache_service.invalidate_all_challenges()
+        cache_service.invalidate_stats()
+        cache_service.invalidate_scoreboard()
         
         flash(f'Challenge "{challenge.name}" updated successfully!', 'success')
         return redirect(url_for('admin.manage_challenges'))
@@ -885,6 +888,7 @@ def delete_challenge(challenge_id):
     cache_service.invalidate_challenge(challenge_id)
     cache_service.invalidate_all_challenges()
     cache_service.invalidate_scoreboard()
+    cache_service.invalidate_stats()
     
     return jsonify({'success': True, 'message': 'Challenge deleted'})
 
@@ -901,6 +905,7 @@ def toggle_challenge_enabled(challenge_id):
     
     cache_service.invalidate_challenge(challenge_id)
     cache_service.invalidate_all_challenges()
+    cache_service.invalidate_stats()
     
     status = "enabled" if challenge.is_enabled else "disabled"
     return jsonify({
@@ -910,23 +915,35 @@ def toggle_challenge_enabled(challenge_id):
     })
 
 
+def _delete_attachment(attachment, field):
+    challenge = attachment.challenge
+    if challenge:
+        try:
+            entries = json.loads(getattr(challenge, field) or '[]')
+        except json.JSONDecodeError:
+            entries = None
+        if isinstance(entries, list):
+            url = attachment.get_download_url()
+            remaining = [
+                entry for entry in entries
+                if (entry.get('url') if isinstance(entry, dict) else entry) != url
+            ]
+            if remaining != entries:
+                setattr(challenge, field, json.dumps(remaining))
+
+    file_storage.delete_file(attachment.filepath)
+    db.session.delete(attachment)
+    db.session.commit()
+    cache_service.invalidate_challenge(attachment.challenge_id)
+
+
 @admin_bp.route('/challenges/files/<int:file_id>/delete', methods=['POST'])
 @login_required
 @admin_required
 def delete_challenge_file(file_id):
     """Delete a challenge file"""
-    challenge_file = ChallengeFile.query.get_or_404(file_id)
-    challenge_id = challenge_file.challenge_id
-    
-    # Delete physical file
-    file_storage.delete_file(challenge_file.filepath)
-    
-    # Delete database record
-    db.session.delete(challenge_file)
-    db.session.commit()
-    
-    cache_service.invalidate_challenge(challenge_id)
-    
+    challenge_file = ChallengeFile.query.filter_by(id=file_id, is_image=False).first_or_404()
+    _delete_attachment(challenge_file, 'files')
     return jsonify({'success': True, 'message': 'File deleted'})
 
 
@@ -935,19 +952,21 @@ def delete_challenge_file(file_id):
 @admin_required
 def delete_challenge_image(image_id):
     """Delete a challenge image"""
-    challenge_image = ChallengeFile.query.get_or_404(image_id)
-    challenge_id = challenge_image.challenge_id
-    
-    # Delete physical file
-    file_storage.delete_file(challenge_image.filepath)
-    
-    # Delete database record
-    db.session.delete(challenge_image)
-    db.session.commit()
-    
-    cache_service.invalidate_challenge(challenge_id)
-    
+    challenge_image = ChallengeFile.query.filter_by(id=image_id, is_image=True).first_or_404()
+    _delete_attachment(challenge_image, 'images')
     return jsonify({'success': True, 'message': 'Image deleted'})
+
+
+def _delete_flag_and_references(flag):
+    from models.branching import ChallengeUnlock
+
+    ChallengeUnlock.query.filter_by(unlocked_by_flag_id=flag.id).delete()
+    Solve.query.filter_by(flag_id=flag.id).update({'flag_id': None})
+    db.session.delete(flag)
+    db.session.commit()
+    cache_service.invalidate_challenge(flag.challenge_id)
+    if flag.unlocks_challenge_id and flag.unlocks_challenge_id != flag.challenge_id:
+        cache_service.invalidate_challenge(flag.unlocks_challenge_id)
 
 
 @admin_bp.route('/challenges/flags/<int:flag_id>/delete', methods=['POST'])
@@ -961,16 +980,7 @@ def delete_challenge_flag(flag_id):
     if flag.flag_label == 'Primary Flag':
         return jsonify({'success': False, 'message': 'Cannot delete the primary flag'}), 400
         
-    challenge_id = flag.challenge_id
-    
-    # Check if this flag unlocks anything
-    from models.branching import ChallengeUnlock
-    ChallengeUnlock.query.filter_by(unlocked_by_flag_id=flag.id).delete()
-    
-    db.session.delete(flag)
-    db.session.commit()
-    
-    cache_service.invalidate_challenge(challenge_id)
+    _delete_flag_and_references(flag)
     cache_service.invalidate_all_challenges()
     
     return jsonify({'success': True, 'message': 'Flag deleted'})
@@ -1031,6 +1041,7 @@ def toggle_admin(user_id):
 
     user.admin_granted = not user.admin_granted
     db.session.commit()
+    cache_service.invalidate_scoreboard()
     
     return jsonify({
         'success': True,
@@ -1319,6 +1330,7 @@ def update_event_config():
         decay_function = request.form.get('decay_function', 'logarithmic')
         if decay_function in ['logarithmic', 'parabolic']:
             Settings.set('decay_function', decay_function, 'string', 'Dynamic scoring decay function')
+        cache_service.invalidate_scoreboard()
         
         # Handle logo upload
         if logo_file and logo_file.filename:
@@ -1517,11 +1529,16 @@ def delete_hint(hint_id):
     """Delete a hint"""
     hint = Hint.query.get_or_404(hint_id)
     challenge_id = hint.challenge_id
+    paid_user_ids = {unlock.user_id for unlock in hint.unlocks if unlock.cost_paid}
     
     db.session.delete(hint)
     db.session.commit()
     
     cache_service.invalidate_challenge(challenge_id)
+    if paid_user_ids:
+        cache_service.invalidate_scoreboard()
+        for user_id in paid_user_ids:
+            cache_service.invalidate_user(user_id)
     
     return jsonify({
         'success': True,
@@ -1633,12 +1650,7 @@ def delete_flag(flag_id):
     from models.branching import ChallengeFlag
     
     flag = ChallengeFlag.query.get_or_404(flag_id)
-    challenge_id = flag.challenge_id
-    
-    db.session.delete(flag)
-    db.session.commit()
-    
-    cache_service.invalidate_challenge(challenge_id)
+    _delete_flag_and_references(flag)
     
     return jsonify({'success': True, 'message': 'Flag deleted successfully'})
 
@@ -1716,6 +1728,7 @@ def add_prerequisite():
     db.session.commit()
     
     cache_service.invalidate_challenge(challenge_id)
+    cache_service.invalidate_stats()
     
     return jsonify({
         'success': True, 
@@ -1766,6 +1779,7 @@ def update_unlock_mode(challenge_id):
     db.session.commit()
     
     cache_service.invalidate_challenge(challenge_id)
+    cache_service.invalidate_stats()
     
     return jsonify({'success': True, 'message': 'Unlock mode updated successfully'})
 
@@ -1813,6 +1827,7 @@ def update_flag_unlock(flag_id):
     cache_service.invalidate_challenge(flag.challenge_id)
     if unlocks_challenge_id:
         cache_service.invalidate_challenge(unlocks_challenge_id)
+        cache_service.invalidate_stats()
     
     message = 'Branching configured successfully'
     if unlocks_challenge_id:
@@ -1962,10 +1977,10 @@ def list_backups():
         
         if backup_dir.exists():
             for backup_file in sorted(backup_dir.glob('backup_*.sql.gz'), reverse=True):
-                backup_name = backup_file.stem.replace('.sql', '')  # Remove .sql from name
+                backup_name = backup_file.name.removesuffix('.sql.gz')
                 
                 # Try to read metadata if it exists
-                metadata_file = backup_file.with_suffix('.json')
+                metadata_file = backup_dir / f'{backup_name}.json'
                 if metadata_file.exists():
                     try:
                         with open(metadata_file, 'r') as f:
