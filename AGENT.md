@@ -33,6 +33,7 @@
 | React theme and panel heading | `frontend/src/components/theme.css`, `frontend/src/components/TerminalPanel.jsx` |
 | Leaderboard filters, refresh, ranks, and visibility UI | `frontend/src/pages/Leaderboard.jsx` |
 | Participant identity and solve history | `frontend/src/pages/Profile.jsx`, `routes/auth.py` → `profile`; `services/scoring.py` → `get_user_progress` |
+| Display name and profile picture | `frontend/src/pages/ProfileSettings.jsx`, `frontend/src/components/UserMenu.jsx`, `routes/auth.py` → `profile_settings`, `serve_avatar`; `models/user.py` → `public_name`; `scripts/db_schema.py` → `ensure_user_profile_schema` |
 | Participant notifications and read action | `frontend/src/components/Notifications.jsx`, `routes/notifications.py`, `models/notification.py`, `models/notification_read.py` |
 | Admin navigation and common page header | `templates/admin/_sidebar.html`, `templates/base.html` |
 | Admin light and dark styles, colour-mode controls, and shared components | `static/css/cyberarena.css`, `static/js/app.js`, `templates/admin/_macros.html` |
@@ -64,6 +65,7 @@
 - `GET /login` serves the sign-in page. `GET /auth/google` starts the authorization flow and `GET /auth/google/callback` establishes the Flask session. React reads the session, event branding, and CSRF token through `GET /api/session`. Sign-out posts to `/logout`.
 - React uses `GET /challenges/api/catalog` and `GET /challenges/<id>/api` for challenge data. The same challenge handlers serve the older Jinja pages when a React build is unavailable. Flags post as form data to `/challenges/<id>/submit` or `/challenges/<id>/explore`; hints and containers use their existing blueprints.
 - `GET /scoreboard/api/view` returns Top 100 and nearby rankings using the same standings access policy as the existing score API. React refreshes on Socket.IO visibility, freeze, and score events. Redis caches the individual rankings that are not frozen.
+- Profile settings use `GET` and CSRF-protected multipart `POST` at `/api/profile/settings`. Avatar files live in `AVATAR_UPLOAD_FOLDER` and are served to signed-in users at `/avatars/<filename>`. Frozen standings read the current profile names and pictures alongside the recorded scores.
 - Admin pages under `/admin/` use `admin_required` and submit to the existing Flask handlers. Shared HTML navigation and style are in `templates/base.html` and `static/css/cyberarena.css`.
 
 ## Verification and local deployment

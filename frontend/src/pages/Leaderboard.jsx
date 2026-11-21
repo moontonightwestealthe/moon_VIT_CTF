@@ -16,13 +16,16 @@ const updatedTime = new Intl.DateTimeFormat('en-US', {
 });
 
 function YourStanding({ row }) {
+  const name = row.display_name ?? row.name;
   return (
     <section className="leaderboard-standing">
       <div className="leaderboard-standing-person">
         <span className="leaderboard-standing-rank">#{row.rank}</span>
+        <Avatar name={name} avatarUrl={row.avatar_url} />
         <div>
           <h2>Your standing</h2>
-          <strong>{row.display_name ?? row.name}</strong>
+          <strong>{name}</strong>
+          <small>{row.username ?? row.name}</small>
         </div>
       </div>
       <dl className="leaderboard-standing-stats">
@@ -61,7 +64,7 @@ function StandingsTable({ rows, userId }) {
                 <td>{Number(row.rank) === 1 ? <strong>{row.rank}</strong> : row.rank}</td>
                 <th scope="row">
                   <div className="leaderboard-participant">
-                    <Avatar name={name} />
+                    <Avatar name={name} avatarUrl={row.avatar_url} />
                     <div>
                       <div className="leaderboard-participant-name">
                         <span>{name}</span>

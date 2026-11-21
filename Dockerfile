@@ -65,7 +65,7 @@ RUN useradd -m -u 1001 blackbox
 RUN groupadd -g 999 docker || true && \
     usermod -aG docker blackbox || true
 
-RUN mkdir -p /var/uploads/logos /var/uploads/challenges /var/uploads/temp /var/docker_uploads /var/log/blackbox /opt/blackbox/logs && \
+RUN mkdir -p /var/uploads/logos /var/uploads/avatars /var/uploads/challenges /var/uploads/temp /var/docker_uploads /var/log/blackbox /opt/blackbox/logs && \
     chmod -R 777 /var/uploads && \
     chmod -R 755 /var/log/blackbox /opt/blackbox/logs
 

@@ -11,6 +11,7 @@ import Guide from './pages/Guide';
 import NavBar from './components/NavBar';
 import Leaderboard from './pages/Leaderboard';
 import Profile from './pages/Profile';
+import ProfileSettings from './pages/ProfileSettings';
 import NotFound from './pages/NotFound';
 import { useColorMode } from './lib/colorMode';
 
@@ -101,6 +102,7 @@ export default function App() {
           <Route path="/scoreboard" element={<ProtectedRoute><Leaderboard /></ProtectedRoute>} />
           <Route path="/leaderboard" element={<Navigate replace to="/scoreboard/" />} />
           <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
+          <Route path="/profile/settings" element={<ProtectedRoute><ProfileSettings /></ProtectedRoute>} />
           <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>

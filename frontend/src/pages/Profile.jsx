@@ -35,9 +35,10 @@ export default function Profile() {
   return (
     <main className="ca-profile">
       <Card as="header" className="ca-profile-header">
-        <Avatar name={displayName} initials={user.initials} className="ca-profile-avatar" />
+        <Avatar name={displayName} initials={user.initials} avatarUrl={user.avatar_url} className="ca-profile-avatar" />
         <div className="ca-profile-identity">
           <h1>{displayName}</h1>
+          <small>{user.username}</small>
           <div className="ca-profile-chips">
             {user.reg_no && <Chip>{user.reg_no}</Chip>}
             <Chip tone={user.is_admin ? 'primary' : 'neutral'}>{user.is_admin ? 'Admin' : 'Participant'}</Chip>

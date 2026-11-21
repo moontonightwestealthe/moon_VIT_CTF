@@ -3,7 +3,8 @@ function getInitials(name) {
   return words.slice(0, 2).map((word) => Array.from(word)[0]).join('').toUpperCase() || '?';
 }
 
-export function Avatar({ name = '', initials, 'aria-label': label, className = '', ...props }) {
+export function Avatar({ name = '', initials, avatarUrl, 'aria-label': label, className = '', ...props }) {
+  const [failedUrl, setFailedUrl] = useState(null);
   return (
     <span
       {...props}
@@ -12,7 +13,11 @@ export function Avatar({ name = '', initials, 'aria-label': label, className = '
       aria-label={label}
       aria-hidden={label ? undefined : true}
     >
-      {initials || getInitials(name || '')}
+      {avatarUrl && avatarUrl !== failedUrl
+        ? <img src={avatarUrl} alt="" onError={() => setFailedUrl(avatarUrl)} />
+        : initials || getInitials(name || '')}
     </span>
   );
 }
+import { useState } from 'react';
+

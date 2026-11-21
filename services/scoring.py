@@ -1,4 +1,5 @@
 import math
+from sqlalchemy.orm import load_only
 from models.challenge import Challenge
 from models.submission import Solve
 from models.user import User
@@ -114,15 +115,17 @@ class ScoringService:
         for user_id, cost in db.session.query(HintUnlock.user_id, db.func.sum(HintUnlock.cost_paid)).group_by(HintUnlock.user_id):
             user_scores[user_id] -= int(cost)
 
-        entrants = db.session.query(User.id, User.username, User.full_name).filter(
+        entrants = User.query.options(load_only(
+            User.id, User.username, User.full_name, User.display_name, User.avatar_filename,
+        )).filter(
             User.is_active.is_(True), User.id.not_in(admin_ids)
         )
         scoreboard = []
         for entrant in entrants:
             last = user_last.get(entrant.id)
-            display_name, reg_no = split_vit_name(entrant.full_name, entrant.username)
+            _, reg_no = split_vit_name(entrant.full_name, entrant.username)
             scoreboard.append(dict(id=entrant.id, name=entrant.username, affiliation=entrant.full_name or '',
-                                   display_name=display_name, reg_no=reg_no,
+                                   **entrant.public_profile(), reg_no=reg_no,
                                    score=user_scores[entrant.id], solves=user_counts[entrant.id],
                                    last_solve=last.isoformat() if last else None))
         def rank_key(entry):

@@ -22,6 +22,8 @@ class UploadLimitedRequest(Request):
         if self.endpoint == 'admin.start_docker_upload':
             # Leave room for multipart fields and boundaries. The route caps the archive itself.
             return current_app.config['DOCKER_UPLOAD_MAX_MB'] * 1024 ** 2 + 64 * 1024
+        if self.endpoint == 'auth.profile_settings':
+            return current_app.config['AVATAR_MAX_BYTES'] + 64 * 1024
         limit = super().max_content_length
         if limit is None:
             return None

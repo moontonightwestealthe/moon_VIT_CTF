@@ -82,6 +82,7 @@
                     </button>
                     <div class="dropdown-menu dropdown-menu-end" aria-labelledby="userDropdown">
                         <a class="dropdown-item" href="{{ url_for('auth.profile') }}">Profile</a>
+                        <a class="dropdown-item" href="{{ url_for('auth.profile_settings_page') }}">Profile settings</a>
                         <a class="dropdown-item" href="{{ url_for('guide') }}">Guide</a>
                         <form method="post" action="{{ url_for('auth.logout') }}">
                             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

@@ -15,6 +15,7 @@ export default defineConfig({
       '/hints': backend,
       '/files': backend,
       '/uploads': backend,
+      '/avatars': backend,
       '/admin': backend,
       '/about': backend,
       '^/challenges/(api/|\\d+/(api|submit|explore))': backend,
