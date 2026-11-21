@@ -1,0 +1,762 @@
+{% set editing = challenge is defined and challenge is not none %}
+{% set acts = ['ACT I', 'ACT II', 'ACT III', 'ACT IV', 'ACT V'] %}
+{% set decay_function = settings.get('decay_function') or config.get('DECAY_FUNCTION', 'logarithmic') %}
+<form method="POST" enctype="multipart/form-data" class="ca-form d-grid gap-3" data-decay-function="{{ decay_function }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="ca-card ca-card--accent">
+        <h2>Basics</h2>
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label for="name">Challenge name</label>
+                <input type="text" id="name" name="name" value="{{ challenge.name if editing else '' }}" required>
+            </div>
+            <div class="col-md-6">
+                <label for="category">Category</label>
+                <input type="text" id="category" name="category" list="challengeCategories"
+                       value="{{ challenge.category if editing else 'web' }}" required>
+                <datalist id="challengeCategories">
+                    {% for category in (['web', 'crypto', 'pwn', 'reverse', 'forensics', 'misc', 'osint'] + (categories|default([])))|unique|sort %}
+                    <option value="{{ category }}"></option>
+                    {% endfor %}
+                </datalist>
+            </div>
+            <div class="col-md-6">
+                <label for="difficulty">Difficulty</label>
+                <select id="difficulty" name="difficulty">
+                    <option value="">None</option>
+                    {% for difficulty in ['easy', 'medium', 'hard'] %}
+                    <option value="{{ difficulty }}" {% if editing and challenge.difficulty == difficulty %}selected{% endif %}>{{ difficulty|capitalize }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-6">
+                <label for="author">Author</label>
+                <input type="text" id="author" name="author" value="{{ (challenge.author or '') if editing else '' }}">
+            </div>
+            {% if act_system_enabled %}
+            <div class="col-md-6">
+                <label for="act">Act</label>
+                <select id="act" name="act" required>
+                    {% for act in acts %}
+                    <option value="{{ act }}" {% if editing and challenge.act == act %}selected{% endif %}>{{ act }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-6">
+                <label for="unlocks_act">Unlocks act</label>
+                <select id="unlocks_act" name="unlocks_act">
+                    <option value="">None</option>
+                    {% for act in acts[1:] %}
+                    <option value="{{ act }}" {% if editing and challenge.unlocks_act == act %}selected{% endif %}>{{ act }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            {% endif %}
+            <div class="col-12">
+                <label for="description">Description</label>
+                <textarea id="description" name="description" rows="6" required>{{ challenge.description if editing else '' }}</textarea>
+                <h3 class="mt-3">Description preview</h3>
+                <output id="descriptionPreview" for="description" class="d-block text-break"></output>
+            </div>
+            <div class="col-12">
+                <label for="connection_info">Connection details</label>
+                <input type="text" class="ca-code" id="connection_info" name="connection_info"
+                       value="{{ (challenge.connection_info or '') if editing else '' }}"
+                       placeholder="nc challenges.example.com 1337">
+            </div>
+        </div>
+    </div>
+
+    <div class="ca-card">
+        <h2>Scoring</h2>
+        <div class="row g-3">
+            <div class="col-md-6 col-lg-3">
+                <label for="is_dynamic">Scoring mode</label>
+                <select id="is_dynamic" name="is_dynamic">
+                    <option value="true" {% if not editing or challenge.is_dynamic %}selected{% endif %}>Dynamic</option>
+                    <option value="false" {% if editing and not challenge.is_dynamic %}selected{% endif %}>Static</option>
+                </select>
+            </div>
+            <div class="col-md-6 col-lg-3">
+                <label for="initial_points">Initial points</label>
+                <input type="number" id="initial_points" name="initial_points"
+                       value="{{ challenge.initial_points if editing else 500 }}" min="0">
+            </div>
+            <div class="col-md-6 col-lg-3">
+                <label for="minimum_points">Minimum points</label>
+                <input type="number" id="minimum_points" name="minimum_points"
+                       value="{{ challenge.minimum_points if editing else 50 }}" min="0">
+            </div>
+            <div class="col-md-6 col-lg-3">
+                <label for="decay_solves">Decay solves</label>
+                <input type="number" id="decay_solves" name="decay_solves"
+                       value="{{ challenge.decay_solves if editing else 30 }}" min="1">
+            </div>
+            <div class="col-md-6">
+                <label for="previewSolves">Solves to preview</label>
+                <input type="number" id="previewSolves" value="10" min="0">
+            </div>
+            <div class="col-md-6 align-self-end">
+                <output id="pointsPreview" for="initial_points minimum_points decay_solves is_dynamic previewSolves"></output>
+            </div>
+        </div>
+    </div>
+
+    <div class="ca-card">
+        <h2>Flags</h2>
+        <div class="row g-3 mb-3">
+            <div class="col-md-6">
+                <label for="flag">Primary flag</label>
+                <input type="text" class="flag-input" id="flag" name="flag"
+                       value="{{ challenge.flag if editing else '' }}" placeholder="flag{example}" required>
+            </div>
+            <div class="col-md-3">
+                <label for="flag_case_sensitive">Case sensitive</label>
+                <select id="flag_case_sensitive" name="flag_case_sensitive">
+                    <option value="true" {% if not editing or challenge.flag_case_sensitive %}selected{% endif %}>Yes</option>
+                    <option value="false" {% if editing and not challenge.flag_case_sensitive %}selected{% endif %}>No</option>
+                </select>
+            </div>
+            <div class="col-md-3 align-self-end">
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="is_regex" name="is_regex" value="true"
+                           {% if primary_flag and primary_flag.is_regex %}checked{% endif %}>
+                    <label class="form-check-label" for="is_regex">Regular expression</label>
+                </div>
+            </div>
+        </div>
+        <h3>Additional flags</h3>
+            <div id="flags-container">
+                {% if editing and additional_flags %}
+                    {% for flag in additional_flags %}
+                    <div class="ca-card mb-2" id="existing-flag-{{ flag.id }}">
+                        <div class="p-0">
+                            <div class="row">
+                                <div class="col-md-3">
+                                    <label class="form-label">Flag Value</label>
+                                    <input type="text" class="form-control flag-input"
+                                           name="existing_flag_value_{{ flag.id }}" value="{{ flag.flag_value }}" required>
+                                </div>
+                                <div class="col-md-2">
+                                    <label class="form-label">Label (Optional)</label>
+                                    <input type="text" class="form-control form-control-sm"
+                                           name="existing_flag_label_{{ flag.id }}" value="{{ flag.flag_label or '' }}">
+                                </div>
+                                <div class="col-md-2">
+                                    <label class="form-label">Points Override</label>
+                                    <input type="number" class="form-control form-control-sm"
+                                           name="existing_flag_points_{{ flag.id }}" value="{{ flag.points_override or '' }}">
+                                </div>
+                                <div class="col-md-1">
+                                    <label class="form-label">Is Regex</label>
+                                    <div class="form-check form-switch mt-1">
+                                        <input class="form-check-input" type="checkbox"
+                                               name="existing_flag_regex_{{ flag.id }}" value="true" {% if flag.is_regex %}checked{% endif %}>
+                                    </div>
+                                </div>
+                                <div class="col-md-2">
+                                    <label class="form-label">Case Sensitive</label>
+                                    <select class="form-select form-select-sm" name="existing_flag_case_{{ flag.id }}">
+                                        <option value="true" {% if flag.is_case_sensitive %}selected{% endif %}>Yes</option>
+                                        <option value="false" {% if not flag.is_case_sensitive %}selected{% endif %}>No</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-1 d-flex align-items-end">
+                                    <button type="button" class="ca-btn ca-btn--outline"
+                                            onclick="deleteExistingFlag({{ flag.id }})">Delete flag</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                {% endif %}
+            </div>
+            <button type="button" class="ca-btn ca-btn--outline mt-2" onclick="addFlag()">
+                 Add flag
+            </button>
+    </div>
+
+    <div class="ca-card">
+        <h2>Hints</h2>
+        <div id="hints-container">
+            {% if editing and existing_hints %}
+                {% for hint in existing_hints %}
+                <div class="ca-card mb-2" id="existing-hint-{{ hint.id }}" data-hint-id="{{ hint.id }}" data-hint-order="{{ hint.order }}">
+                    <div class="p-0">
+                        <div class="row">
+                            <div class="col-md-2">
+                                <label class="form-label">Order</label>
+                                <input type="number" class="form-control form-control-sm hint-order-input"
+                                       name="existing_hint_order_{{ hint.id }}" value="{{ hint.order }}" min="1"
+                                       onchange="updateExistingHintPrereqs()">
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label">Cost (Points)</label>
+                                <input type="number" class="form-control form-control-sm"
+                                       name="existing_hint_cost_{{ hint.id }}" value="{{ hint.cost }}" min="0">
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label">
+                                    Requires Hint
+
+                                </label>
+                                <select class="form-select form-select-sm existing-hint-requires"
+                                        name="existing_hint_requires_{{ hint.id }}">
+                                    <option value="">None</option>
+                                    {% for other_hint in existing_hints %}
+                                        {% if other_hint.order < hint.order %}
+                                        <option value="{{ other_hint.id }}"
+                                                {% if hint.requires_hint_id == other_hint.id %}selected{% endif %}>
+                                            Hint #{{ other_hint.order }}
+                                        </option>
+                                        {% endif %}
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-md-5">
+                                <label class="form-label">Hint Content</label>
+                                <textarea class="form-control form-control-sm"
+                                          name="existing_hint_content_{{ hint.id }}"
+                                          rows="2">{{ hint.content }}</textarea>
+                            </div>
+                            <div class="col-md-1 d-flex align-items-end">
+                                <button type="button" class="ca-btn ca-btn--outline"
+                                        onclick="deleteExistingHint({{ hint.id }})">Delete hint</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+            {% endif %}
+        </div>
+        <button type="button" class="ca-btn ca-btn--outline mt-2" onclick="addHint()">
+             Add hint
+        </button>
+    </div>
+
+    <div class="ca-card">
+        <h2>Files &amp; images</h2>
+                {% if editing and existing_images %}
+                <div class="mb-3">
+                    <h3>Current images</h3>
+                    <div class="row">
+                        {% for image in existing_images %}
+                        <div class="col-md-4 mb-3" id="image-{{ image.id }}">
+                            <div class="ca-card">
+                                <img src="{{ image.get_download_url() }}" class="card-img-top" alt="{{ image.original_filename }}">
+                                <div class="mt-2">
+                                    <small class="text-muted d-block text-truncate">{{ image.original_filename }}</small>
+                                    <button type="button" class="ca-btn ca-btn--outline mt-2 w-100"
+                                            onclick="deleteImage({{ image.id }})">Delete image
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endif %}
+            {% if editing and existing_files %}
+            <div class="mb-3">
+                <h3>Current files</h3>
+                <div class="list-group">
+                    {% for file in existing_files %}
+                    <div class="list-group-item d-flex justify-content-between align-items-center" id="file-{{ file.id }}">
+                        <div>
+
+                            {{ file.original_filename }}
+                            <small class="text-muted">({{ (file.file_size / 1024) | round(2) }} KB)</small>
+                        </div>
+                        <button type="button" class="ca-btn ca-btn--outline"
+                                onclick="deleteFile({{ file.id }})">Delete file</button>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+        <div class="row g-3">
+            <div class="col-md-6">
+                <div class="ca-card" data-upload-dropzone>
+                    <label for="files">Upload files</label>
+                    <p class="form-text mb-2">Drop files here or choose files. Maximum 50 MB per file.</p>
+                    <input type="file" class="form-control" id="files" name="files" multiple>
+                    <output class="form-text" for="files"></output>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="ca-card" data-upload-dropzone>
+                    <label for="images">Upload images</label>
+                    <p class="form-text mb-2">Drop images here or choose files. Images appear below the description.</p>
+                    <input type="file" class="form-control" id="images" name="images" multiple accept="image/*">
+                    <output class="form-text" for="images"></output>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="ca-card">
+        <h2>Docker</h2>
+        <div class="form-check form-switch mb-3">
+            <input class="form-check-input" type="checkbox" id="docker_enabled" name="docker_enabled" value="true"
+                   {% if editing and challenge.docker_enabled %}checked{% endif %} onchange="toggleDockerSettings()">
+            <label class="form-check-label" for="docker_enabled">Enable Docker</label>
+        </div>
+        <div id="docker-settings" {% if not editing or not challenge.docker_enabled %}hidden{% endif %}>
+            <div class="mb-3">
+                <label for="docker_image">Docker image</label>
+                <select id="docker_image" name="docker_image">
+                    <option value="">Select an image</option>
+                    <option value="custom" {% if editing and challenge.docker_image %}selected{% endif %}>Enter image manually</option>
+                </select>
+                <div id="dockerManualField" class="mt-2" {% if not editing or not challenge.docker_image %}hidden{% endif %}>
+                    <label for="docker_image_manual">Image name and tag</label>
+                    <input type="text" id="docker_image_manual" name="docker_image_manual"
+                           value="{{ (challenge.docker_image or '') if editing else '' }}" placeholder="ctf-web-basic:v1">
+                </div>
+                <div id="dockerImageStatus" class="form-text" role="status"></div>
+                <div class="form-text">The image must be installed on the host and allowed in the Docker settings.</div>
+            </div>
+            <div class="mb-3">
+                <label for="docker_connection_info">Connection template</label>
+                <input type="text" class="ca-code" id="docker_connection_info" name="docker_connection_info"
+                       value="{{ (challenge.docker_connection_info or 'http://{host}:{port}') if editing else 'http://{host}:{port}' }}">
+                <div class="form-text">Use <code>{host}</code> and <code>{port}</code>, for example <code>nc {host} {port}</code>.</div>
+            </div>
+            <div class="mb-3">
+                <label for="docker_flag_path">Flag file path</label>
+                <input type="text" class="ca-code" id="docker_flag_path" name="docker_flag_path"
+                       value="{{ (challenge.docker_flag_path or '') if editing else '' }}" placeholder="/flag.txt">
+                <div class="form-text">The container writes the per-participant flag to this path when it starts.</div>
+            </div>
+            <a href="{{ url_for('admin.docker_settings') }}">Docker settings</a>
+        </div>
+    </div>
+
+    <div class="ca-card">
+        <h2>Visibility</h2>
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label for="is_visible">Visible</label>
+                <select id="is_visible" name="is_visible">
+                    <option value="true" {% if not editing or challenge.is_visible %}selected{% endif %}>Yes</option>
+                    <option value="false" {% if editing and not challenge.is_visible %}selected{% endif %}>No</option>
+                </select>
+            </div>
+            <div class="col-md-6">
+                <label for="max_attempts">Maximum attempts</label>
+                <input type="number" id="max_attempts" name="max_attempts" value="{{ (challenge.max_attempts or 0) if editing else 0 }}" min="0">
+                <div class="form-text">Use 0 for unlimited attempts.</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="ca-card ca-toolbar sticky-bottom justify-content-end py-2">
+        <a href="{{ url_for('admin.manage_challenges') }}" class="ca-btn ca-btn--ghost">Cancel</a>
+        <button type="submit" class="ca-btn ca-btn--primary">Save challenge</button>
+    </div>
+</form>
+
+<script>
+let hintCount = 0;
+let flagCount = 0;
+
+function addFlag() {
+    flagCount++;
+    const container = document.getElementById('flags-container');
+    const flagDiv = document.createElement('div');
+    flagDiv.className = 'ca-card mb-2';
+    flagDiv.id = `additional-flag-${flagCount}`;
+    flagDiv.innerHTML = `
+        <div class="p-0">
+            <div class="row">
+                <div class="col-md-3">
+                    <label class="form-label">Flag Value</label>
+                    <input type="text" class="form-control flag-input"
+                           name="additional_flags[]" placeholder="flag{alternative}" required>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">Label (Optional)</label>
+                    <input type="text" class="form-control form-control-sm"
+                           name="flag_labels[]" placeholder="Path A, Hard Route, etc.">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">Points Override</label>
+                    <input type="number" class="form-control form-control-sm"
+                           name="flag_points[]" placeholder="Leave blank for default">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">Regular expression</label>
+                    <select name="flag_is_regex[]">
+                        <option value="false">No</option>
+                        <option value="true">Yes</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">Case Sensitive</label>
+                    <select class="form-select form-select-sm" name="flag_case[]">
+                        <option value="true">Yes</option>
+                        <option value="false">No</option>
+                    </select>
+                </div>
+                <div class="col-12 mt-2">
+                    <button type="button" class="ca-btn ca-btn--outline"
+                            onclick="removeFlag(${flagCount})">Remove flag</button>
+                </div>
+            </div>
+        </div>
+    `;
+    container.appendChild(flagDiv);
+}
+
+function removeFlag(id) {
+    const flagDiv = document.getElementById(`additional-flag-${id}`);
+    if (flagDiv) {
+        flagDiv.remove();
+    }
+}
+
+function addHint() {
+    hintCount++;
+    const container = document.getElementById('hints-container');
+
+    // Get existing hints for prerequisite options
+    const existingHints = Array.from(container.querySelectorAll('[data-hint-id]'));
+    let prereqOptions = '<option value="">None (can unlock anytime)</option>';
+
+    existingHints.forEach(hintDiv => {
+        const hintId = hintDiv.dataset.hintId;
+        const hintOrder = hintDiv.querySelector('.hint-order-input')?.value || hintDiv.dataset.hintOrder;
+        prereqOptions += `<option value="${hintId}">Hint #${hintOrder}</option>`;
+    });
+
+    const hintDiv = document.createElement('div');
+    hintDiv.className = 'ca-card mb-2';
+    hintDiv.id = `hint-${hintCount}`;
+    hintDiv.innerHTML = `
+        <div class="p-0">
+            <div class="row">
+                <div class="col-md-2">
+                    <label class="form-label">Order</label>
+                    <input type="number" class="form-control form-control-sm"
+                           name="hint_order[]" onchange="updateHintPrerequisiteOptions()" value="${hintCount + existingHints.length}" min="1">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">Cost (Points)</label>
+                    <input type="number" class="form-control form-control-sm"
+                           name="hint_cost[]" value="10" min="0" required>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">
+                        Requires Hint
+
+                    </label>
+                    <select class="form-select form-select-sm" name="hint_requires[]">
+                        ${prereqOptions}
+                    </select>
+                </div>
+                <div class="col-md-5">
+                    <label class="form-label">Hint Content</label>
+                    <textarea class="form-control form-control-sm" name="hint_content[]"
+                              rows="2" required placeholder="Enter hint text..."></textarea>
+                </div>
+                <div class="col-12 mt-2">
+                    <button type="button" class="ca-btn ca-btn--outline"
+                            onclick="removeHint(${hintCount})">Remove hint</button>
+                </div>
+            </div>
+        </div>
+    `;
+    container.appendChild(hintDiv);
+    updateHintPrerequisiteOptions();
+}
+
+function updateExistingHintPrereqs() {
+    // Update prerequisite dropdowns for existing hints when order changes
+    const container = document.getElementById('hints-container');
+    const existingHints = Array.from(container.querySelectorAll('[data-hint-id]'));
+
+    existingHints.forEach(hintDiv => {
+        const select = hintDiv.querySelector('.existing-hint-requires');
+        if (!select) return;
+
+        const currentValue = select.value;
+        const currentOrder = parseInt(hintDiv.querySelector('.hint-order-input')?.value || hintDiv.dataset.hintOrder);
+
+        // Rebuild options with hints that have lower order
+        let options = '<option value="">None</option>';
+        existingHints.forEach(otherHintDiv => {
+            const otherId = otherHintDiv.dataset.hintId;
+            const otherOrder = parseInt(otherHintDiv.querySelector('.hint-order-input')?.value || otherHintDiv.dataset.hintOrder);
+
+            if (otherId !== hintDiv.dataset.hintId && otherOrder < currentOrder) {
+                options += `<option value="${otherId}">Hint #${otherOrder}</option>`;
+            }
+        });
+
+        select.innerHTML = options;
+        select.value = currentValue; // Restore if still valid
+    });
+}
+
+function updateHintPrerequisiteOptions() {
+    if (document.querySelector('[data-edit-challenge]')) return;
+    const container = document.getElementById('hints-container');
+    const allHints = container.querySelectorAll('[id^="hint-"]');
+    
+    allHints.forEach((hintDiv, index) => {
+        const select = hintDiv.querySelector('select[name="hint_requires[]"]');
+        if (!select) return;
+        
+        const currentValue = select.value;
+        const currentOrder = hintDiv.querySelector('input[name="hint_order[]"]')?.value || (index + 1);
+        
+        // Build options: only hints with lower order can be prerequisites
+        let options = '<option value="">None (can unlock anytime)</option>';
+        
+        allHints.forEach((otherHintDiv, otherIndex) => {
+            if (otherHintDiv === hintDiv) return;
+            
+            const otherOrder = otherHintDiv.querySelector('input[name="hint_order[]"]')?.value || (otherIndex + 1);
+            if (Number(otherOrder) >= Number(currentOrder)) return;
+            options += `<option value="${otherOrder}">Hint #${otherOrder}</option>`;
+        });
+        
+        select.innerHTML = options;
+        select.value = Array.from(select.options).some(option => option.value === currentValue) ? currentValue : '';
+    });
+}
+
+function removeHint(id) {
+    const hintDiv = document.getElementById(`hint-${id}`);
+    if (hintDiv) {
+        hintDiv.remove();
+        updateHintPrerequisiteOptions();
+    }
+}
+
+{% if editing %}
+function deleteExistingFlag(flagId) {
+    if (!confirm('Are you sure you want to delete this flag?')) {
+        return;
+    }
+    
+    fetchWithCSRF(`/admin/challenges/flags/${flagId}/delete`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json'
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            document.getElementById(`existing-flag-${flagId}`).remove();
+            showFlash('Flag deleted successfully', 'success');
+        } else {
+            showFlash(data.message || 'Error deleting flag', 'danger');
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        showFlash('Error deleting flag', 'danger');
+    });
+}
+
+function deleteExistingHint(hintId) {
+    if (!confirm('Are you sure you want to delete this hint? Users who already unlocked it will keep it.')) {
+        return;
+    }
+    
+    fetchWithCSRF(`/admin/hints/${hintId}/delete`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json'
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            document.getElementById(`existing-hint-${hintId}`).remove();
+            showFlash('Hint deleted successfully', 'success');
+        } else {
+            showFlash(data.message || 'Error deleting hint', 'danger');
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        showFlash('Error deleting hint', 'danger');
+    });
+}
+
+function deleteFile(fileId) {
+    if (!confirm('Are you sure you want to delete this file?')) {
+        return;
+    }
+    
+    fetchWithCSRF(`/admin/challenges/files/${fileId}/delete`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json'
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            document.getElementById(`file-${fileId}`).remove();
+            showFlash('File deleted successfully', 'success');
+        } else {
+            showFlash(data.message || 'Error deleting file', 'danger');
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        showFlash('Error deleting file', 'danger');
+    });
+}
+
+function deleteImage(imageId) {
+    if (!confirm('Are you sure you want to delete this image?')) {
+        return;
+    }
+    
+    fetchWithCSRF(`/admin/challenges/images/${imageId}/delete`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json'
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            document.getElementById(`image-${imageId}`).remove();
+            showFlash('Image deleted successfully', 'success');
+        } else {
+            showFlash(data.message || 'Error deleting image', 'danger');
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        showFlash('Error deleting image', 'danger');
+    });
+}
+
+function showFlash(message, type) {
+    const flashContainer = document.querySelector('.ca-dashboard');
+    const alert = document.createElement('div');
+    alert.className = 'ca-banner alert fade show';
+    alert.setAttribute('role', type === 'danger' ? 'alert' : 'status');
+    alert.innerHTML = '<div></div><button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Dismiss"></button>';
+    alert.firstElementChild.textContent = type === 'danger' ? 'Error: ' + message : message;
+    flashContainer.prepend(alert);
+    setTimeout(() => alert.remove(), 5000);
+}
+{% endif %}
+
+document.addEventListener('DOMContentLoaded', () => {
+    const description = document.getElementById('description');
+    const descriptionPreview = document.getElementById('descriptionPreview');
+    function updateDescriptionPreview() {
+        const fragments = description.value.split('\n').map(line => {
+            const row = document.createElement('div');
+            row.append(line || document.createElement('br'));
+            return row;
+        });
+        descriptionPreview.replaceChildren(...fragments);
+    }
+    description.addEventListener('input', updateDescriptionPreview);
+    updateDescriptionPreview();
+
+    const pointsPreview = document.getElementById('pointsPreview');
+    const scoringInputs = Object.fromEntries(pointsPreview.htmlFor.value.split(' ').map(id => [id, document.getElementById(id)]));
+    function updatePointsPreview() {
+        const initial = scoringInputs.initial_points.valueAsNumber;
+        const minimum = scoringInputs.minimum_points.valueAsNumber;
+        const decay = scoringInputs.decay_solves.valueAsNumber;
+        const solves = scoringInputs.previewSolves.valueAsNumber;
+        const dynamic = scoringInputs.is_dynamic.value === 'true';
+        if (!Number.isFinite(initial) || !scoringInputs.previewSolves.validity.valid ||
+                !Number.isFinite(solves) || (dynamic && (!Number.isFinite(minimum) || !(decay >= 1)))) {
+            pointsPreview.textContent = '';
+            return;
+        }
+
+        let points = initial;
+        if (dynamic && solves > 1) {
+            const shifted = solves - 1;
+            if (shifted >= decay) {
+                points = minimum;
+            } else if (pointsPreview.form.dataset.decayFunction === 'parabolic') {
+                points = Math.max(minimum, Math.ceil((minimum - initial) / decay ** 2 * shifted ** 2 + initial));
+            } else {
+                points = Math.max(minimum, Math.trunc(initial - (initial - minimum) * Math.log(shifted + 1) / Math.log(decay + 1)));
+            }
+        }
+        pointsPreview.textContent = points + ' points after ' + solves + (solves === 1 ? ' solve' : ' solves');
+    }
+    for (const input of Object.values(scoringInputs)) input.addEventListener('input', updatePointsPreview);
+    updatePointsPreview();
+
+    for (const zone of document.querySelectorAll('[data-upload-dropzone]')) {
+        const input = zone.querySelector('input');
+        zone.addEventListener('dragover', event => event.preventDefault());
+        zone.addEventListener('drop', event => {
+            event.preventDefault();
+            const files = event.dataTransfer.files;
+            const status = zone.querySelector('output');
+            if (input.accept && Array.from(files).some(file => !file.type.startsWith('image/'))) {
+                status.textContent = 'Choose image files for this upload.';
+                return;
+            }
+            input.files = files;
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        input.addEventListener('change', () => {
+            zone.querySelector('output').textContent = Array.from(input.files, file => file.name).join(', ');
+        });
+    }
+
+    const dockerEnabled = document.getElementById('docker_enabled');
+    const dockerSettings = document.getElementById('docker-settings');
+    const dockerImage = document.getElementById('docker_image');
+    const manualImage = document.getElementById('docker_image_manual');
+    let dockerImagesLoaded = false;
+
+    function toggleDockerSettings() {
+        dockerSettings.hidden = !dockerEnabled.checked;
+        updateDockerImageInput();
+        if (dockerEnabled.checked && !dockerImagesLoaded) loadDockerImages();
+    }
+
+    function updateDockerImageInput() {
+        const manual = dockerImage.value === 'custom';
+        document.getElementById('dockerManualField').hidden = !manual;
+        dockerImage.required = dockerEnabled.checked;
+        manualImage.required = dockerEnabled.checked && manual;
+    }
+
+    async function loadDockerImages() {
+        dockerImagesLoaded = true;
+        const status = document.getElementById('dockerImageStatus');
+        try {
+            const response = await fetchWithCSRF({{ url_for('admin.list_docker_images')|tojson }});
+            const data = await response.json();
+            if (!data.success) throw new Error('Docker images are unavailable.');
+            const tags = [...new Set(data.images.map(image => image.tag))];
+            for (const tag of tags) dockerImage.add(new Option(tag, tag));
+            if (dockerImage.value === 'custom' && tags.includes(manualImage.value)) {
+                dockerImage.value = manualImage.value;
+            } else if (!tags.length && !dockerImage.value) {
+                dockerImage.value = 'custom';
+            }
+            status.textContent = tags.length ? '' : 'No images are available. Enter an image manually.';
+        } catch {
+            dockerImagesLoaded = false;
+            if (!dockerImage.value) dockerImage.value = 'custom';
+            status.textContent = 'Images could not be loaded. You can enter an image manually.';
+        }
+        updateDockerImageInput();
+    }
+    dockerImage.addEventListener('change', updateDockerImageInput);
+    toggleDockerSettings();
+    window.toggleDockerSettings = toggleDockerSettings;
+});
+</script>
