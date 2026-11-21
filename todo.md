@@ -130,7 +130,7 @@ reviewable.
   (`services/scoring.py:413,460`; `models/challenge.py:79`). As a result, `DECAY_FUNCTION` in
   config is never used. Fix: change these calls to `Settings.get('decay_function')`.
 
-- [ ] **A8. MEDIUM: container CPU and memory limits are configured but never applied.**
+- [x] **A8. MEDIUM: container CPU and memory limits are configured but never applied.**
   `DockerSettings.max_cpu_percent` and `max_memory_mb` exist, but `containers.run(...)` in
   `services/container_manager.py` (~line 265) passes neither. Fix: add
   `mem_limit=f"{settings.max_memory_mb}m"`, `nano_cpus=int(settings.max_cpu_percent / 100 * 1e9)`,
