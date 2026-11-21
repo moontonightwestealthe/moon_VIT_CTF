@@ -942,25 +942,31 @@ def manage_notifications():
 
     # GET: list recent notifications
     notifications = Notification.query.order_by(Notification.created_at.desc()).limit(50).all()
-    return render_template('admin/notifications.html', notifications=notifications)
+    from sqlalchemy import func
+    from models.notification_read import NotificationRead
+
+    sender_ids = {notification.sent_by for notification in notifications if notification.sent_by}
+    senders = dict(db.session.query(User.id, User.username).filter(User.id.in_(sender_ids)).all())
+    read_counts = dict(db.session.query(NotificationRead.notification_id, func.count())
+                       .filter(NotificationRead.notification_id.in_([n.id for n in notifications]))
+                       .group_by(NotificationRead.notification_id).all())
+    return render_template('admin/notifications.html', notifications=notifications,
+                           senders=senders, read_counts=read_counts)
 
 
 
 # Settings
-@admin_bp.route('/settings', methods=['GET', 'POST'])
+@admin_bp.route('/settings')
 @login_required
 @admin_required
 def settings():
     """Platform settings"""
     from models.settings import Settings
     
-    if request.method == 'POST':
-        # This would update configuration
-        # For now, just show success message
-        flash('Settings updated successfully!', 'success')
-        return redirect(url_for('admin.settings'))
-    
-    import flask
+    from importlib.metadata import version
+    from os import getenv
+
+    flask_version = version('flask')
     
     # Get CTF control settings
     ctf_settings = {
@@ -974,8 +980,8 @@ def settings():
     all_settings = Settings.get_all()
     
     return render_template('admin/settings.html', 
-                         flask_version=flask.__version__,
-                         get_flask_version=lambda: flask.__version__,
+                         flask_version=flask_version,
+                         app_version=current_app.config.get('APP_VERSION') or getenv('APP_VERSION', 'Unspecified'),
                          ctf_settings=ctf_settings,
                          settings=all_settings)
 
@@ -988,6 +994,14 @@ def update_event_config():
     from models.settings import Settings
     import os
     from werkzeug.utils import secure_filename
+
+    if request.form.get('config_section') == 'scoreboard':
+        try:
+            update_scoreboard_config()
+            flash('Scoreboard settings updated successfully', 'success')
+        except Exception as e:
+            flash(f'Error updating scoreboard: {e}', 'error')
+        return redirect(url_for('admin.ctf_control'))
     
     try:
         # Update CTF name
@@ -1000,19 +1014,12 @@ def update_event_config():
             Settings.set('event_subtitle', event_subtitle, 'string', 'Subtitle shown above the welcome heading')
         
         # Update CTF description
-        ctf_description = request.form.get('ctf_description', '').strip()
-        if ctf_description:
+        if 'ctf_description' in request.form:
+            ctf_description = request.form['ctf_description'].strip()
             Settings.set('ctf_description', ctf_description, 'string', 'Description of the CTF event')
         
-        # Update scoreboard visibility
-        scoreboard_visible = 'scoreboard_visible' in request.form
-        Settings.set('scoreboard_visible', scoreboard_visible, 'bool', 'Show scoreboard to users')
-        from services.websocket import socketio
-        socketio.emit('scoreboard_visibility', {'visible': scoreboard_visible}, namespace='/live', to='scoreboard_authenticated')
-        
-        from services.standings import set_frozen, frozen_snapshot
-        set_frozen('scoreboard_frozen' in request.form)
-        socketio.emit('scoreboard_freeze', {'frozen': bool(frozen_snapshot())}, namespace='/live', to='scoreboard_authenticated')
+        if request.form.get('config_section') != 'event':
+            update_scoreboard_config()
 
         # Update first blood bonus
         first_blood_bonus = request.form.get('first_blood_bonus', '0')
@@ -1060,6 +1067,18 @@ def update_event_config():
         flash(f'Error updating configuration: {str(e)}', 'error')
     
     return redirect(url_for('admin.settings'))
+
+
+def update_scoreboard_config():
+    from services.standings import frozen_snapshot, set_frozen
+    from services.websocket import socketio
+
+    visible = 'scoreboard_visible' in request.form
+    Settings.set('scoreboard_visible', visible, 'bool', 'Show scoreboard to users')
+    set_frozen('scoreboard_frozen' in request.form)
+    socketio.emit('scoreboard_visibility', {'visible': visible}, namespace='/live', to='scoreboard_authenticated')
+    socketio.emit('scoreboard_freeze', {'frozen': bool(frozen_snapshot())},
+                  namespace='/live', to='scoreboard_authenticated')
 
 
 @admin_bp.route('/settings/background-theme', methods=['POST'])
@@ -2131,10 +2150,22 @@ def upload_backup():
 def docker_settings():
     """Configure Docker connection and settings"""
     from models.settings import DockerSettings
+    from services.container_manager import container_orchestrator
     
     settings = DockerSettings.get_config()
     
     if request.method == 'POST':
+        from math import isfinite
+
+        try:
+            cpu_percent = float(request.form.get('max_cpu_percent', settings.max_cpu_percent or 0))
+            memory_mb = int(request.form.get('max_memory_mb', settings.max_memory_mb or 0))
+            if not isfinite(cpu_percent) or not 0 <= cpu_percent <= 100 or memory_mb < 0:
+                raise ValueError
+        except (TypeError, ValueError):
+            flash('Enter a CPU percentage from 0 to 100 and a memory limit of at least 0 MB.', 'error')
+            return redirect(url_for('admin.docker_settings'))
+
         # Update basic settings
         settings.hostname = request.form.get('hostname') or None
         settings.tls_enabled = request.form.get('tls_enabled') == 'true'
@@ -2147,39 +2178,40 @@ def docker_settings():
         settings.cleanup_stale_containers = request.form.get('cleanup_stale_containers') == 'true'
         settings.stale_container_hours = int(request.form.get('stale_container_hours', 2))
         settings.allowed_repositories = request.form.get('allowed_repositories', '').strip()
+        settings.max_concurrent_containers = request.form.get(
+            'max_concurrent_containers', settings.max_concurrent_containers, type=int)
+        settings.max_cpu_percent = cpu_percent
+        settings.max_memory_mb = memory_mb
         
-        # Handle certificate uploads
-        if 'ca_cert' in request.files:
-            ca_file = request.files['ca_cert']
-            if ca_file and ca_file.filename:
-                settings.ca_cert = ca_file.read().decode('utf-8')
-        
-        if 'client_cert' in request.files:
-            cert_file = request.files['client_cert']
-            if cert_file and cert_file.filename:
-                settings.client_cert = cert_file.read().decode('utf-8')
-        
-        if 'client_key' in request.files:
-            key_file = request.files['client_key']
-            if key_file and key_file.filename:
-                settings.client_key = key_file.read().decode('utf-8')
-        
-        # If TLS disabled, clear certificates
-        if not settings.tls_enabled:
-            settings.ca_cert = None
-            settings.client_cert = None
-            settings.client_key = None
+        try:
+            for field in ('ca_cert', 'client_cert', 'client_key'):
+                if not settings.tls_enabled:
+                    setattr(settings, field, None)
+                    continue
+                upload = request.files.get(field)
+                pasted = request.form.get(f'{field}_pem', '').strip()
+                if upload and upload.filename:
+                    setattr(settings, field, upload.read().decode('utf-8'))
+                elif pasted:
+                    setattr(settings, field, pasted + '\n')
+        except UnicodeDecodeError:
+            db.session.rollback()
+            flash('TLS certificate and key files must contain UTF-8 text.', 'error')
+            return redirect(url_for('admin.docker_settings'))
         
         db.session.commit()
         
         # Reinitialize Docker client
-        from services.container_manager import container_orchestrator
+        container_orchestrator._client_initialized = False
         container_orchestrator._init_docker_client()
         
         flash('Docker settings updated successfully', 'success')
         return redirect(url_for('admin.docker_settings'))
     
-    return render_template('admin/docker_settings.html', docker_settings=settings)
+    container_orchestrator._ensure_docker_client()
+    client = container_orchestrator.docker_client
+    return render_template('admin/docker_settings.html', docker_settings=settings,
+                           docker_connected=client is not None)
 
 
 @admin_bp.route('/docker/status')
@@ -2188,11 +2220,29 @@ def docker_settings():
 def docker_status():
     """View all active containers"""
     from models.container import ContainerInstance
+    from models.settings import DockerSettings
+    from sqlalchemy import or_
     
-    # Get all containers
+    now = datetime.utcnow()
+
+    def lapsed(c):
+        return c.status in ('starting', 'running') and c.expires_at is not None and c.expires_at <= now
+
+    active = ContainerInstance.status.in_(['starting', 'running'])
     containers = ContainerInstance.query.filter(
-        ContainerInstance.status.in_(['starting', 'running'])
+        or_(active, ContainerInstance.status.in_(['expired', 'error']))
     ).order_by(ContainerInstance.started_at.desc()).all()
+    limits = DockerSettings.get_config()
+    ports = {c.host_port for c in containers
+             if c.status in ('starting', 'running') and c.host_port is not None
+             and limits.port_range_start <= c.host_port <= limits.port_range_end}
+    stats = {
+        'running': sum(c.status == 'running' and not lapsed(c) for c in containers),
+        'expired': sum(c.status == 'expired' or lapsed(c) for c in containers),
+        'error': sum(c.status == 'error' for c in containers),
+        'ports': len(ports),
+        'port_capacity': limits.port_range_end - limits.port_range_start + 1,
+    }
     
     # Enrich with user and challenge info
     container_data = []
@@ -2203,13 +2253,14 @@ def docker_status():
             'challenge': c.challenge.name if c.challenge else 'Unknown',
             'container_id': c.container_id[:12] if c.container_id else 'N/A',
             'host_port': c.host_port,
-            'status': c.status,
+            'status': 'expired' if lapsed(c) else c.status,
             'started_at': c.started_at,
             'expires_at': c.expires_at,
             'remaining_time': c.get_remaining_time() if c.expires_at else 'N/A'
         })
     
-    return render_template('admin/docker_status.html', containers=container_data)
+    return render_template('admin/docker_status.html', containers=container_data, stats=stats,
+                           has_active_containers=any(c.status in ('starting', 'running') for c in containers))
 
 
 @admin_bp.route('/docker/containers/<int:container_id>/delete', methods=['POST'])
@@ -2303,7 +2354,8 @@ def list_docker_images():
     """List available Docker images"""
     from services.container_manager import container_orchestrator
     
-    result = container_orchestrator.list_available_images()
+    result = container_orchestrator.list_available_images(
+        include_disallowed=request.args.get('include_disallowed') == '1')
     return jsonify(result)
 
 
