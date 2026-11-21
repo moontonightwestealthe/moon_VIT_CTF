@@ -1,6 +1,6 @@
 import { ChevronDown } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { Avatar, ColorModeToggle } from './ui';
+import { Avatar } from './ui';
 
 export default function UserMenu({ user, logout, trigger }) {
   const id = trigger['aria-controls'];
@@ -22,9 +22,7 @@ export default function UserMenu({ user, logout, trigger }) {
       </button>
       <div id={id} className="ca-header-panel ca-header-menu" role="dialog" aria-label="Account" hidden={!open}>
         <Link to="/profile" className="ca-header-menu-item" data-header-focus>Profile</Link>
-        <div className="ca-header-menu-mode">
-          <ColorModeToggle />
-        </div>
+        <Link to="/guide" className="ca-header-menu-item">Guide</Link>
         <button type="button" className="ca-header-menu-item" onClick={logout}>Sign out</button>
       </div>
     </div>

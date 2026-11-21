@@ -96,7 +96,6 @@ export default function NavBar() {
               Leaderboard
             </Link>
           )}
-          <Link to="/guide" aria-current={currentPage('/guide')} onClick={closeNavigation}>Guide</Link>
           {user.is_admin && (
             <a href="/admin/" aria-current={isAdminPage ? 'page' : undefined}>Admin</a>
           )}

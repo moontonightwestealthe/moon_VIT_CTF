@@ -20,7 +20,7 @@ export default function Login() {
       <div className="ca-login-mode"><ColorModeToggle compact /></div>
       <Card accent className="ca-login-card" aria-labelledby="sign-in-title">
         <Logo height={44} className="ca-login-logo" />
-        <h1 id="sign-in-title">Sign in to CyberArena</h1>
+        <h1 id="sign-in-title">Sign in</h1>
         <p>Use your VIT Google Workspace account ending in <strong>@vitstudent.ac.in</strong>.</p>
 
         {session?.messages?.map(([category, message], index) => (

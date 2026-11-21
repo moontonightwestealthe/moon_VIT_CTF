@@ -55,7 +55,6 @@
                 <a class="nav-link" href="{{ url_for('scoreboard.view_scoreboard') }}"{% if request.blueprint == 'scoreboard' %} aria-current="page"{% endif %}>Leaderboard</a>
                 {% endif %}
                 {% endif %}
-                <a class="nav-link" href="{{ url_for('guide') }}"{% if request.endpoint == 'guide' %} aria-current="page"{% endif %}>Guide</a>
                 {% if current_user.is_authenticated and current_user.is_admin %}
                 <a class="nav-link" href="{{ url_for('admin.dashboard') }}"{% if admin_page %} aria-current="page"{% endif %}>Admin</a>
                 {% endif %}
@@ -83,12 +82,7 @@
                     </button>
                     <div class="dropdown-menu dropdown-menu-end" aria-labelledby="userDropdown">
                         <a class="dropdown-item" href="{{ url_for('auth.profile') }}">Profile</a>
-                        <fieldset class="ca-mode-picker">
-                            <legend>Colour mode</legend>
-                            {% for mode in ('system', 'light', 'dark') %}
-                            <label><input type="radio" name="ca-mode" value="{{ mode }}"{% if mode == 'system' %} checked{% endif %}> {{ mode|capitalize }}</label>
-                            {% endfor %}
-                        </fieldset>
+                        <a class="dropdown-item" href="{{ url_for('guide') }}">Guide</a>
                         <form method="post" action="{{ url_for('auth.logout') }}">
                             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                             <button class="dropdown-item" type="submit">Sign out</button>
