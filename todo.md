@@ -513,6 +513,13 @@ max-width 1120px and centred.
 
 ## Phase D — Admin console redesign (Jinja + Bootstrap, restyled)
 
+> **Style source (supersedes colours, fonts, radii and the header described below):**
+> `docs/design/style-guide.md` (revision 2). That means three colours (white, navy `#123A73`,
+> slate), Times New Roman throughout, square corners, no shadows, and no emoji (including the
+> ✗/⚠️ characters in `backups.html` and `dynamic_flags.html`). Copy the token values from
+> `frontend/src/styles/tokens.css` once the R1 restyle is merged. Use
+> `static/images/brand/wordmark-*.png` in the header and `static/images/brand/favicon.svg`.
+
 **Approach (decided):** keep the admin pages server-rendered. Keep the routes and inline
 JavaScript. Keep Bootstrap's JS (modals, collapse, dropdowns) and grid, but replace the
 terminal look entirely.
@@ -886,6 +893,7 @@ Phase A fixed the confirmed bugs. Now sweep every feature end to end and log wha
 | 2026-11-21 | A1 | Reuse the sidecar's named `backups` volume and give the app user ownership of its root at startup. | Preserve existing sidecar archives and let the app migrate backups into the shared volume. |
 | 2026-11-21 | A10 | Admins do not participate: they are excluded from standings, and their flag submissions are validated but never scored. | User decision |
 | 2026-11-21 | B3b, D | The new design ships light and dark modes, following the system setting by default with a manual toggle. | User decision |
+| 2026-11-21 | Style rev. 2 | The user rejected the first visual pass as too AI-looking. New direction: three colours (white, navy, slate), Times New Roman throughout (monospace only for flags and connection strings), square corners, no shadows, no emoji, subtle motion. Amber appears only in the logo. See docs/design/style-guide.md. | User decision |
 | 2026-11-21 | E2 | Building uploaded Dockerfiles is allowed on the production host. Uploaders are admins and are trusted with root-equivalent Docker access. | User decision |
 | 2026-11-21 | B0 | Use the supplied VIT name examples to implement and test registration number parsing. | The live database query was skipped as requested because this worktree has no database access. |
 | | | | |
