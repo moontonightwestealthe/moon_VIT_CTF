@@ -40,10 +40,10 @@ backend behaviour, then record the choice under **Decisions log** at the end of 
 These are confirmed by reading the code. Fix them before the redesign so that later diffs stay
 reviewable.
 
-- [ ] **A0. Create `tests/test_triage.py`.** Copy the `setUp`, `token`, and `login` helpers from
+- [x] **A0. Create `tests/test_triage.py`.** Copy the `setUp`, `token`, and `login` helpers from
   `tests/test_ui.py`. Add one test per fix below.
 
-- [ ] **A1. CRITICAL: database backups can be downloaded without signing in.**
+- [x] **A1. CRITICAL: database backups can be downloaded without signing in.**
   - Cause: `app.py` → `serve_file` (`/files/<path>`) has no `@login_required`. It serves anything
     under `UPLOAD_FOLDER`. Backups are written to `UPLOAD_FOLDER/backups/`
     (`routes/admin.py` lines ~1621, 1675, 1854, 1999, 2028; `services/backup_scheduler.py:119`).
@@ -880,6 +880,7 @@ Phase A fixed the confirmed bugs. Now sweep every feature end to end and log wha
 
 | Date | Task | Decision | Why |
 |---|---|---|---|
+| 2026-11-21 | A1 | Reuse the sidecar's named `backups` volume and give the app user ownership of its root at startup. | Preserve existing sidecar archives and let the app migrate backups into the shared volume. |
 | 2026-11-21 | A10 | Admins do not participate: they are excluded from standings, and their flag submissions are validated but never scored. | User decision |
 | 2026-11-21 | B3b, D | The new design ships light and dark modes, following the system setting by default with a manual toggle. | User decision |
 | 2026-11-21 | E2 | Building uploaded Dockerfiles is allowed on the production host. Uploaders are admins and are trusted with root-equivalent Docker access. | User decision |

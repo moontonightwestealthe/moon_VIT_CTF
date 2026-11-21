@@ -5,7 +5,7 @@
 
 set -e
 
-BACKUP_DIR="/var/backups/ctf"
+BACKUP_DIR="${BACKUP_FOLDER:-/var/backups/cyberarena}"
 
 # MySQL credentials from environment
 DB_HOST="${DB_HOST:-db}"

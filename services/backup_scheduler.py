@@ -14,6 +14,7 @@ import pymysql
 from apscheduler.schedulers.background import BackgroundScheduler
 
 from models.settings import Settings
+from services import backup_paths
 
 logger = logging.getLogger(__name__)
 
@@ -115,9 +116,7 @@ class BackupScheduler:
                 # Get database connection info
                 db_uri = self.app.config.get('SQLALCHEMY_DATABASE_URI')
                 
-                # Create backup directory
-                backup_dir = Path(self.app.config.get('UPLOAD_FOLDER', 'static/uploads')) / 'backups'
-                backup_dir.mkdir(parents=True, exist_ok=True)
+                backup_dir = backup_paths.backup_dir()
                 
                 # Generate backup name
                 timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')

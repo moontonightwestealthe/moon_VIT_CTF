@@ -9,6 +9,7 @@ from models.submission import Submission, Solve
 from models.file import ChallengeFile
 from models.hint import Hint, HintUnlock
 from models.settings import Settings
+from services import backup_paths
 from services.cache import cache_service
 from services.file_storage import file_storage
 import json
@@ -1610,16 +1611,13 @@ def backups():
 @login_required
 @admin_required
 def list_backups():
-    """List all available backups (stored in uploads directory)"""
+    """List all available backups."""
     import json
     import os
-    from pathlib import Path
     from datetime import datetime
     
     try:
-        # Store backups in the uploads directory under 'backups' folder
-        backup_dir = Path(current_app.config.get('UPLOAD_FOLDER', 'static/uploads')) / 'backups'
-        backup_dir.mkdir(parents=True, exist_ok=True)
+        backup_dir = backup_paths.backup_dir()
         
         backups = []
         
@@ -1671,9 +1669,7 @@ def create_backup():
         # Get database connection info
         db_uri = current_app.config.get('SQLALCHEMY_DATABASE_URI')
         
-        # Create backup directory
-        backup_dir = Path(current_app.config.get('UPLOAD_FOLDER', 'static/uploads')) / 'backups'
-        backup_dir.mkdir(parents=True, exist_ok=True)
+        backup_dir = backup_paths.backup_dir()
         
         # Generate backup name
         timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
@@ -1842,7 +1838,6 @@ def create_backup():
 def restore_backup():
     """Restore from a backup"""
     import gzip
-    from pathlib import Path
     
     data = request.get_json()
     backup_name = data.get('backup_name')
@@ -1851,7 +1846,7 @@ def restore_backup():
         return jsonify({'success': False, 'error': 'Invalid backup name'})
     
     try:
-        backup_dir = Path(current_app.config.get('UPLOAD_FOLDER', 'static/uploads')) / 'backups'
+        backup_dir = backup_paths.backup_dir()
         backup_file = backup_dir / f'{backup_name}.sql.gz'
         
         if not backup_file.exists():
@@ -1987,8 +1982,6 @@ def restore_backup():
 @admin_required
 def delete_backup():
     """Delete a backup"""
-    from pathlib import Path
-    
     data = request.get_json()
     backup_name = data.get('backup_name')
     
@@ -1996,7 +1989,7 @@ def delete_backup():
         return jsonify({'success': False, 'error': 'Invalid backup name'})
     
     try:
-        backup_dir = Path(current_app.config.get('UPLOAD_FOLDER', 'static/uploads')) / 'backups'
+        backup_dir = backup_paths.backup_dir()
         backup_file = backup_dir / f'{backup_name}.sql.gz'
         metadata_file = backup_dir / f'{backup_name}.json'
         
@@ -2018,14 +2011,13 @@ def delete_backup():
 def download_backup(backup_name):
     """Download a backup file"""
     from flask import send_file
-    from pathlib import Path
     
     if not backup_name.startswith('backup_'):
         flash('Invalid backup name', 'error')
         return redirect(url_for('admin.backups'))
     
     try:
-        backup_dir = Path(current_app.config.get('UPLOAD_FOLDER', 'static/uploads')) / 'backups'
+        backup_dir = backup_paths.backup_dir()
         backup_file = backup_dir / f'{backup_name}.sql.gz'
         
         if not backup_file.exists():
@@ -2049,7 +2041,6 @@ def download_backup(backup_name):
 @admin_required
 def upload_backup():
     """Upload a backup file for restoration"""
-    from pathlib import Path
     from datetime import datetime
     import json
     
@@ -2065,9 +2056,7 @@ def upload_backup():
         if not file.filename.endswith('.sql.gz'):
             return jsonify({'success': False, 'error': 'Invalid file type. Must be .sql.gz'})
         
-        # Save to backups directory
-        backup_dir = Path(current_app.config.get('UPLOAD_FOLDER', 'static/uploads')) / 'backups'
-        backup_dir.mkdir(parents=True, exist_ok=True)
+        backup_dir = backup_paths.backup_dir()
         
         # Generate name if not already in backup format
         if file.filename.startswith('backup_'):
