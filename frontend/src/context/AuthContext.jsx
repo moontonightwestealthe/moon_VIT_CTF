@@ -23,12 +23,22 @@ export function AuthProvider({ children }) {
   const userId = user?.id;
   useEffect(() => {
     if (!userId) return;
+    const hideCachedPage = (event) => {
+      if (event.persisted) document.documentElement.hidden = true;
+    };
+    const reloadRestoredPage = (event) => {
+      if (event.persisted) window.location.reload();
+    };
     const updateVisibility = ({ visible }) => setSession(previous => ({
       ...previous, event: { ...previous.event, scoreboard_visible: visible },
     }));
+    window.addEventListener('pagehide', hideCachedPage);
+    window.addEventListener('pageshow', reloadRestoredPage);
     live.on('scoreboard_visibility', updateVisibility);
     live.connect();
     return () => {
+      window.removeEventListener('pagehide', hideCachedPage);
+      window.removeEventListener('pageshow', reloadRestoredPage);
       live.off('scoreboard_visibility', updateVisibility);
       live.disconnect();
     };
