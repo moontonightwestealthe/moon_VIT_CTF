@@ -69,7 +69,7 @@ export default function Challenges() {
   const query = search.trim().toLowerCase();
   const selectedAct = actSystem ? act : '';
   const filtersActive = search !== '' || category !== null || selectedAct !== '' || unsolvedOnly;
-  const eventMessage = eventMessages[status];
+  const eventMessage = isAdmin ? null : eventMessages[status];
   const showResults = !loading && !eventMessage;
   const announceResults = showResults && !error;
 
@@ -91,7 +91,7 @@ export default function Challenges() {
     if (query && !challenge.name.toLowerCase().includes(query)
       && !challenge.description?.toLowerCase().includes(query)) continue;
 
-    const groupName = challenge.act || 'Challenges';
+    const groupName = actSystem ? (challenge.act || 'Uncategorized') : 'Challenges';
     if (!groups.has(groupName)) groups.set(groupName, { items: [], availablePoints: 0 });
     const group = groups.get(groupName);
     group.items.push(challenge);

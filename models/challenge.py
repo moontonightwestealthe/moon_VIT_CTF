@@ -164,14 +164,24 @@ class Challenge(db.Model):
     def is_solved_by_user(self, user_id):
         """Check if challenge is solved by user"""
         return self.solves.filter_by(user_id=user_id).first() is not None
+
+    def is_visible_to_user(self, user_id):
+        """Apply ACT and challenge visibility rules to direct participant access."""
+        from models.act_unlock import ActUnlock
+        from models.settings import Settings
+
+        if Settings.get('act_system_enabled', False, type='bool'):
+            if self.act not in ActUnlock.get_unlocked_acts(user_id):
+                return False
+        return self.is_unlocked_for_user(user_id)
     
     def is_unlocked_for_user(self, user_id):
         """Check if challenge is unlocked for user based on prerequisites and flags"""
         from models.branching import ChallengePrerequisite, ChallengeUnlock
         
-        # If not hidden, it's always unlocked
+        # Challenges outside the unlock system still need to be published.
         if not self.is_hidden:
-            return True
+            return bool(self.is_visible)
             
         # If hidden and no unlock mode, it's hidden (unless admin, checked by caller)
         if self.unlock_mode == 'none':

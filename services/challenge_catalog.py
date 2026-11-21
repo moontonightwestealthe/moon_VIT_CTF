@@ -41,7 +41,7 @@ def catalog_challenges_for(user, ctf_status):
             if not challenge.is_enabled:
                 continue
         locked = not challenge.is_unlocked_for_user(user.id)
-        if not is_admin and locked and (challenge.is_hidden or not challenge.is_visible):
+        if not is_admin and locked:
             continue
         entries.append((challenge, act_name, locked))
 

@@ -73,6 +73,7 @@ def delete_notification(notif_id):
         return abort(403)
 
     notif = Notification.query.get_or_404(notif_id)
+    NotificationRead.query.filter_by(notification_id=notif_id).delete()
     db.session.delete(notif)
     db.session.commit()
 

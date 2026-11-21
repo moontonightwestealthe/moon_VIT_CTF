@@ -19,7 +19,7 @@ def get_challenge_hints(challenge_id):
 
     # Only allow access if challenge is unlocked for this user or user is admin
     if not current_user.is_admin:
-        if not Settings.is_ctf_running() or not challenge.is_enabled or not challenge.is_unlocked_for_user(current_user.id):
+        if not Settings.is_ctf_running() or not challenge.is_enabled or not challenge.is_visible_to_user(current_user.id):
             return jsonify({'success': False, 'message': 'Challenge not found'}), 404
 
     hints = Hint.query.filter_by(challenge_id=challenge_id).order_by(Hint.order).all()
@@ -61,7 +61,7 @@ def unlock_hint(hint_id):
     hint = Hint.query.get_or_404(hint_id)
     challenge = hint.challenge
 
-    if not Settings.is_ctf_running() or not challenge.is_enabled or not challenge.is_unlocked_for_user(current_user.id):
+    if not Settings.is_ctf_running() or not challenge.is_enabled or not challenge.is_visible_to_user(current_user.id):
         return jsonify({'success': False, 'message': 'Challenge not found'}), 404
     
     Hint.query.filter_by(id=hint_id).with_for_update().first()
