@@ -47,4 +47,5 @@ export function InstancesProvider({ children }) {
   return <InstancesContext.Provider value={value}>{children}</InstancesContext.Provider>;
 }
 
+// eslint-disable-next-line react-refresh/only-export-components -- Keep the existing provider and hook API.
 export const useInstances = () => useContext(InstancesContext);

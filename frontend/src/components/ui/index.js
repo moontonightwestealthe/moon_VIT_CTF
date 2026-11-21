@@ -7,6 +7,7 @@ export { Chip } from './Chip';
 export { ColorModeToggle } from './ColorModeToggle';
 export { ConfirmDialog } from './ConfirmDialog';
 export { EmptyState } from './EmptyState';
+export { Logo, BrandMark } from './Logo';
 export { ProgressBar } from './ProgressBar';
 export { SearchInput } from './SearchInput';
 export { Select } from './Select';

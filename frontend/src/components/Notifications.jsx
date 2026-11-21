@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Bell } from 'lucide-react';
 import { apiClient } from '../api/client';
 import { live } from '../api/live';
+import { Banner } from './ui/Banner';
 
 const relativeTime = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
 const timeUnits = [
@@ -101,7 +102,7 @@ export default function Notifications({ trigger }) {
           if (!open) load();
         }}
       >
-        <Bell size={18} aria-hidden="true" />
+        <Bell size={16} aria-hidden="true" />
         {unread > 0 && <span className="ca-header-unread" aria-hidden="true">{unread}</span>}
       </button>
       <span role="status" className="sr-only">
@@ -115,7 +116,7 @@ export default function Notifications({ trigger }) {
         hidden={!open}
       >
         <h2 id={id + '-heading'} tabIndex={-1} data-header-focus>Notifications</h2>
-        {error && <p role="alert" className="ca-header-notification-error">{error}</p>}
+        {error && <Banner tone="danger">{error}</Banner>}
         {!data && !error && <p role="status">Loading announcements…</p>}
         {data?.notifications.length === 0 && <p>No announcements yet.</p>}
         {data?.notifications.length > 0 && (

@@ -18,7 +18,7 @@ export default function UserMenu({ user, logout, trigger }) {
       >
         <Avatar initials={user.initials} name={user.display_name || user.full_name || username} />
         <span className="ca-header-username">{username}</span>
-        <ChevronDown size={14} aria-hidden="true" />
+        <ChevronDown size={16} aria-hidden="true" />
       </button>
       <div id={id} className="ca-header-panel ca-header-menu" role="dialog" aria-label="Account" hidden={!open}>
         <Link to="/profile" className="ca-header-menu-item" data-header-focus>Profile</Link>

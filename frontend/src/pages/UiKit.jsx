@@ -1,10 +1,9 @@
 import { useState } from 'react';
-import { ArrowRight, BookOpen, CheckCircle2, Clock, Eye, Info, RefreshCw, TriangleAlert } from 'lucide-react';
+import { Check, Lock, RefreshCw } from 'lucide-react';
 import {
-  Avatar, Banner, Breadcrumbs, Button, Card, Chip, ColorModeToggle, ConfirmDialog,
-  EmptyState, ProgressBar, SearchInput, Select, StatusDot,
+  Avatar, Banner, BrandMark, Breadcrumbs, Button, Card, Chip, ColorModeToggle, ConfirmDialog,
+  EmptyState, Logo, ProgressBar, SearchInput, Select, StatusDot,
 } from '../components/ui';
-import { getCategoryIcon } from '../lib/categories';
 
 const categories = ['Crypto', 'Web', 'Pwn', 'Forensics', 'Reverse', 'Misc', 'OSINT', 'Other'];
 
@@ -21,7 +20,7 @@ export default function UiKit() {
     <main className="ca-ui-kit">
       <div className="ca-ui-kit-content">
         <header className="ca-ui-kit-heading">
-          <h1>CyberArena UI kit</h1>
+          <h1>UI kit</h1>
           <div className="ca-ui-kit-row">
             <ColorModeToggle />
             <ColorModeToggle compact />
@@ -31,15 +30,20 @@ export default function UiKit() {
         <Breadcrumbs items={[{ label: 'CyberArena', to: '/' }, { label: 'UI kit' }]} />
 
         <div className="ca-ui-kit-grid">
+          <Card title="Brand">
+            <div className="ca-ui-kit-row">
+              <Logo height={44} />
+              <BrandMark height={32} />
+            </div>
+          </Card>
+
           <Card title="Buttons" accent>
             <div className="ca-ui-kit-row">
-              <Button to="/challenges/">Open challenge <ArrowRight size={16} aria-hidden="true" /></Button>
-              <Button variant="amber">Submit flag</Button>
-              <Button variant="amber-soft" href="/about"><BookOpen size={16} aria-hidden="true" /> Read the guide</Button>
-              <Button variant="outline"><RefreshCw size={16} aria-hidden="true" /> Refresh</Button>
+              <Button>Submit flag</Button>
+              <Button variant="outline" to="/guide">Read the guide</Button>
               <Button variant="ghost" size="sm">View details</Button>
-              <Button variant="danger-outline" size="sm">Disable</Button>
-              <Button variant="icon" aria-label="View activity"><Eye size={18} aria-hidden="true" /></Button>
+              <Button variant="outline" size="sm">Stop instance</Button>
+              <Button variant="icon" aria-label="Refresh"><RefreshCw size={16} aria-hidden="true" /></Button>
               <Button disabled>Unavailable</Button>
             </div>
           </Card>
@@ -51,9 +55,8 @@ export default function UiKit() {
                 <Avatar name="Avery Reddy" />
                 <strong>Avery Reddy</strong>
                 <Chip tone="primary">You</Chip>
-                <StatusDot tone="success">Active</StatusDot>
-                <StatusDot tone="danger">Disabled</StatusDot>
-                <StatusDot>Not started</StatusDot>
+                <StatusDot tone="primary">Running</StatusDot>
+                <StatusDot>Stopped</StatusDot>
               </div>
             </div>
           </Card>
@@ -62,15 +65,14 @@ export default function UiKit() {
             <div className="ca-ui-kit-stack">
               <div className="ca-ui-kit-row">
                 {categories.map((category) => (
-                  <Chip key={category} tone="info" icon={getCategoryIcon(category)}>{category}</Chip>
+                  <Chip key={category}>{category}</Chip>
                 ))}
               </div>
               <div className="ca-ui-kit-row">
-                <Chip tone="success">Easy</Chip>
-                <Chip tone="warning">Medium</Chip>
-                <Chip tone="danger">Hard</Chip>
-                <Chip tone="amber">50 pts</Chip>
-                <Chip>Stopped</Chip>
+                <Chip>Easy</Chip>
+                <Chip tone="primary" icon={Check}>Solved</Chip>
+                <Chip icon={Lock}>Locked</Chip>
+                <span className="ca-ui-kit-muted">50 pts</span>
               </div>
             </div>
           </Card>
@@ -99,22 +101,21 @@ export default function UiKit() {
           </Card>
 
           <Card title="Banners" className="ca-ui-kit-stack">
-            <Banner tone="info" icon={Info} title="Leaderboard frozen">Rankings will update after the event.</Banner>
-            <Banner tone="success" icon={CheckCircle2}>Flag accepted.</Banner>
+            <Banner title="Leaderboard frozen">Rankings will update after the event.</Banner>
+            <Banner icon={Check}>Flag accepted.</Banner>
             <Banner
               tone="danger"
-              icon={TriangleAlert}
               title="Instance failed to start"
-              actions={<Button size="sm" variant="danger-outline">Retry</Button>}
+              actions={<Button size="sm" variant="outline">Retry</Button>}
             >
               Try starting the instance again.
             </Banner>
           </Card>
-
-          <EmptyState icon={Clock} title="More challenges on the way" dashed>
-            New challenges show up here as soon as they’re published.
-          </EmptyState>
         </div>
+
+        <EmptyState title="More challenges on the way" dashed>
+          New challenges show up here as soon as they’re published.
+        </EmptyState>
       </div>
     </main>
   );
