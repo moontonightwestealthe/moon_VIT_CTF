@@ -2,6 +2,7 @@
 import json
 from datetime import datetime
 from models.settings import Settings
+from models.user import User
 from services.scoring import ScoringService
 
 
@@ -26,13 +27,17 @@ def standings_for(user):
         return []
     if not user.is_admin and (not Settings.is_ctf_started() or not Settings.get('scoreboard_visible', True, type='bool')):
         return []
+    admin_ids = sorted(admin.id for admin in User.current_admins())
     snapshot = frozen_snapshot()
     if snapshot and not user.is_admin:
-        return snapshot.get('rows', [])
+        excluded = set(admin_ids)
+        participants = (row for row in snapshot.get('rows', []) if row['id'] not in excluded)
+        return [dict(row, rank=rank) for rank, row in enumerate(participants, 1)]
     from services.cache import cache_service
     key = 'scoreboard:individual'
-    rows = cache_service.get(key)
-    if rows is None:
-        rows = ScoringService.get_scoreboard()
-        cache_service.set(key, rows, ttl=60)
+    cached = cache_service.get(key)
+    if isinstance(cached, dict) and cached.get('admin_ids') == admin_ids:
+        return cached['rows']
+    rows = ScoringService.get_scoreboard(admin_ids=admin_ids)
+    cache_service.set(key, {'admin_ids': admin_ids, 'rows': rows}, ttl=60)
     return rows

@@ -65,8 +65,16 @@ class Challenge(db.Model):
         return ScoringService.calculate_dynamic_points(self)
 
     def get_solves_count(self):
-        """Get number of solves (excludes manual adjustments)"""
-        return self.solves.filter(db.text('user_id IS NOT NULL')).count()
+        """Get the number of participant solves for this challenge."""
+        return self.participant_solves().count()
+
+    def participant_solves(self):
+        """Query the challenge's solves that count toward scoring."""
+        from models.submission import Solve
+        from models.user import User
+
+        admin_ids = [user.id for user in User.current_admins()]
+        return self.solves.filter(Solve.user_id.isnot(None), Solve.user_id.not_in(admin_ids))
     
     def get_submissions_count(self):
         """Get total number of submissions"""

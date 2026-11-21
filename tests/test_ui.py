@@ -109,11 +109,11 @@ class UIFlows(unittest.TestCase):
             emit.assert_called_once_with('scoreboard_update', [])
         self.client.post('/logout', headers={'X-CSRF-Token': self.client.get('/api/session').json['csrf_token']})
         self.login(admin=True)
-        self.assertEqual(len(self.client.get('/scoreboard/api/data').json), 2)
+        self.assertEqual([row['id'] for row in self.client.get('/scoreboard/api/data').json], [2])
         with app.test_request_context(), patch('services.websocket.emit') as emit:
             login_user(User.query.filter_by(google_sub='fixture-admin').first())
             handle_request_scoreboard()
-            self.assertEqual(len(emit.call_args.args[1]), 2)
+            self.assertEqual([row['id'] for row in emit.call_args.args[1]], [2])
         with app.app_context(), patch.object(socketio, 'emit') as emit:
             WebSocketService.emit_scoreboard_update([{'name': 'Private ranking'}])
             self.assertEqual(emit.call_args.kwargs.get('to'), 'scoreboard_admin')
@@ -126,7 +126,7 @@ class UIFlows(unittest.TestCase):
             db.session.add(User(username='third', email='third@vitstudent.ac.in'))
             db.session.commit()
         self.assertEqual(len(self.client.get('/scoreboard/api/top/1').json), 1)
-        self.assertEqual(len(self.client.get('/scoreboard/api/data').json), 3)
+        self.assertEqual(len(self.client.get('/scoreboard/api/data').json), 2)
 
     def test_notification_read_action(self):
         from models import db

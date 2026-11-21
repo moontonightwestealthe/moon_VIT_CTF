@@ -47,7 +47,7 @@ class ScoreboardPerformance(unittest.TestCase):
                     event.remove(db.engine, 'before_cursor_execute', record)
                 self.assertLessEqual(len(statements), 8)
                 print(f'{decay}: {len(rows)} entries, {len(statements)} SQL queries, {elapsed:.3f}s')
-                entrants = User.query.filter_by(is_active=True).all()
+                entrants = [user for user in User.query.filter_by(is_active=True) if not user.is_admin]
                 expected = {}
                 old_start = perf_counter()
                 old_queries = []

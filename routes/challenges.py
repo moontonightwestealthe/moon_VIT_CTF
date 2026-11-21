@@ -288,6 +288,19 @@ def view_challenge(challenge_id, as_json=False):
                           hints=hints_data)
 
 
+def _test_admin_flag(challenge, submitted_flag):
+    matched_flag = challenge.check_flag(submitted_flag, user_id=current_user.id) if submitted_flag else None
+    is_correct = matched_flag is not None
+    log_audit_event(
+        user_id=current_user.id,
+        action='ADMIN_TEST_FLAG',
+        details={'challenge_id': challenge.id, 'is_correct': is_correct},
+    )
+    if is_correct:
+        return jsonify(success=True, message='Correct flag (admin test, not scored)', test=True), 200
+    return jsonify(success=False, message='Incorrect flag (admin test)', test=True), 400
+
+
 @challenges_bp.route('/<int:challenge_id>/submit', methods=['POST'])
 @login_required
 @CSRFProtection.csrf_protect()
@@ -296,7 +309,7 @@ def submit_flag(challenge_id):
     from models.settings import Settings
     
     # Check CTF status
-    ctf_status = Settings.get_ctf_status()
+    ctf_status = None if current_user.is_admin else Settings.get_ctf_status()
     
     if ctf_status == 'not_started':
         start_time = Settings.get('ctf_start_time')
@@ -334,7 +347,7 @@ def submit_flag(challenge_id):
     
     submitted_flag = request.form.get('flag', '').strip()
     
-    if not submitted_flag:
+    if not submitted_flag and not current_user.is_admin:
         return jsonify({'success': False, 'message': 'Please enter a flag'}), 400
     
     
@@ -346,6 +359,9 @@ def submit_flag(challenge_id):
             'message': 'Please wait a moment before resubmitting.'
         }), 429
     try:
+        if current_user.is_admin:
+            return _test_admin_flag(challenge, submitted_flag)
+
         # TOCTOU FIX: Acquire row-level lock on the Challenge row BEFORE checking
         # already_solved. This serializes concurrent flag submissions for the same
         # challenge, preventing double-solve and double first-blood race conditions.
@@ -402,7 +418,8 @@ def submit_flag(challenge_id):
         )
 
         if is_correct:
-            current_solve_count = challenge.get_solves_count()
+            participant_solves = challenge.participant_solves()
+            current_solve_count = participant_solves.count()
             points = ScoringService.calculate_dynamic_points(challenge, solve_count=current_solve_count)
 
             # Check if flag has a points override
@@ -410,13 +427,10 @@ def submit_flag(challenge_id):
                 points = matched_flag.points_override
 
             # Check if this is first blood (first solve of this challenge)
-            from models.settings import Settings
             is_first_blood = False
             first_blood_bonus = Settings.get('first_blood_bonus', 0, type='int')
 
-            existing_solve = Solve.query.filter_by(challenge_id=challenge_id).filter(
-                Solve.user_id.isnot(None)
-            ).with_for_update().first()
+            existing_solve = participant_solves.with_for_update().first()
             if existing_solve is None:
                 is_first_blood = True
                 points += max(first_blood_bonus, 0)
@@ -614,7 +628,7 @@ def explore_flag(challenge_id):
     from models.branching import ChallengeFlag, ChallengeUnlock
     
     # Check CTF status
-    ctf_status = Settings.get_ctf_status()
+    ctf_status = None if current_user.is_admin else Settings.get_ctf_status()
     
     if ctf_status == 'not_started':
         start_time = Settings.get('ctf_start_time')
@@ -637,10 +651,11 @@ def explore_flag(challenge_id):
         }), 403
     
     challenge = Challenge.query.get_or_404(challenge_id)
-    # Only allow access if challenge is unlocked for this user or user is admin
-    if not current_user.is_admin:
-        if not challenge.is_unlocked_for_user(current_user.id):
-            return jsonify({'success': False, 'message': 'Challenge not found'}), 404
+    if current_user.is_admin:
+        return _test_admin_flag(challenge, request.form.get('flag', '').strip())
+
+    if not challenge.is_unlocked_for_user(current_user.id):
+        return jsonify({'success': False, 'message': 'Challenge not found'}), 404
     
     # Check if already solved (must be solved to explore)
     already_solved = challenge.is_solved_by_user(current_user.id)
