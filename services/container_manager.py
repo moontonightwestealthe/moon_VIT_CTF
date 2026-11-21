@@ -755,7 +755,7 @@ class ContainerOrchestrator:
             # Don't let logging errors break the main flow
             db.session.rollback()
     
-    def list_available_images(self):
+    def list_available_images(self, include_disallowed=False):
         """List available Docker images"""
         self._ensure_docker_client()
         
@@ -772,7 +772,7 @@ class ContainerOrchestrator:
             for image in images:
                 for tag in image.tags:
                     # Check if allowed
-                    if allowed_repos and not any(tag.startswith(repo) for repo in allowed_repos):
+                    if not include_disallowed and allowed_repos and not any(tag.startswith(repo) for repo in allowed_repos):
                         continue
                     
                     result.append({

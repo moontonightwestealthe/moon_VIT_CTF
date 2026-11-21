@@ -1,51 +1,58 @@
-{% extends 'base.html' %}
-{% block title %}Admin - Notifications{% endblock %}
+{% extends "base.html" %}
+{% from 'admin/_macros.html' import page_header, empty_state %}
+{% block title %}Notifications - Admin - {{ ctf_name }}{% endblock %}
 {% block content %}
-<div class="row">
-    <div class="col-md-3">
-        {% include 'admin/_sidebar.html' %}
-    </div>
-    <div class="col-md-9">
-        <h3>Send Notification</h3>
-        <form method="post">
-            <div class="mb-3">
-                <label class="form-label">Title</label>
-                <input type="text" name="title" class="form-control" required>
-            </div>
-            <div class="mb-3">
-                <label class="form-label">Message</label>
-                <textarea name="body" class="form-control" rows="5" required></textarea>
-            </div>
-            <div class="form-check mb-3">
-                <input class="form-check-input" type="checkbox" value="true" id="play_sound" name="play_sound" checked>
-                <label class="form-check-label" for="play_sound">Play sound for recipients</label>
-            </div>
-            <button class="btn btn-primary">Send to All</button>
-        </form>
-
-        <hr/>
-        <h4>Recent Notifications</h4>
-        <ul class="list-group">
-            {% for n in notifications %}
-            <li class="list-group-item" data-notif-id="{{ n.id }}">
-                <div class="d-flex justify-content-between">
-                    <div>
-                        <strong>{{ n.title }}</strong>
-                        <div class="small text-muted">{{ n.created_at | default('') }}</div>
-                    </div>
-                    <div>
-                        <small class="text-muted">Play sound: {{ 'Yes' if n.play_sound else 'No' }}</small>
-                        <div class="mt-1">
-                            <button class="btn btn-sm btn-danger delete-notif" data-id="{{ n.id }}">Delete</button>
+<div class="ca-shell">
+    {% include 'admin/_sidebar.html' %}
+    <div class="ca-dashboard">
+        {{ page_header('Notifications') }}
+        <div class="row g-3 align-items-start">
+            <div class="col-lg-6">
+                <section class="ca-card ca-card--accent">
+                    <h2>Compose</h2>
+                    <form method="post" class="ca-form">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <div class="mb-3">
+                            <label for="notification-title">Title</label>
+                            <input type="text" id="notification-title" name="title" maxlength="255" required>
                         </div>
-                    </div>
-                </div>
-                <div class="mt-1">{{ n.body }}</div>
-            </li>
-            {% else %}
-            <li class="list-group-item">No notifications sent yet.</li>
-            {% endfor %}
-        </ul>
+                        <div class="mb-3">
+                            <label for="notification-body">Body</label>
+                            <textarea id="notification-body" name="body" rows="5" required></textarea>
+                        </div>
+                        <div class="form-check form-switch mb-3">
+                            <input class="form-check-input" type="checkbox" value="true" id="play_sound" name="play_sound" checked>
+                            <label for="play_sound">Play sound for recipients</label>
+                        </div>
+                        <button class="ca-btn ca-btn--primary" type="submit">Send to all</button>
+                    </form>
+                </section>
+            </div>
+            <div class="col-lg-6">
+                <section class="ca-card">
+                    <h2>Sent</h2>
+                    {% if notifications %}
+                    <ul class="list-unstyled mb-0">
+                        {% for n in notifications %}
+                        <li class="border-top py-3 text-break" data-notif-id="{{ n.id }}">
+                            <h3>{{ n.title }}</h3>
+                            <p class="text-muted">
+                                Sent by {{ senders.get(n.sent_by, 'Unknown sender') if n.sent_by else 'System' }}
+                                on {{ n.created_at|format_datetime }}.
+                                Read by {{ read_counts.get(n.id, 0) }}.
+                                Sound {{ 'on' if n.play_sound else 'off' }}.
+                            </p>
+                            <p>{{ n.body }}</p>
+                            <button type="button" class="ca-btn ca-btn--outline delete-notif" data-id="{{ n.id }}">Delete notification</button>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                    {% else %}
+                    {{ empty_state('No notifications sent yet') }}
+                    {% endif %}
+                </section>
+            </div>
+        </div>
     </div>
 </div>
 <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>

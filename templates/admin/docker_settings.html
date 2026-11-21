@@ -1,215 +1,152 @@
 {% extends "base.html" %}
-
-{% block title %}Docker Settings - Admin - {{ ctf_name }}{% endblock %}
-
+{% from 'admin/_macros.html' import page_header, status %}
+{% block title %}Docker config - Admin - {{ ctf_name }}{% endblock %}
 {% block content %}
-<div class="row">
-    <div class="col-md-3">
-        {% include 'admin/_sidebar.html' %}
-    </div>
-    
-    <div class="col-md-9">
-        <h2 class="mb-4">
-            <i class="bi bi-gear"></i> Docker Container Settings
-        </h2>
-        
-        <form method="POST" enctype="multipart/form-data">
-            <!-- Connection Settings -->
-            <div class="card mb-4">
-                <div class="card-header bg-primary text-white">
-                    <h5 class="mb-0"><i class="bi bi-hdd-network"></i> Docker Daemon Connection</h5>
+<div class="ca-shell">
+    {% include 'admin/_sidebar.html' %}
+    <div class="ca-dashboard">
+        {% call page_header('Docker config') %}
+            {{ status('Connected' if docker_connected else 'Disconnected', docker_connected) }}
+        {% endcall %}
+        <form method="post" enctype="multipart/form-data" class="ca-dashboard">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <section class="ca-card ca-form">
+                <h2>Engine</h2>
+                <div class="mb-3">
+                    <label for="hostname">Docker host</label>
+                    <input type="text" id="hostname" name="hostname" value="{{ docker_settings.hostname or '' }}"
+                           placeholder="tcp://host:port" class="ca-code">
+                    <p class="form-text">Leave blank to use the local Docker socket.</p>
                 </div>
-                <div class="card-body">
-                    <div class="mb-3">
-                        <label for="hostname" class="form-label fw-bold">Docker Host</label>
-                        <input type="text" class="form-control" id="hostname" name="hostname" 
-                               value="{{ docker_settings.hostname or '' }}" 
-                               placeholder="tcp://10.10.10.10:2376">
-                        <div class="form-text">
-                            Leave empty to use local Docker socket. Format: <code>tcp://host:port</code>
-                        </div>
+                <fieldset class="mb-3">
+                    <legend class="fs-6">Use TLS</legend>
+                    <div class="form-check form-check-inline">
+                        <input class="form-check-input" type="radio" name="tls_enabled" id="tls_no" value="false"
+                               {% if not docker_settings.tls_enabled %}checked{% endif %} onchange="toggleTLSFields(false)">
+                        <label for="tls_no">No</label>
                     </div>
-                    
-                    <div class="mb-3">
-                        <label class="form-label fw-bold">TLS Enabled</label>
-                        <div>
-                            <div class="form-check form-check-inline">
-                                <input class="form-check-input" type="radio" name="tls_enabled" id="tls_no" 
-                                       value="false" {% if not docker_settings.tls_enabled %}checked{% endif %} 
-                                       onchange="toggleTLSFields(false)">
-                                <label class="form-check-label" for="tls_no">No</label>
-                            </div>
-                            <div class="form-check form-check-inline">
-                                <input class="form-check-input" type="radio" name="tls_enabled" id="tls_yes" 
-                                       value="true" {% if docker_settings.tls_enabled %}checked{% endif %} 
-                                       onchange="toggleTLSFields(true)">
-                                <label class="form-check-label" for="tls_yes">Yes</label>
-                            </div>
-                        </div>
+                    <div class="form-check form-check-inline">
+                        <input class="form-check-input" type="radio" name="tls_enabled" id="tls_yes" value="true"
+                               {% if docker_settings.tls_enabled %}checked{% endif %} onchange="toggleTLSFields(true)">
+                        <label for="tls_yes">Yes</label>
                     </div>
-                    
-                    <div id="tls-fields" style="display: {% if docker_settings.tls_enabled %}block{% else %}none{% endif %};">
-                        <div class="mb-3">
-                            <label for="ca_cert" class="form-label">CA Certificate</label>
-                            <input type="file" class="form-control" id="ca_cert" name="ca_cert" accept=".pem,.crt">
-                            {% if docker_settings.ca_cert %}
-                            <small class="text-success"> Uploaded</small>
-                            {% endif %}
-                        </div>
-                        
-                        <div class="mb-3">
-                            <label for="client_cert" class="form-label">Client Certificate</label>
-                            <input type="file" class="form-control" id="client_cert" name="client_cert" accept=".pem,.crt">
-                            {% if docker_settings.client_cert %}
-                            <small class="text-success"> Uploaded</small>
-                            {% endif %}
-                        </div>
-                        
-                        <div class="mb-0">
-                            <label for="client_key" class="form-label">Client Key</label>
-                            <input type="file" class="form-control" id="client_key" name="client_key" accept=".pem,.key">
-                            {% if docker_settings.client_key %}
-                            <small class="text-success"> Uploaded</small>
-                            {% endif %}
-                        </div>
+                </fieldset>
+                <details id="tls-fields" {% if not docker_settings.tls_enabled %}hidden{% endif %}>
+                    <summary>TLS certificates</summary>
+                    {% for field, label, extensions in [('ca_cert', 'CA certificate', '.pem,.crt'), ('client_cert', 'Client certificate', '.pem,.crt'), ('client_key', 'Client key', '.pem,.key')] %}
+                    <div class="mt-3">
+                        <label for="{{ field }}">{{ label }}</label>
+                        <input type="file" class="form-control" id="{{ field }}" name="{{ field }}" accept="{{ extensions }}">
+                        {% if docker_settings[field] %}{{ status('Uploaded') }}{% endif %}
+                        <label class="mt-2" for="{{ field }}_pem">Paste {{ label|lower }} (PEM)</label>
+                        <textarea id="{{ field }}_pem" name="{{ field }}_pem" rows="3" class="ca-code" spellcheck="false"></textarea>
                     </div>
+                    {% endfor %}
+                </details>
+            </section>
+            <section class="ca-card ca-form">
+                <h2>Allowed images</h2>
+                <label for="allowed_repositories">Repository prefixes</label>
+                <textarea id="allowed_repositories" name="allowed_repositories" rows="6"
+                          aria-describedby="repository-help">{{ docker_settings.allowed_repositories or '' }}</textarea>
+                <p id="repository-help" class="form-text">Enter one prefix per line. A blank list allows all images.</p>
+                <h3>Local images</h3>
+                <p id="local-images-status" role="status">{{ 'Loading local images...' if docker_connected else 'Docker is disconnected.' }}</p>
+                <ul class="list-unstyled mb-0" id="local-images" data-source="{{ url_for('admin.list_docker_images', include_disallowed=1) }}"></ul>
+            </section>
+            <section class="ca-card ca-form">
+                <h2>Limits</h2>
+                <p class="form-text">Set CPU or memory to zero to remove that limit.</p>
+                <div class="row g-3">
+                    {% for field, label, default, minimum, maximum, step in [
+                        ('max_containers_per_user', 'Containers per user', 1, 1, none, 1),
+                        ('max_concurrent_containers', 'Concurrent containers', 50, 1, none, 1),
+                        ('max_cpu_percent', 'CPU percent', 50, 0, 100, 'any'),
+                        ('max_memory_mb', 'Memory (MB)', 512, 0, none, 1),
+                        ('port_range_start', 'First port', 30000, 1024, 65535, 1),
+                        ('port_range_end', 'Last port', 30400, 1024, 65535, 1)
+                    ] %}
+                    <div class="col-md-6">
+                        <label for="{{ field }}">{{ label }}</label>
+                        <input type="number" id="{{ field }}" name="{{ field }}" value="{{ default if docker_settings[field] is none else docker_settings[field] }}"
+                               min="{{ minimum }}" {% if maximum %}max="{{ maximum }}"{% endif %} step="{{ step }}" required>
+                    </div>
+                    {% endfor %}
                 </div>
-            </div>
-            
-            <!-- Resource Limits -->
-            <div class="card mb-4">
-                <div class="card-header bg-warning text-dark">
-                    <h5 class="mb-0"><i class="bi bi-speedometer2"></i> Resource Limits</h5>
+            </section>
+            <section class="ca-card ca-form">
+                <h2>Lifetimes and cleanup</h2>
+                <div class="row g-3 mb-3">
+                    {% for field, label, default, minimum in [
+                        ('container_lifetime_minutes', 'Container lifetime (minutes)', 120, 5),
+                        ('revert_cooldown_minutes', 'Revert cooldown (minutes)', 5, 1),
+                        ('stale_container_hours', 'Stale container age (hours)', 2, 1)
+                    ] %}
+                    <div class="col-md-4">
+                        <label for="{{ field }}">{{ label }}</label>
+                        <input type="number" id="{{ field }}" name="{{ field }}" value="{{ docker_settings[field] or default }}" min="{{ minimum }}" required>
+                    </div>
+                    {% endfor %}
                 </div>
-                <div class="card-body">
-                    <div class="row">
-                        <div class="col-md-6 mb-3">
-                            <label for="max_containers_per_user" class="form-label fw-bold">Max Containers Per User</label>
-                            <input type="number" class="form-control" id="max_containers_per_user" 
-                                   name="max_containers_per_user" value="{{ docker_settings.max_containers_per_user or 1 }}" 
-                                   min="1" required>
-                            <div class="form-text">Maximum number of containers a user can run simultaneously</div>
-                        </div>
-                        
-                        <div class="col-md-6 mb-3">
-                            <label for="container_lifetime_minutes" class="form-label fw-bold">Container Lifetime (minutes)</label>
-                            <input type="number" class="form-control" id="container_lifetime_minutes" 
-                                   name="container_lifetime_minutes" value="{{ docker_settings.container_lifetime_minutes or 120 }}" 
-                                   min="5" required>
-                            <div class="form-text">How long containers run before auto-cleanup</div>
-                        </div>
-                    </div>
-                    
-                    <div class="mb-3">
-                        <label for="max_concurrent_containers" class="form-label fw-bold">Max Concurrent Containers (Global)</label>
-                        <input type="number" class="form-control" id="max_concurrent_containers" 
-                               name="max_concurrent_containers" value="{{ docker_settings.max_concurrent_containers or 50 }}" 
-                               min="1" required>
-                        <div class="form-text text-danger">
-                            <i class="bi bi-exclamation-triangle"></i> 
-                            Limit total containers to prevent server crash (OOM). 
-                            Recommended: RAM / 128MB (e.g., 8GB RAM -> ~50 containers).
-                        </div>
-                    </div>
-                    
-                    <div class="row">
-                        <div class="col-md-6 mb-3">
-                            <label for="revert_cooldown_minutes" class="form-label fw-bold">Revert Cooldown (minutes)</label>
-                            <input type="number" class="form-control" id="revert_cooldown_minutes" 
-                                   name="revert_cooldown_minutes" value="{{ docker_settings.revert_cooldown_minutes or 5 }}" 
-                                   min="1" required>
-                            <div class="form-text">Wait time between container revert/stop actions</div>
-                        </div>
-                        
-                        <div class="col-md-6 mb-3">
-                            <label for="stale_container_hours" class="form-label fw-bold">Stale Container Cleanup (hours)</label>
-                            <input type="number" class="form-control" id="stale_container_hours" 
-                                   name="stale_container_hours" value="{{ docker_settings.stale_container_hours or 2 }}" 
-                                   min="1" required>
-                            <div class="form-text">How long before forgotten containers are cleaned up</div>
-                        </div>
-                    </div>
-                    
-                    <div class="row">
-                        <div class="col-md-6 mb-3">
-                            <label for="port_range_start" class="form-label fw-bold">Port Range Start</label>
-                            <input type="number" class="form-control" id="port_range_start" 
-                                   name="port_range_start" value="{{ docker_settings.port_range_start or 30000 }}" 
-                                   min="1024" max="65535" required>
-                        </div>
-                        
-                        <div class="col-md-6 mb-3">
-                            <label for="port_range_end" class="form-label fw-bold">Port Range End</label>
-                            <input type="number" class="form-control" id="port_range_end" 
-                                   name="port_range_end" value="{{ docker_settings.port_range_end or 60000 }}" 
-                                   min="1024" max="65535" required>
-                        </div>
-                    </div>
+                {% for field, label in [('auto_cleanup_on_solve', 'Delete containers on solve'), ('cleanup_stale_containers', 'Clean up stale containers')] %}
+                <div class="form-check form-switch mb-2">
+                    <input class="form-check-input" type="checkbox" id="{{ field }}" name="{{ field }}" value="true"
+                           {% if docker_settings[field] %}checked{% endif %}>
+                    <label for="{{ field }}">{{ label }}</label>
                 </div>
-            </div>
-            
-            <!-- Auto-Cleanup Settings -->
-            <div class="card mb-4">
-                <div class="card-header bg-success text-white">
-                    <h5 class="mb-0"><i class="bi bi-trash"></i> Auto-Cleanup Settings</h5>
-                </div>
-                <div class="card-body">
-                    <div class="mb-3">
-                        <div class="form-check form-switch">
-                            <input class="form-check-input" type="checkbox" id="auto_cleanup_on_solve" 
-                                   name="auto_cleanup_on_solve" value="true" 
-                                   {% if docker_settings.auto_cleanup_on_solve %}checked{% endif %}>
-                            <label class="form-check-label" for="auto_cleanup_on_solve">
-                                Auto-delete containers on solve
-                            </label>
-                        </div>
-                        <div class="form-text">Automatically stop containers when user solves the challenge</div>
-                    </div>
-                    
-                    <div class="mb-0">
-                        <div class="form-check form-switch">
-                            <input class="form-check-input" type="checkbox" id="cleanup_stale_containers" 
-                                   name="cleanup_stale_containers" value="true" 
-                                   {% if docker_settings.cleanup_stale_containers %}checked{% endif %}>
-                            <label class="form-check-label" for="cleanup_stale_containers">
-                                Clean up stale containers
-                            </label>
-                        </div>
-                        <div class="form-text">Periodically clean up forgotten/orphaned containers</div>
-                    </div>
-                </div>
-            </div>
-            
-            <!-- Repository Whitelist -->
-            <div class="card mb-4">
-                <div class="card-header bg-info text-white">
-                    <h5 class="mb-0"> Allowed Repositories</h5>
-                </div>
-                <div class="card-body">
-                    <label for="allowed_repositories" class="form-label fw-bold">Repository Prefixes (one per line)</label>
-                    <textarea class="form-control" id="allowed_repositories" name="allowed_repositories" 
-                              rows="6" placeholder="registry.example.com/ctf/&#10;dockerhub/myrepo/">{{ docker_settings.allowed_repositories or '' }}</textarea>
-                    <div class="form-text">
-                        Only images with these prefixes will be available. Leave empty to allow all images.
-                    </div>
-                </div>
-            </div>
-            
-            <div class="d-flex justify-content-between">
-                <a href="{{ url_for('admin.dashboard') }}" class="btn btn-secondary">
-                    <i class="bi bi-arrow-left"></i> Back
-                </a>
-                <button type="submit" class="btn btn-primary btn-lg px-5">
-                    <i class="bi bi-save"></i> Save Settings
-                </button>
+                {% endfor %}
+            </section>
+            <div class="ca-toolbar">
+                <button type="submit" class="ca-btn ca-btn--primary">Save settings</button>
+                <a href="{{ url_for('admin.dashboard') }}" class="ca-btn ca-btn--ghost">Back to dashboard</a>
             </div>
         </form>
     </div>
 </div>
-
+{% endblock %}
+{% block extra_js %}
 <script>
 function toggleTLSFields(enabled) {
-    document.getElementById('tls-fields').style.display = enabled ? 'block' : 'none';
+    const fields = document.getElementById('tls-fields');
+    fields.hidden = !enabled;
+    if (!enabled) fields.open = false;
 }
+
+{% if docker_connected %}
+(async () => {
+    const list = document.getElementById('local-images');
+    const notice = document.getElementById('local-images-status');
+    const prefixes = document.getElementById('allowed_repositories');
+    try {
+        const response = await fetchWithCSRF(list.dataset.source);
+        const data = await response.json();
+        if (!response.ok || !data.success) throw new Error();
+        notice.textContent = data.images.length ? 'Save settings to apply changes to the list.' : 'No tagged local images.';
+        for (const tag of new Set(data.images.map(image => image.tag))) {
+            const row = document.createElement('li');
+            row.className = 'ca-toolbar py-2 border-top';
+            const name = document.createElement('code');
+            name.className = 'text-break';
+            name.textContent = tag;
+            const allow = document.createElement('button');
+            allow.type = 'button';
+            allow.className = 'ca-btn ca-btn--outline';
+            allow.textContent = 'Allow';
+            allow.setAttribute('aria-label', 'Allow ' + tag);
+            allow.addEventListener('click', () => {
+                const current = prefixes.value.split('\n').map(prefix => prefix.trim()).filter(Boolean);
+                if (!current.some(prefix => tag.startsWith(prefix))) {
+                    prefixes.value = [...current, tag].join('\n');
+                }
+                notice.textContent = tag + ' is in the list. Save settings to apply it.';
+            });
+            row.append(name, allow);
+            list.append(row);
+        }
+    } catch {
+        notice.textContent = 'Could not list local images.';
+    }
+})();
+{% endif %}
 </script>
 {% endblock %}

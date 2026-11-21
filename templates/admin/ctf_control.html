@@ -1,183 +1,87 @@
 {% extends "base.html" %}
-
-{% block title %}CTF Control - Admin - {{ ctf_name }}{% endblock %}
-
+{% from 'admin/_macros.html' import page_header, status %}
+{% block title %}CTF control - Admin - {{ ctf_name }}{% endblock %}
 {% block content %}
-<div class="row">
-    <div class="col-md-3">
-        {% include 'admin/_sidebar.html' %}
-    </div>
-    
-    <div class="col-md-9">
-        <h2 class="mb-4">
-            <i class="bi bi-clock-history"></i> CTF Control Panel
-        </h2>
-        
-        <!-- Current Status -->
-        <div class="card mb-4">
-            <div class="card-header">
-                <h5 class="mb-0">Current Status</h5>
-            </div>
-            <div class="card-body">
-                <div class="text-center py-3">
-                    {% if ctf_settings.status == 'running' %}
-                    <i class="bi bi-play-circle-fill text-success" style="font-size: 4rem;"></i>
-                    <h3 class="mt-3 text-success">CTF is Running</h3>
-                    <p class="text-muted">Submissions are enabled</p>
-                    {% elif ctf_settings.status == 'paused' %}
-                    <i class="bi bi-pause-circle-fill text-warning" style="font-size: 4rem;"></i>
-                    <h3 class="mt-3 text-warning">CTF is Paused</h3>
-                    <p class="text-muted">Submissions are disabled</p>
-                    {% elif ctf_settings.status == 'not_started' %}
-                    <i class="bi bi-hourglass-split text-info" style="font-size: 4rem;"></i>
-                    <h3 class="mt-3 text-info">CTF Not Started</h3>
-                    <p class="text-muted">Waiting for start time</p>
-                    {% elif ctf_settings.status == 'ended' %}
-                    <i class="bi bi-stop-circle-fill text-danger" style="font-size: 4rem;"></i>
-                    <h3 class="mt-3 text-danger">CTF has Ended</h3>
-                    <p class="text-muted">Competition is over</p>
-                    {% endif %}
-                </div>
-                
-                <hr>
-                
-                <div class="row">
+<div class="ca-shell">
+    {% include 'admin/_sidebar.html' %}
+    <div class="ca-dashboard">
+        {{ page_header('CTF control') }}
+        {% set labels = {'running': 'Running', 'paused': 'Paused', 'not_started': 'Not started', 'ended': 'Ended'} %}
+        {% set state = ctf_settings.status %}
+        {% set target = ctf_settings.start_time if state == 'not_started' else ctf_settings.end_time %}
+        <section class="ca-card ca-card--accent">
+            <h2>Event status</h2>
+            <p>{{ status(labels.get(state, 'Unknown'), state == 'running') }}</p>
+            {% if target and state != 'ended' %}
+            <p>{{ 'Starts in' if state == 'not_started' else 'Ends in' }}
+                <time id="event-countdown" datetime="{{ (target|to_platform_tz).isoformat() }}">{{ target|format_datetime }}</time>
+            </p>
+            {% endif %}
+            <form method="post"{% if not ctf_settings.is_paused %} onsubmit="return confirm('Pause the CTF and disable submissions?')"{% endif %}>
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="action" value="{{ 'resume' if ctf_settings.is_paused else 'pause' }}">
+                <button class="ca-btn ca-btn--primary" type="submit">{{ 'Resume CTF' if ctf_settings.is_paused else 'Pause CTF' }}</button>
+            </form>
+        </section>
+        <section class="ca-card">
+            <h2>Schedule</h2>
+            <p>Platform timezone {{ settings.get('timezone', 'UTC') }}</p>
+            <form method="post" class="ca-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="action" value="set_times">
+                <div class="row g-3 mb-3">
+                    {% for field, label, value in [('start_time', 'Start time', ctf_settings.start_time), ('end_time', 'End time', ctf_settings.end_time)] %}
                     <div class="col-md-6">
-                        <strong>Start Time:</strong><br>
-                        {% if ctf_settings.start_time %}
-                        <span class="badge bg-info">{{ ctf_settings.start_time|format_datetime('%Y-%m-%d %H:%M:%S') }}</span>
-                        {% else %}
-                        <span class="text-muted">Not set (Always running)</span>
-                        {% endif %}
+                        <label for="{{ field }}">{{ label }}</label>
+                        <input type="datetime-local" id="{{ field }}" name="{{ field }}"
+                               value="{{ (value|to_platform_tz).strftime('%Y-%m-%dT%H:%M') if value else '' }}">
                     </div>
-                    <div class="col-md-6">
-                        <strong>End Time:</strong><br>
-                        {% if ctf_settings.end_time %}
-                        <span class="badge bg-info">{{ ctf_settings.end_time|format_datetime('%Y-%m-%d %H:%M:%S') }}</span>
-                        {% else %}
-                        <span class="text-muted">Not set (Never ends)</span>
-                        {% endif %}
-                    </div>
+                    {% endfor %}
                 </div>
-            </div>
-        </div>
-        
-        <!-- Pause/Resume Controls -->
-        <div class="card mb-4">
-            <div class="card-header">
-                <h5 class="mb-0">Quick Controls</h5>
-            </div>
-            <div class="card-body">
-                <div class="row">
-                    <div class="col-md-6 mb-3">
-                        {% if ctf_settings.is_paused %}
-                        <form method="POST" class="d-inline">
-                            <input type="hidden" name="action" value="resume">
-                            <button type="submit" class="btn btn-success w-100 btn-lg">
-                                <i class="bi bi-play-fill"></i> Resume CTF
-                            </button>
-                        </form>
-                        <small class="text-muted d-block mt-2">Enable submissions and allow users to compete</small>
-                        {% else %}
-                        <form method="POST" class="d-inline" onsubmit="return confirm('Are you sure you want to pause the CTF? All submissions will be disabled.');">
-                            <input type="hidden" name="action" value="pause">
-                            <button type="submit" class="btn btn-warning w-100 btn-lg">
-                                <i class="bi bi-pause-fill"></i> Pause CTF
-                            </button>
-                        </form>
-                        <small class="text-muted d-block mt-2">Temporarily disable all submissions</small>
-                        {% endif %}
-                    </div>
-                    <div class="col-md-6 mb-3">
-                        <form method="POST" onsubmit="return confirm('Clear all scheduling? CTF will run continuously.');">
-                            <input type="hidden" name="action" value="clear_times">
-                            <button type="submit" class="btn btn-secondary w-100 btn-lg">
-                                <i class="bi bi-x-circle"></i> Clear Schedule
-                            </button>
-                        </form>
-                        <small class="text-muted d-block mt-2">Remove start/end times (CTF always running)</small>
-                    </div>
+                <button class="ca-btn ca-btn--primary" type="submit">Save schedule</button>
+            </form>
+            <form method="post" class="mt-2" onsubmit="return confirm('Clear the scheduled start and end times?')">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="action" value="clear_times">
+                <button class="ca-btn ca-btn--outline" type="submit">Clear schedule</button>
+            </form>
+        </section>
+        <section class="ca-card">
+            <h2>Scoreboard</h2>
+            <form method="post" class="ca-form" action="{{ url_for('admin.update_event_config') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="config_section" value="scoreboard">
+                <div class="form-check form-switch mb-3">
+                    <input class="form-check-input" type="checkbox" id="scoreboard_visible" name="scoreboard_visible"
+                           {% if settings.get('scoreboard_visible', True) %}checked{% endif %}>
+                    <label for="scoreboard_visible">Show scoreboard to participants</label>
                 </div>
-            </div>
-        </div>
-        
-        <!-- Schedule Settings -->
-        <div class="card mb-4">
-            <div class="card-header">
-                <h5 class="mb-0">Schedule Settings</h5>
-            </div>
-            <div class="card-body">
-                <form method="POST">
-                    <input type="hidden" name="action" value="set_times">
-                    
-                    <div class="alert alert-info">
-                        <i class="bi bi-info-circle"></i>
-                        <strong>Tip:</strong> Set start and end times to control when the CTF runs. 
-                        Leave blank to allow the CTF to run continuously.
-                    </div>
-                    
-                    <div class="row mb-3">
-                        <div class="col-md-6">
-                            <label for="start_time" class="form-label">
-                                 Start Time
-                            </label>
-                            <input type="datetime-local" 
-                                   class="form-control" 
-                                   id="start_time" 
-                                   name="start_time"
-                                   value="{% if ctf_settings.start_time %}{{ (ctf_settings.start_time|to_platform_tz).strftime('%Y-%m-%dT%H:%M') }}{% endif %}">
-                            <div class="form-text">When the CTF should begin (in {{ settings.get('timezone', 'UTC') }})</div>
-                        </div>
-                        <div class="col-md-6">
-                            <label for="end_time" class="form-label">
-                                <i class="bi bi-calendar-x"></i> End Time
-                            </label>
-                            <input type="datetime-local" 
-                                   class="form-control" 
-                                   id="end_time" 
-                                   name="end_time"
-                                   value="{% if ctf_settings.end_time %}{{ (ctf_settings.end_time|to_platform_tz).strftime('%Y-%m-%dT%H:%M') }}{% endif %}">
-                            <div class="form-text">When the CTF should end (in {{ settings.get('timezone', 'UTC') }})</div>
-                        </div>
-                    </div>
-                    
-                    <button type="submit" class="btn btn-primary">
-                         Update Schedule
-                    </button>
-                </form>
-            </div>
-        </div>
-        
-        <!-- Usage Guide -->
-        <div class="card">
-            <div class="card-header">
-                <h5 class="mb-0">Usage Guide</h5>
-            </div>
-            <div class="card-body">
-                <h6>CTF States:</h6>
-                <ul>
-                    <li><strong class="text-info">Not Started:</strong> Before start time - submissions disabled</li>
-                    <li><strong class="text-success">Running:</strong> Between start and end time - submissions enabled</li>
-                    <li><strong class="text-warning">Paused:</strong> Manually paused - submissions disabled</li>
-                    <li><strong class="text-danger">Ended:</strong> After end time - submissions disabled</li>
-                </ul>
-                
-                <h6 class="mt-4">Quick Actions:</h6>
-                <ul>
-                    <li><strong>Pause:</strong> Immediately disable submissions (for maintenance/issues)</li>
-                    <li><strong>Resume:</strong> Re-enable submissions after pause</li>
-                    <li><strong>Clear Schedule:</strong> Remove all time restrictions</li>
-                </ul>
-                
-                <h6 class="mt-4">Common Scenarios:</h6>
-                <ul>
-                    <li><strong>Practice Mode:</strong> Clear schedule for always-on CTF</li>
-                    <li><strong>Timed Event:</strong> Set start and end times</li>
-                    <li><strong>Emergency Stop:</strong> Use pause button</li>
-                    <li><strong>Extend Time:</strong> Update end time</li>
-                </ul>
-            </div>
-        </div>
+                <div class="form-check form-switch mb-3">
+                    <input class="form-check-input" type="checkbox" id="scoreboard_frozen" name="scoreboard_frozen"
+                           {% if settings.get('scoreboard_snapshot') %}checked{% endif %}>
+                    <label for="scoreboard_frozen">Freeze public scoreboard</label>
+                    <div class="form-text">Participants see the saved standings. Admin standings and submissions stay live.</div>
+                </div>
+                <button class="ca-btn ca-btn--primary" type="submit">Save scoreboard settings</button>
+            </form>
+        </section>
     </div>
 </div>
+{% endblock %}
+{% block extra_js %}
+<script>
+const eventCountdown = document.getElementById('event-countdown');
+if (eventCountdown) {
+    const targetTime = Date.parse(eventCountdown.dateTime);
+    const updateCountdown = () => {
+        const seconds = Math.max(0, Math.ceil((targetTime - Date.now()) / 1000));
+        const days = Math.floor(seconds / 86400);
+        const hours = Math.floor(seconds / 3600) % 24;
+        const minutes = Math.floor(seconds / 60) % 60;
+        eventCountdown.textContent = (days ? days + 'd ' : '') + hours + 'h ' + minutes + 'm ' + seconds % 60 + 's';
+        if (seconds > 0) setTimeout(updateCountdown, 1000);
+    };
+    updateCountdown();
+}
+</script>
 {% endblock %}
