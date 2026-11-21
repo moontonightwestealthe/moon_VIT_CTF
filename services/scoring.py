@@ -57,12 +57,13 @@ class ScoringService:
         return max(points, min_points)
     
     @staticmethod
-    def get_scoreboard(limit=None):
+    def get_scoreboard(limit=None, *, admin_ids=None):
         """
         Get scoreboard with rankings
         
         Args:
             limit: Maximum number of entries to return
+            admin_ids: Current admin IDs, when already loaded by the standings service
         
         Returns:
             List of dictionaries with score information
@@ -72,10 +73,14 @@ class ScoringService:
         from models.hint import HintUnlock
         from models.settings import Settings
 
+        if admin_ids is None:
+            admin_ids = [user.id for user in User.current_admins()]
+
         # Read scalar rows in bulk: no lazy relationships or per-entrant queries.
         challenges = {c.id: c for c in Challenge.query.all()}
-        solves = db.session.query(Solve.user_id, Solve.challenge_id,
-                                  Solve.points_earned, Solve.is_first_blood, Solve.solved_at).filter(Solve.user_id.isnot(None)).all()
+        solves = db.session.query(
+            Solve.user_id, Solve.challenge_id, Solve.points_earned, Solve.is_first_blood, Solve.solved_at
+        ).filter(Solve.user_id.isnot(None), Solve.user_id.not_in(admin_ids)).all()
         counts = defaultdict(int)
         for solve in solves:
             if solve.challenge_id is not None:
@@ -104,7 +109,9 @@ class ScoringService:
         for user_id, cost in db.session.query(HintUnlock.user_id, db.func.sum(HintUnlock.cost_paid)).group_by(HintUnlock.user_id):
             user_scores[user_id] -= int(cost)
 
-        entrants = db.session.query(User.id, User.username, User.full_name).filter(User.is_active.is_(True))
+        entrants = db.session.query(User.id, User.username, User.full_name).filter(
+            User.is_active.is_(True), User.id.not_in(admin_ids)
+        )
         scoreboard = []
         for entrant in entrants:
             last = user_last.get(entrant.id)
@@ -152,6 +159,8 @@ class ScoringService:
         user = User.query.get(user_id)
         if not user:
             return None
+        if user.is_admin:
+            return {'total_score': 0, 'challenges_solved': 0, 'solves': [], 'is_admin': True}
         
         solves = Solve.query.filter_by(user_id=user_id).filter(Solve.challenge_id.isnot(None)).all()
         

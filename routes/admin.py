@@ -796,6 +796,9 @@ def adjust_user_points(user_id):
     from models.challenge import Challenge
     
     user = User.query.get_or_404(user_id)
+    if user.is_admin:
+        return jsonify(success=False, message='Admin accounts do not have a score.'), 400
+
     data = request.get_json()
     
     points_delta = int(data.get('points', 0))

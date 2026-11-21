@@ -63,7 +63,7 @@ class CompetitionWorkspace(unittest.TestCase):
         self.assertEqual(len(self.client.get('/scoreboard/api/data').json), 100)
         nearby = self.client.get('/scoreboard/api/data?nearby=1').json
         self.assertEqual(nearby[-1]['id'], 2)
-        self.assertEqual(nearby[-1]['rank'], 107)
+        self.assertEqual(nearby[-1]['rank'], 106)
         self.assertEqual(self.client.get('/scoreboard/api/view').json['nearby'], nearby)
 
     def test_status_and_hidden_scoreboard(self):

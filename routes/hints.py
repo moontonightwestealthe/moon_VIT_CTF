@@ -55,13 +55,14 @@ def get_challenge_hints(challenge_id):
 @CSRFProtection.csrf_protect()
 def unlock_hint(hint_id):
     """Unlock a hint by paying the cost"""
+    if current_user.is_admin:
+        return jsonify(success=False, message='Admins see every hint without unlocking it.'), 400
+
     hint = Hint.query.get_or_404(hint_id)
     challenge = hint.challenge
 
-    # Only allow unlocking hints if the challenge is unlocked for this user or user is admin
-    if not current_user.is_admin:
-        if not Settings.is_ctf_running() or not challenge.is_enabled or not challenge.is_unlocked_for_user(current_user.id):
-            return jsonify({'success': False, 'message': 'Challenge not found'}), 404
+    if not Settings.is_ctf_running() or not challenge.is_enabled or not challenge.is_unlocked_for_user(current_user.id):
+        return jsonify({'success': False, 'message': 'Challenge not found'}), 404
     
     Hint.query.filter_by(id=hint_id).with_for_update().first()
     already_unlocked = hint.is_unlocked_by_user(current_user.id)
