@@ -10,6 +10,7 @@ import tempfile
 import json
 import platform
 from datetime import datetime, timedelta
+from math import ceil
 from pathlib import Path
 from flask import current_app, request, has_request_context
 from sqlalchemy.orm import joinedload
@@ -103,7 +104,7 @@ class ContainerOrchestrator:
             current_app.logger.error(f"Failed to create TLS config: {e}")
             return None
     
-    def start_container(self, challenge_id, user_id, ip_address):
+    def start_container(self, challenge_id, user_id, ip_address, *, last_revert_time=None):
         """
         Start a Docker container for a challenge
         
@@ -111,6 +112,7 @@ class ContainerOrchestrator:
             challenge_id: Challenge ID
             user_id: User ID
             ip_address: Client IP address
+            last_revert_time: Timestamp carried over when restarting an instance
         
         Returns:
             dict: Success/error response with container details
@@ -205,6 +207,10 @@ class ContainerOrchestrator:
                     'error': 'The server has reached its challenge instance limit. Please try again later.'
                 }
 
+            port = self._get_available_port(settings)
+            if port is None:
+                return {'success': False, 'error': 'No available ports in range. Please try again later.'}
+
             # Generate session ID
             session_id = hashlib.md5(
                 f"{user_id}_{challenge_id}_{datetime.utcnow().timestamp()}".encode()
@@ -212,9 +218,6 @@ class ContainerOrchestrator:
             
             # Create container name
             container_name = f"ctf-challenge-user{user_id}-chal{challenge_id}-{session_id}"
-            
-            # Get available port
-            port = self._get_available_port(settings)
             
             # Create database record with starting status
             instance = ContainerInstance(
@@ -228,6 +231,7 @@ class ContainerOrchestrator:
                 host_port=port,
                 status='starting',
                 host_ip=self._get_docker_host(),
+                last_revert_time=last_revert_time,
                 started_at=datetime.utcnow(),
                 expires_at=datetime.utcnow() + timedelta(minutes=settings.container_lifetime_minutes)
             )
@@ -492,6 +496,18 @@ class ContainerOrchestrator:
             if instance is None or instance.status != 'running':
                 return {'success': False, 'error': 'No running container found'}
 
+            if instance.last_revert_time:
+                settings = DockerSettings.get_config()
+                cooldown_end = instance.last_revert_time + timedelta(minutes=settings.revert_cooldown_minutes)
+                remaining = ceil((cooldown_end - datetime.utcnow()).total_seconds())
+                if remaining > 0:
+                    return {
+                        'success': False,
+                        'error': f'Please wait {remaining} seconds before reverting',
+                        'status': 'cooldown',
+                        'remaining_seconds': remaining,
+                    }
+
             # Confirm removal before stop_container releases the slot and clears cached state.
             try:
                 self.docker_client.containers.get(instance.container_id).remove(force=True)
@@ -503,10 +519,11 @@ class ContainerOrchestrator:
                 db.session.rollback()
                 return {'success': False, 'error': 'Could not stop the current instance. Please try again.'}
 
-            instance.last_revert_time = datetime.utcnow()
+            last_revert_time = datetime.utcnow()
+            instance.last_revert_time = last_revert_time
             db.session.commit()
 
-            return self.start_container(challenge_id, user_id, ip_address)
+            return self.start_container(challenge_id, user_id, ip_address, last_revert_time=last_revert_time)
 
         except Exception:
             db.session.rollback()
@@ -644,14 +661,11 @@ class ContainerOrchestrator:
             if instance.host_port:
                 used_ports.add(instance.host_port)
         
-        # Find available port
-        max_attempts = 100
-        for _ in range(max_attempts):
-            port = random.randint(settings.port_range_start, settings.port_range_end)
-            if port not in used_ports:
-                return port
-        
-        raise Exception("No available ports in range")
+        available_ports = [
+            port for port in range(settings.port_range_start, settings.port_range_end + 1)
+            if port not in used_ports
+        ]
+        return random.choice(available_ports) if available_ports else None
 
     def _generate_dynamic_flag(self, challenge, user_id):
         """Generate a deterministic HMAC flag for the participant's container."""
