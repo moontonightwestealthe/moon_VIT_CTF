@@ -169,7 +169,10 @@ class AdminParticipationTests(unittest.TestCase):
         response = self.client.get('/scoreboard/api/view')
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json['frozen_at'], '2026-01-01T00:00:00Z')
-        self.assertEqual(response.json['rows'], [{'id': 2, 'name': 'preview-player', 'score': 25, 'rank': 1}])
+        self.assertEqual(response.json['rows'], [{
+            'id': 2, 'name': 'preview-player', 'score': 25, 'rank': 1,
+            'display_name': 'preview-player', 'reg_no': None,
+        }])
         with app.app_context():
             self.assertEqual(Settings.get('scoreboard_snapshot'), snapshot)
 
@@ -192,4 +195,7 @@ class AdminParticipationTests(unittest.TestCase):
         self.login(admin=True)
         response = self.client.get('/api/profile')
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json, {'is_admin': True, 'total_score': 0, 'challenges_solved': 0, 'solves': []})
+        self.assertEqual(response.json, {
+            'is_admin': True, 'total_score': 0, 'challenges_solved': 0, 'solves': [],
+            'rank': None, 'total_points_available': 100, 'first_bloods': 0,
+        })

@@ -2,6 +2,7 @@ import math
 from models.challenge import Challenge
 from models.submission import Solve
 from models.user import User
+from utils.identity import split_vit_name
 
 class ScoringService:
     """Service for managing challenge scoring and calculations"""
@@ -115,7 +116,9 @@ class ScoringService:
         scoreboard = []
         for entrant in entrants:
             last = user_last.get(entrant.id)
+            display_name, reg_no = split_vit_name(entrant.full_name, entrant.username)
             scoreboard.append(dict(id=entrant.id, name=entrant.username, affiliation=entrant.full_name or '',
+                                   display_name=display_name, reg_no=reg_no,
                                    score=user_scores[entrant.id], solves=user_counts[entrant.id],
                                    last_solve=last.isoformat() if last else None))
         scoreboard.sort(key=lambda entry: (-entry['score'], entry['last_solve'] or '9999', entry['id']))
@@ -156,19 +159,34 @@ class ScoringService:
     @staticmethod
     def get_user_progress(user_id):
         """Get detailed progress for a user"""
-        user = User.query.get(user_id)
+        from models import db
+        from models.settings import Settings
+        from services.challenge_catalog import catalog_challenges_for
+        from services.standings import standings_for
+
+        user = db.session.get(User, user_id)
         if not user:
             return None
+        entries, _, _ = catalog_challenges_for(user, Settings.get_ctf_status())
+        progress = {
+            'total_score': 0,
+            'challenges_solved': 0,
+            'solves': [],
+            'rank': None,
+            'total_points_available': sum(challenge.get_current_points() for challenge, _, _ in entries),
+            'first_bloods': 0,
+        }
         if user.is_admin:
-            return {'total_score': 0, 'challenges_solved': 0, 'solves': [], 'is_admin': True}
+            progress['is_admin'] = True
+            return progress
         
         solves = Solve.query.filter_by(user_id=user_id).filter(Solve.challenge_id.isnot(None)).all()
-        
-        progress = {
-            'total_score': user.get_score(),
-            'challenges_solved': len(solves),
-            'solves': []
-        }
+        progress.update(
+            total_score=user.get_score(),
+            challenges_solved=len(solves),
+            rank=next((row['rank'] for row in standings_for(user) if row['id'] == user.id), None),
+            first_bloods=sum(1 for solve in solves if solve.is_first_blood),
+        )
         
         for solve in solves:
             # Skip if challenge has been deleted

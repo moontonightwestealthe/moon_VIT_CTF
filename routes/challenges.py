@@ -6,10 +6,12 @@ from models.challenge import Challenge
 from models.submission import Submission, Solve
 from models.file import ChallengeFile
 from models.user import User
+from services.challenge_catalog import catalog_challenges_for
 from services.scoring import ScoringService
 from services.cache import cache_service
 from services.websocket import WebSocketService
 from utils.audit import log_audit_event
+from utils.identity import split_vit_name
 from routes.arena import arena_page
 from security_utils import CSRFProtection
 from datetime import datetime
@@ -57,82 +59,22 @@ def list_challenges(as_json=False):
     if not current_user.is_admin and ctf_status in ('paused', 'ended'):
         return render_template('ctf_status.html', status=ctf_status)
     
-    # Load all challenges that are either visible OR hidden but potentially unlockable
-    # Note: solves relationship is lazy='dynamic', so we can't eager load it
-    # We query both visible and hidden challenges, then filter by is_unlocked_for_user() later
-    
-    # Check if ACT system is enabled (optional feature)
-    act_system_enabled = Settings.get('act_system_enabled', default=False, type='bool')
-    
-    try:
-        if act_system_enabled:
-            # ACT system enabled - order by act, category, name
-            challenges = Challenge.query.filter(
-                db.or_(
-                    Challenge.is_visible == True,
-                    Challenge.is_hidden == True  # Include hidden challenges (prerequisites, flag unlocks)
-                )
-            ).order_by(Challenge.act, Challenge.category, Challenge.name).all()
-        else:
-            # ACT system disabled - order by category, name only
-            challenges = Challenge.query.filter(
-                db.or_(
-                    Challenge.is_visible == True,
-                    Challenge.is_hidden == True
-                )
-            ).order_by(Challenge.category, Challenge.name).all()
-    except Exception as e:
-        # Fallback if ACT column doesn't exist or other error
-        current_app.logger.warning(f"Error loading challenges with ACT system: {e}")
-        act_system_enabled = False
-        challenges = Challenge.query.filter(
-            db.or_(
-                Challenge.is_visible == True,
-                Challenge.is_hidden == True
-            )
-        ).order_by(Challenge.category, Challenge.name).all()
-    
-    # Get unlocked ACTs for user (only if ACT system is enabled)
-    unlocked_acts = []
-    if act_system_enabled:
-        try:
-            unlocked_acts = ActUnlock.get_unlocked_acts(current_user.id)
-        except Exception as e:
-            # If ActUnlock doesn't work, disable ACT system
-            current_app.logger.warning(f"Error loading ACT unlocks: {e}")
-            act_system_enabled = False
-            unlocked_acts = []
-    
-    # Batch check which challenges are solved (single query instead of N queries)
-    # This is the key optimization - replaces N individual queries with 1 batch query
-    challenge_ids = [c.id for c in challenges]
+    entries, unlocked_acts, act_system_enabled = catalog_challenges_for(current_user, ctf_status)
+    challenge_ids = [challenge.id for challenge, _, _ in entries]
     solved_ids = {solve.challenge_id for solve in Solve.query.filter(
         Solve.user_id == current_user.id, Solve.challenge_id.in_(challenge_ids)
     )}
-    
+    file_challenge_ids = set()
+    if as_json and challenge_ids:
+        file_challenge_ids = {
+            challenge_id for (challenge_id,) in db.session.query(ChallengeFile.challenge_id)
+            .filter(ChallengeFile.challenge_id.in_(challenge_ids))
+            .group_by(ChallengeFile.challenge_id)
+        }
+
     # Organize challenges by ACT, then by category within each ACT (or just by category if ACT system disabled)
     acts = {}
-    for challenge in challenges:
-        # Get ACT name (only if ACT system enabled)
-        if act_system_enabled:
-            act_name = getattr(challenge, 'act', None) or 'Uncategorized'
-            
-            # Check if ACT is unlocked (skip if not, unless admin)
-            if not current_user.is_admin and act_name not in unlocked_acts:
-                continue
-        else:
-            # ACT system disabled - use single category
-            act_name = 'Challenges'
-        
-        # Check if challenge is enabled
-        if not current_user.is_admin and not challenge.is_enabled:
-            continue
-
-        # Check if challenge is unlocked for user
-        locked = not challenge.is_unlocked_for_user(current_user.id)
-        if not current_user.is_admin and locked and (challenge.is_hidden or not challenge.is_visible):
-            continue  # Never disclose hidden challenges before they unlock.
-        
+    for challenge, act_name, locked in entries:
         # Initialize ACT dict if needed
         if act_name not in acts:
             acts[act_name] = {}
@@ -147,6 +89,8 @@ def list_challenges(as_json=False):
         challenge_data = challenge.to_dict(include_flag=False)
         challenge_data['solved'] = solved
         challenge_data['locked'] = locked
+        if as_json:
+            challenge_data['has_files'] = challenge.id in file_challenge_ids
         if locked and not current_user.is_admin:
             challenge_data['description'] = 'Complete the prerequisites to unlock this challenge.'
         
@@ -280,6 +224,35 @@ def view_challenge(challenge_id, as_json=False):
     challenge_data['solver_count'] = len(solvers)
     
     if as_json:
+        first_solve = (
+            challenge.participant_solves()
+            .join(Solve.user)
+            .with_entities(User.full_name, User.username)
+            .filter(Solve.is_first_blood.is_(True))
+            .order_by(Solve.solved_at, Solve.id)
+            .first()
+        )
+        first_blood = None
+        if first_solve:
+            display_name, _ = split_vit_name(first_solve.full_name, first_solve.username)
+            first_blood = {'name': display_name}
+
+        if challenge.docker_enabled:
+            from services.container_manager import dynamic_flag_prefix
+            flag_prefix = dynamic_flag_prefix(challenge)
+        else:
+            prefix, separator, _ = (challenge.flag or '').partition('{')
+            flag_prefix = prefix if separator and prefix else 'flag'
+        # Only a conventional short prefix is a format hint; anything else (regex flags,
+        # long phrases) could reveal part of the answer.
+        if not re.fullmatch(r'[A-Za-z][A-Za-z0-9_]{0,15}', flag_prefix):
+            flag_prefix = 'flag'
+        challenge_data.update(
+            first_blood=first_blood,
+            flag_case_sensitive=bool(challenge.flag_case_sensitive),
+            flag_prefix=flag_prefix,
+            has_files=bool(challenge_files or challenge_images),
+        )
         return jsonify(challenge=challenge_data, files=files_data, images=images_data, hints=hints_data)
     return render_template('challenge_detail.html',
                           challenge=challenge_data, 

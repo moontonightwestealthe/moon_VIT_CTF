@@ -978,7 +978,7 @@ def settings():
 @login_required
 @admin_required
 def update_event_config():
-    """Update event configuration (name, logo, description)"""
+    """Update event configuration."""
     from models.settings import Settings
     import os
     from werkzeug.utils import secure_filename
@@ -988,6 +988,10 @@ def update_event_config():
         ctf_name = request.form.get('ctf_name', '').strip()
         if ctf_name:
             Settings.set('ctf_name', ctf_name, 'string', 'Name of the CTF event')
+
+        if 'event_subtitle' in request.form:
+            event_subtitle = request.form['event_subtitle'].strip()
+            Settings.set('event_subtitle', event_subtitle, 'string', 'Subtitle shown above the welcome heading')
         
         # Update CTF description
         ctf_description = request.form.get('ctf_description', '').strip()
