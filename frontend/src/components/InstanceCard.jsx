@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { Check, Copy, Play } from 'lucide-react';
-import { Button, Card, Chip } from './ui';
+import { Banner, Button, Card, Chip } from './ui';
 import { useInstanceState } from '../hooks/useInstanceState';
 
 const statusLabels = {
-  stopped: { label: 'Stopped', tone: 'neutral' },
-  starting: { label: 'Starting', tone: 'amber' },
-  running: { label: 'Running', tone: 'success' },
-  error: { label: 'Error', tone: 'danger' },
+  stopped: 'Stopped',
+  starting: 'Starting',
+  running: 'Running',
+  error: 'Error',
 };
 
 function InstanceConnection({ connection }) {
@@ -31,12 +31,12 @@ function InstanceConnection({ connection }) {
           {isLink ? <a href={connection} rel="noreferrer" target="_blank">{connection}</a> : connection}
         </code>
         <Button variant="icon" size="sm" aria-label="Copy connection details" onClick={copy}>
-          {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
+          {copied ? <Check size={16} strokeWidth={1.5} aria-hidden="true" /> : <Copy size={16} strokeWidth={1.5} aria-hidden="true" />}
         </Button>
         <span role="status" className="challenge-muted">{copied && 'Copied'}</span>
       </div>
       {copyStatus === 'error' && (
-        <p className="challenge-danger" role="alert">Could not copy the connection details.</p>
+        <Banner tone="danger" className="challenge-instance-error">Could not copy the connection details.</Banner>
       )}
     </div>
   );
@@ -49,7 +49,6 @@ function formatCountdown(seconds) {
 
 export default function InstanceCard({ challengeId }) {
   const { status, action, error, running, connection, secondsLeft, start, restart, stop } = useInstanceState(challengeId);
-  const { label, tone } = statusLabels[status];
   const starting = status === 'starting';
   const busy = starting || Boolean(action);
 
@@ -57,7 +56,9 @@ export default function InstanceCard({ challengeId }) {
     <Card>
       <header className="ca-card-header challenge-instance-header">
         <h2 className="ca-card-title">Challenge instance</h2>
-        <Chip className="challenge-instance-status" tone={tone} role="status">{label}</Chip>
+        <Chip className="challenge-instance-status" tone={status === 'running' ? 'primary' : 'neutral'} role="status">
+          {statusLabels[status]}
+        </Chip>
         <p className="challenge-muted">Start your own copy of the challenge. It's private to you.</p>
       </header>
       <div className="challenge-instance-well">
@@ -73,24 +74,24 @@ export default function InstanceCard({ challengeId }) {
             </div>
             <div className="challenge-instance-actions">
               <Button variant="outline" onClick={restart} disabled={busy}>
-                {action === 'restart' ? 'Restarting…' : 'Restart'}
+                {action === 'restart' ? 'Restarting…' : 'Restart instance'}
               </Button>
               <Button variant="outline" onClick={stop} disabled={busy}>
-                {action === 'stop' ? 'Stopping…' : 'Stop'}
+                {action === 'stop' ? 'Stopping…' : 'Stop instance'}
               </Button>
             </div>
           </>
         ) : (
           <>
-            <code className="challenge-muted">Connection details appear once the instance is running</code>
-            <Button onClick={start} disabled={busy}>
-              <Play size={16} aria-hidden="true" fill="currentColor" />
+            <p className="challenge-muted">Connection details appear once the instance is running</p>
+            <Button variant="primary" onClick={start} disabled={busy}>
+              <Play size={16} strokeWidth={1.5} aria-hidden="true" />
               {starting ? 'Starting…' : 'Start instance'}
             </Button>
           </>
         )}
       </div>
-      {error && <p className="challenge-instance-error challenge-danger" role="alert">{error}</p>}
+      {error && <Banner tone="danger" className="challenge-instance-error">{error}</Banner>}
     </Card>
   );
 }

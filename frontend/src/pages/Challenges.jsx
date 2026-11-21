@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { BookOpen, Clock } from 'lucide-react';
 import ChallengeCard from '../components/ChallengeCard';
 import { Banner, Button, Card, EmptyState, ProgressBar, SearchInput, Select } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
@@ -144,8 +143,7 @@ export default function Challenges() {
             Pick a challenge, work through it at your own pace, and submit the flag when you find it.
             New to CTFs? The guide walks you through your first solve.
           </p>
-          <Button to="/guide" variant="amber-soft">
-            <BookOpen size={16} aria-hidden="true" />
+          <Button to="/guide" variant="outline">
             Read the beginner's guide
           </Button>
         </header>
@@ -253,7 +251,7 @@ export default function Challenges() {
               />
             ))}
             {index === groups.size - 1 && (
-              <EmptyState className="challenges-placeholder" icon={Clock} title="More challenges on the way" dashed>
+              <EmptyState className="challenges-placeholder" title="More challenges on the way" dashed>
                 New challenges show up here as soon as they're published. You'll get a notification too.
               </EmptyState>
             )}
@@ -264,9 +262,8 @@ export default function Challenges() {
       {!loading && Object.keys(instances).length > 0 && (
         <div className="challenges-instance-actions">
           <Button
-            variant="ghost"
+            variant="outline"
             size="sm"
-            className="challenges-stop-all"
             onClick={handleBulkAction}
             disabled={bulkProcessing}
           >
