@@ -1,6 +1,5 @@
 import { useEffect } from 'react';
-import { Search } from 'lucide-react';
-import { Button, Card, EmptyState } from '../components/ui';
+import { Button, Card } from '../components/ui';
 import './NotFound.css';
 
 export default function NotFound() {
@@ -11,9 +10,8 @@ export default function NotFound() {
   return (
     <main className="ca-not-found">
       <Card as="div">
-        <EmptyState icon={Search} actions={<Button to="/challenges/">Back to challenges</Button>}>
-          <h1>Page not found</h1>
-        </EmptyState>
+        <h1>Page not found</h1>
+        <Button to="/challenges/">Back to challenges</Button>
       </Card>
     </main>
   );

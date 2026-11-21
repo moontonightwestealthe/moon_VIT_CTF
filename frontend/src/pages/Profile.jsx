@@ -1,10 +1,9 @@
 import { useEffect } from 'react';
-import { Flag, Info } from 'lucide-react';
+import { Info } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Avatar, Banner, Button, Card, Chip, EmptyState } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { useProgress } from '../context/ProgressContext';
-import { getCategoryIcon } from '../lib/categories';
 import './Profile.css';
 
 function ProfileTime({ value, showTime = false }) {
@@ -41,7 +40,7 @@ export default function Profile() {
           <h1>{displayName}</h1>
           <div className="ca-profile-chips">
             {user.reg_no && <Chip>{user.reg_no}</Chip>}
-            <Chip tone={user.is_admin ? 'amber' : 'neutral'}>{user.is_admin ? 'Admin' : 'Participant'}</Chip>
+            <Chip tone={user.is_admin ? 'primary' : 'neutral'}>{user.is_admin ? 'Admin' : 'Participant'}</Chip>
           </div>
           <div>{user.email}</div>
           <div>Joined <ProfileTime value={user.created_at} /></div>
@@ -66,7 +65,6 @@ export default function Profile() {
         {loading && <Banner>Loading solve history…</Banner>}
         {!loading && !error && solves.length === 0 && (
           <EmptyState
-            icon={Flag}
             title="No challenges solved yet."
             actions={<Button to="/challenges/">Browse challenges</Button>}
           />
@@ -88,10 +86,10 @@ export default function Profile() {
                   <th scope="row">
                     <div className="ca-profile-challenge">
                       <Link className="ca-link" to={'/challenges/' + solve.challenge_id}>{solve.challenge_name}</Link>
-                      {solve.is_first_blood && <Chip tone="amber">First blood</Chip>}
+                      {solve.is_first_blood && <Chip>First blood</Chip>}
                     </div>
                   </th>
-                  <td><Chip tone="info" icon={getCategoryIcon(solve.category)}>{solve.category || 'Other'}</Chip></td>
+                  <td><Chip>{solve.category || 'Other'}</Chip></td>
                   <td>{solve.points_earned}</td>
                   <td><ProfileTime value={solve.solved_at} showTime /></td>
                 </tr>

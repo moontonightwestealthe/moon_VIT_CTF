@@ -34,10 +34,6 @@ function YourStanding({ row }) {
   );
 }
 
-function RankBadge({ rank }) {
-  return <span className="leaderboard-rank" data-rank={rank}>{rank}</span>;
-}
-
 function StandingsTable({ rows, userId }) {
   return (
     <div className="leaderboard-table-scroll" tabIndex={0} role="region" aria-label="Standings table">
@@ -62,7 +58,7 @@ function StandingsTable({ rows, userId }) {
 
             return (
               <tr key={row.id} className={isCurrentUser ? 'leaderboard-own-row' : undefined}>
-                <td><RankBadge rank={row.rank} /></td>
+                <td>{Number(row.rank) === 1 ? <strong>{row.rank}</strong> : row.rank}</td>
                 <th scope="row">
                   <div className="leaderboard-participant">
                     <Avatar name={name} />
@@ -156,7 +152,7 @@ export default function Leaderboard() {
             <option value="nearby">Near my rank</option>
           </Select>
           <Button variant="outline" onClick={refresh}>
-            <RefreshCw size={16} className={loading ? 'leaderboard-refreshing' : undefined} aria-hidden="true" />
+            <RefreshCw size={16} strokeWidth={1.5} className={loading ? 'leaderboard-refreshing' : undefined} aria-hidden="true" />
             Refresh
           </Button>
         </div>

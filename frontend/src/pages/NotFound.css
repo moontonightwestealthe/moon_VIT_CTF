@@ -7,8 +7,5 @@
   inline-size: min(100% - 2rem, 32rem);
   margin-inline: auto;
   padding-block: clamp(2rem, 10vw, 6rem);
-}
-
-.ca-not-found h1 {
-  margin: 0.25rem 0 0.5rem;
+  text-align: center;
 }

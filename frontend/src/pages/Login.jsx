@@ -1,7 +1,6 @@
 import { useEffect } from 'react';
-import { ShieldCheck } from 'lucide-react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
-import { Banner, Button, Card, ColorModeToggle } from '../components/ui';
+import { Banner, Button, Card, ColorModeToggle, Logo } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import './Login.css';
 
@@ -19,8 +18,8 @@ export default function Login() {
   return (
     <main className="ca-login">
       <div className="ca-login-mode"><ColorModeToggle compact /></div>
-      <Card className="ca-login-card" aria-labelledby="sign-in-title">
-        <span className="ca-login-mark"><ShieldCheck size={30} aria-hidden="true" /></span>
+      <Card accent className="ca-login-card" aria-labelledby="sign-in-title">
+        <Logo height={44} className="ca-login-logo" />
         <h1 id="sign-in-title">Sign in to CyberArena</h1>
         <p>Use your VIT Google Workspace account ending in <strong>@vitstudent.ac.in</strong>.</p>
 
