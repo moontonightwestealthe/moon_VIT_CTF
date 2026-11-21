@@ -814,7 +814,10 @@ Phase A fixed the confirmed bugs. Now sweep every feature end to end and log wha
   **Containers**
   - Start, restart, stop, expiry auto-cleanup, auto-stop on solve.
   - Per-user and global limits; port range exhaustion message.
-  - Revert cooldown message.
+  - Revert cooldown message. **Known bug (found in A8 review):** `revert_container` sets
+    `last_revert_time` on the old, now-stopped instance, and `start_container` creates a fresh
+    instance without it, so the cooldown is never enforced. Carry `last_revert_time` onto the
+    new instance and test two quick restarts.
   - The reconciliation loop marks containers killed outside the app as stopped.
   - The connection string uses `CHALLENGE_BIND_ADDRESS`/host correctly.
   - The dynamic flag works with `FLAG` env and with `docker_flag_path`.
