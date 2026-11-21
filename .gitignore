@@ -82,3 +82,6 @@ artifacts/ui/
 package-lock.json
 !frontend/package-lock.json
 yarn.lock
+
+# Built challenge archives
+examples/docker-challenges/*.zip

@@ -1,0 +1,16 @@
+name: Backstage
+category: Web
+difficulty: easy
+author: CyberArena
+description: >-
+  The Riverside Theatre keeps its call sheet somewhere the public is not supposed to look.
+  Get backstage and read it.
+points: 100
+flag_mode: dynamic
+flag_prefix: CYS
+connection: http://{host}:{port}
+hints:
+  - content: Well-behaved crawlers read a certain text file before they visit a site.
+    cost: 10
+  - content: Your session cookie is not encrypted. Decode it.
+    cost: 20
