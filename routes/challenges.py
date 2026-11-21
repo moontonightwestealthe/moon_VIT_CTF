@@ -342,13 +342,8 @@ def submit_flag(challenge_id):
         Challenge.query.filter_by(id=challenge_id).with_for_update().first()
         already_solved = challenge.is_solved_by_user(current_user.id)
 
-        # Check if this challenge has branching flags (allows re-submission for different paths)
-        from models.branching import ChallengeFlag
-        challenge_flags = ChallengeFlag.query.filter_by(challenge_id=challenge_id).all()
-        has_branching = len(challenge_flags) > 1 and not challenge.has_generated_flag(challenge_flags)
-
-        # If already solved and challenge has no branching, reject submission
-        if already_solved and not has_branching:
+        # Already-solved players unlock additional paths through explore_flag.
+        if already_solved:
             return jsonify({'success': False, 'message': 'This challenge has already been solved'}), 400
 
         # Check max attempts limit (0 means unlimited)
@@ -478,36 +473,26 @@ def submit_flag(challenge_id):
                     challenge_id=matched_flag.unlocks_challenge_id, user_id=current_user.id
                 ).first()
 
-                if existing_unlock:
-                    # Path already unlocked, inform user but don't create duplicate
-                    unlocked_challenge = Challenge.query.get(matched_flag.unlocks_challenge_id)
-                    return jsonify({
-                        'success': False,
-                        'message': f'You have already unlocked the path to "{unlocked_challenge.name if unlocked_challenge else "this challenge"}" with a different flag.'
-                    }), 400
-
-                unlock_record = ChallengeUnlock(
-                    user_id=current_user.id,
-                    challenge_id=matched_flag.unlocks_challenge_id,
-                    unlocked_by_flag_id=matched_flag.id
-                )
-                db.session.add(unlock_record)
-
-                # Get the unlocked challenge details
-                unlocked_challenge = Challenge.query.get(matched_flag.unlocks_challenge_id)
-                if unlocked_challenge:
-                    # Do NOT modify is_hidden/is_visible - challenge stays hidden globally
-                    # Visibility is controlled per-user via ChallengeUnlock + is_unlocked_for_user()
-                    unlocked_challenges.append({
-                        'id': unlocked_challenge.id,
-                        'name': unlocked_challenge.name,
-                        'category': unlocked_challenge.category
-                    })
-                    current_app.logger.info(
-                        f"Challenge {unlocked_challenge.id} ({unlocked_challenge.name}) unlocked for "
-                        f"user {current_user.id} "
-                        f"via flag {matched_flag.id}"
+                if existing_unlock is None:
+                    unlock_record = ChallengeUnlock(
+                        user_id=current_user.id,
+                        challenge_id=matched_flag.unlocks_challenge_id,
+                        unlocked_by_flag_id=matched_flag.id
                     )
+                    db.session.add(unlock_record)
+
+                    unlocked_challenge = db.session.get(Challenge, matched_flag.unlocks_challenge_id)
+                    if unlocked_challenge:
+                        unlocked_challenges.append({
+                            'id': unlocked_challenge.id,
+                            'name': unlocked_challenge.name,
+                            'category': unlocked_challenge.category
+                        })
+                        current_app.logger.info(
+                            f"Challenge {unlocked_challenge.id} ({unlocked_challenge.name}) unlocked for "
+                            f"user {current_user.id} "
+                            f"via flag {matched_flag.id}"
+                        )
 
             # Scores are automatically calculated from Solve records
 
