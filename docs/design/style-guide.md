@@ -34,9 +34,10 @@ an exam board site. It must not look like a generic AI-generated dashboard.
 - Event palettes (`data-theme`) no longer change colours. Ignore the attribute visually.
 
 ## Type: one family
-- Everything uses `"Times New Roman", Times, "Liberation Serif", Georgia, serif`: headings,
-  body, buttons, inputs, tables, nav. Remove the Google Fonts link (Space Grotesk / Inter /
-  JetBrains Mono).
+- Everything uses one family, set once in `--ca-font` (`frontend/src/styles/tokens.css` and
+  `static/css/cyberarena.css`): currently `"Inter"` (Google Fonts, weights 400/700, linked in
+  `frontend/index.html` and `templates/base.html`) with a Times New Roman fallback. Headings, body,
+  buttons, inputs, tables, nav all use it. Do not set `font-family` anywhere else.
 - The single exception: flag inputs and connection strings use
   `ui-monospace, "Cascadia Mono", Consolas, monospace`, because characters like l/1 and O/0 must
   be distinguishable there. Nothing else is monospace.

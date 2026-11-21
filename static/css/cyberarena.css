@@ -42,7 +42,7 @@
     --ca-navy: #123a73;
     --ca-navy-hover: #0d2c58;
     --ca-on-primary: #fff;
-    --ca-font: "Times New Roman", Times, "Liberation Serif", Georgia, serif;
+    --ca-font: "Inter", "Times New Roman", Times, "Liberation Serif", Georgia, serif;
     --ca-font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
     --ca-radius: 0;
     --ca-ease: ease;
