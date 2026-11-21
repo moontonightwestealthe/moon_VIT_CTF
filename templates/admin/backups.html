@@ -261,11 +261,11 @@ function createBackup() {
             alert(' Backup created successfully!');
             loadBackups();
         } else {
-            alert('✗ Backup failed: ' + (data.error || 'Unknown error'));
+            alert('Backup failed: ' + (data.error || 'Unknown error'));
         }
     })
     .catch(error => {
-        alert('✗ Network error: ' + error.message);
+        alert('Network error: ' + error.message);
     })
     .finally(() => {
         btn.disabled = false;
@@ -274,7 +274,7 @@ function createBackup() {
 }
 
 function restoreBackup(backupName) {
-    if (!confirm(`⚠️ WARNING: This will OVERWRITE ALL CURRENT DATA!\n\nRestore from backup: ${backupName}?\n\nType "YES" to continue.`)) {
+    if (!confirm(`WARNING: This will OVERWRITE ALL CURRENT DATA!\n\nRestore from backup: ${backupName}?\n\nType "YES" to continue.`)) {
         return;
     }
     
@@ -300,13 +300,13 @@ function restoreBackup(backupName) {
             alert(' Backup restored successfully!\n\nThe application has been restarted. Please reload the page.');
             window.location.reload();
         } else {
-            alert('✗ Restore failed: ' + (data.error || 'Unknown error'));
+            alert('Restore failed: ' + (data.error || 'Unknown error'));
             btn.disabled = false;
             btn.innerHTML = originalText;
         }
     })
     .catch(error => {
-        alert('✗ Network error: ' + error.message);
+        alert('Network error: ' + error.message);
         btn.disabled = false;
         btn.innerHTML = originalText;
     });
@@ -328,11 +328,11 @@ function deleteBackup(backupName) {
             alert(' Backup deleted successfully!');
             loadBackups();
         } else {
-            alert('✗ Delete failed: ' + (data.error || 'Unknown error'));
+            alert('Delete failed: ' + (data.error || 'Unknown error'));
         }
     })
     .catch(error => {
-        alert('✗ Network error: ' + error.message);
+        alert('Network error: ' + error.message);
     });
 }
 
@@ -351,7 +351,7 @@ function uploadBackup(event) {
     if (!file) return;
     
     if (!file.name.endsWith('.sql.gz')) {
-        alert('✗ Invalid file type. Please upload a .sql.gz file.');
+        alert('Invalid file type. Please upload a .sql.gz file.');
         return;
     }
     
@@ -379,13 +379,13 @@ function uploadBackup(event) {
             alert(' Backup uploaded successfully!');
             loadBackups();
         } else {
-            alert('✗ Upload failed: ' + (data.error || 'Unknown error'));
+            alert('Upload failed: ' + (data.error || 'Unknown error'));
             loadingDiv.style.display = 'none';
             document.getElementById('backups-container').style.display = 'block';
         }
     })
     .catch(error => {
-        alert('✗ Network error: ' + error.message);
+        alert('Network error: ' + error.message);
         loadingDiv.style.display = 'none';
         document.getElementById('backups-container').style.display = 'block';
     })

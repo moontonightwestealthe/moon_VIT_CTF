@@ -1,47 +1,37 @@
-<!-- Admin Sidebar Component -->
-<div class="admin-sidebar p-3">
-    <h2 class="arena-console-heading">Admin console</h2>
-    <nav class="nav flex-column">
-        <a href="{{ url_for('admin.dashboard') }}" class="admin-nav-link {% if request.endpoint == 'admin.dashboard' %}active{% endif %}">
-            <i class="bi bi-speedometer2"></i> Dashboard
-        </a>
-        <a href="{{ url_for('admin.manage_challenges') }}" class="admin-nav-link {% if request.endpoint in ['admin.manage_challenges', 'admin.create_challenge', 'admin.edit_challenge'] %}active{% endif %}">
-            <i class="bi bi-puzzle"></i> Challenges
-        </a>
-        <a href="{{ url_for('admin.manage_branching') }}" class="admin-nav-link {% if request.endpoint == 'admin.manage_branching' %}active{% endif %}">
-            <i class="bi bi-diagram-3"></i> 
-            {% if settings.get('act_system_enabled', False) %}
-                Story & Branching
-            {% else %}
-                Challenge Configs
-            {% endif %}
-        </a>
-        <a href="{{ url_for('admin.manage_users') }}" class="admin-nav-link {% if request.endpoint == 'admin.manage_users' %}active{% endif %}">
-            <i class="bi bi-people"></i> Users
-        </a>
-        <a href="{{ url_for('admin.manage_notifications') }}" class="admin-nav-link {% if request.endpoint == 'admin.manage_notifications' %}active{% endif %}">
-            <i class="bi bi-bell"></i> Notifications
-        </a>
-        <a href="{{ url_for('admin.hint_logs') }}" class="admin-nav-link {% if request.endpoint == 'admin.hint_logs' %}active{% endif %}">
-            <i class="bi bi-journal-text"></i> Hint Logs
-        </a>
-        <a href="{{ url_for('admin.backups') }}" class="admin-nav-link {% if request.endpoint == 'admin.backups' %}active{% endif %}">
-            <i class="bi bi-cloud-arrow-down"></i> Backups
-        </a>
-        <a href="{{ url_for('admin.docker_settings') }}" class="admin-nav-link {% if request.endpoint == 'admin.docker_settings' %}active{% endif %}">
-            <i class="bi bi-box"></i> Docker Config
-        </a>
-        <a href="{{ url_for('admin.docker_status') }}" class="admin-nav-link {% if request.endpoint == 'admin.docker_status' %}active{% endif %}">
-            <i class="bi bi-box-seam"></i> Docker Status
-        </a>
-        <a href="{{ url_for('admin.dynamic_flags_monitor') }}" class="admin-nav-link {% if request.endpoint == 'admin.dynamic_flags_monitor' %}active{% endif %}">
-            <i class="bi bi-shield-lock"></i> Dynamic Flags
-        </a>
-        <a href="{{ url_for('admin.ctf_control') }}" class="admin-nav-link {% if request.endpoint == 'admin.ctf_control' %}active{% endif %}">
-            <i class="bi bi-clock-history"></i> CTF Control
-        </a>
-        <a href="{{ url_for('admin.settings') }}" class="admin-nav-link {% if request.endpoint == 'admin.settings' %}active{% endif %}">
-            <i class="bi bi-gear"></i> Settings
-        </a>
+{% macro nav_item(label, endpoint, related=()) %}
+    {% set active = request.endpoint == endpoint or request.endpoint in related %}
+    <a href="{{ url_for(endpoint) }}"{% if active %} class="active" aria-current="page"{% endif %}>{{ label }}</a>
+{% endmacro %}
+
+<aside class="ca-sidebar">
+    <h2>Admin console</h2>
+    <nav aria-label="Admin console">
+        <div class="ca-sidebar-group">
+            {{ nav_item('Dashboard', 'admin.dashboard') }}
+        </div>
+        <div class="ca-sidebar-group">
+            <h3>Content</h3>
+            {{ nav_item('Challenges', 'admin.manage_challenges', ('admin.create_challenge', 'admin.edit_challenge')) }}
+            {{ nav_item('Challenge configs', 'admin.manage_branching') }}
+            {{ nav_item('Dynamic flags', 'admin.dynamic_flags_monitor') }}
+            {{ nav_item('Hint logs', 'admin.hint_logs') }}
+            {{ nav_item('Submissions', 'admin.submissions') }}
+        </div>
+        <div class="ca-sidebar-group">
+            <h3>People</h3>
+            {{ nav_item('Users', 'admin.manage_users', ('admin.user_activity',)) }}
+            {{ nav_item('Notifications', 'admin.manage_notifications') }}
+        </div>
+        <div class="ca-sidebar-group">
+            <h3>Infrastructure</h3>
+            {{ nav_item('Docker config', 'admin.docker_settings') }}
+            {{ nav_item('Docker status', 'admin.docker_status') }}
+            {{ nav_item('Backups', 'admin.backups') }}
+        </div>
+        <div class="ca-sidebar-group">
+            <h3>Event</h3>
+            {{ nav_item('CTF control', 'admin.ctf_control') }}
+            {{ nav_item('Settings', 'admin.settings') }}
+        </div>
     </nav>
-</div>
+</aside>

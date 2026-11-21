@@ -896,4 +896,4 @@ Phase A fixed the confirmed bugs. Now sweep every feature end to end and log wha
 | 2026-11-21 | Style rev. 2 | The user rejected the first visual pass as too AI-looking. New direction: three colours (white, navy, slate), Times New Roman throughout (monospace only for flags and connection strings), square corners, no shadows, no emoji, subtle motion. Amber appears only in the logo. See docs/design/style-guide.md. | User decision |
 | 2026-11-21 | E2 | Building uploaded Dockerfiles is allowed on the production host. Uploaders are admins and are trusted with root-equivalent Docker access. | User decision |
 | 2026-11-21 | B0 | Use the supplied VIT name examples to implement and test registration number parsing. | The live database query was skipped as requested because this worktree has no database access. |
-| | | | |
+| 2026-11-21 | D1 | The admin shell uses the shared light and dark CyberArena palette. | The revision 2 style guide supersedes the solid-black admin background in AGENT.md. |

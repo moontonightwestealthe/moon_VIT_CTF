@@ -3,7 +3,9 @@
 {% block title %}Submissions Log - Admin{% endblock %}
 
 {% block content %}
-<div class="container-fluid mt-4 submissions-panel">
+<div class="ca-shell">
+{% include 'admin/_sidebar.html' %}
+<div class="submissions-panel">
     <div class="d-flex justify-content-between align-items-center mb-4">
         <h2>Submissions Log</h2>
         <span class="badge bg-secondary fs-6">{{ submissions.total }} total</span>
@@ -122,5 +124,6 @@
         </ul>
     </nav>
     {% endif %}
+</div>
 </div>
 {% endblock %}

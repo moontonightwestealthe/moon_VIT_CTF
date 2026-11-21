@@ -1,144 +1,124 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
+{% from 'admin/_macros.html' import avatar, banner %}
 {% set site_theme = settings.get('site_theme', 'default') %}
-{% set admin_page = request.path.startswith('/admin') %}
-<html lang="en" data-bs-theme="{{ 'light' if site_theme == 'paper' and not admin_page else 'dark' }}" data-theme="{{ site_theme }}">
+{% set admin_page = request.path == '/admin' or request.path.startswith('/admin/') %}
+{% set custom_background = not admin_page and settings.get('custom_background_enabled') and settings.get('custom_background_css') %}
+<html lang="en" data-mode="light" data-bs-theme="light" data-theme="{{ site_theme }}">
 <head>
     <meta charset="UTF-8">
+    <script>
+        (() => {
+            let preference;
+            try {
+                preference = localStorage.getItem('ca-mode');
+            } catch {
+                preference = 'system';
+            }
+            const mode = preference === 'light' || preference === 'dark'
+                ? preference
+                : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+            document.documentElement.dataset.mode = mode;
+            document.documentElement.dataset.bsTheme = mode;
+            document.documentElement.style.colorScheme = mode;
+        })();
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{% block title %}{{ ctf_name }}{% endblock %}</title>
-
-    <link rel="icon" type="image/webp" href="{{ url_for('static', filename='images/cyscom-logo.webp') }}">
-    <!-- Bootstrap CSS -->
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='images/brand/favicon.svg') }}">
     <link href="{{ url_for('static', filename='vendor/bootstrap.min.css') }}" rel="stylesheet">
-    <!-- Bootstrap Icons -->
     <link href="{{ url_for('static', filename='vendor/bootstrap-icons.css') }}" rel="stylesheet">
-    <!-- Custom CSS -->
-    <link href="{{ url_for('static', filename='css/design.css') }}" rel="stylesheet">
-
-    <link href="{{ url_for('static', filename='css/arena-console.css') }}" rel="stylesheet">
-    <script src="{{ url_for('static', filename='js/theme.js') }}"></script>
-    <!-- Custom Background Theme -->
-    {% if not admin_page and settings.get('custom_background_enabled') and settings.get('custom_background_css') %}
+    <link href="{{ url_for('static', filename='css/cyberarena.css') }}" rel="stylesheet">
+    {% if custom_background %}
     <style id="custom-background-theme">
-        {{ settings.get('custom_background_css') | safe }}
+        {{ custom_background | safe }}
     </style>
     {% endif %}
-
     {% block extra_css %}{% endblock %}
 </head>
-<body class="{{ 'admin-page' if admin_page else '' }}" data-custom-background="{{ 'true' if not admin_page and settings.get('custom_background_enabled') and settings.get('custom_background_css') else 'false' }}">
-    {% if not admin_page %}
-    <div class="technology-background" aria-hidden="true" style="background-image: url('{{ url_for('static', filename='images/background.png') }}')"></div>
-    {% endif %}
+<body class="{{ 'admin-page' if admin_page else '' }}" data-custom-background="{{ 'true' if custom_background else 'false' }}">
     <a href="#main-content" class="skip-link">Skip to content</a>
-    <!-- Navigation -->
-    <nav class="navbar navbar-expand-lg navbar-dark">
-        <div class="container">
-            <a class="navbar-brand" href="{{ url_for('index') }}">
-                {% if ctf_logo %}
-                    <img src="{{ url_for('serve_logo', filename=ctf_logo) }}"
-                         alt="{{ ctf_name }}"
-                         height="30"
-                         class="d-inline-block align-top me-2"
-                         >
-                {% endif %}
-                <span class="arena-wordmark">CYBER<span>ARENA</span></span>
+    <header class="ca-header navbar navbar-expand-md">
+        <div class="container ca-header-inner">
+            <a class="ca-header-brand" href="{{ url_for('index') }}">
+                <img class="ca-wordmark-light" src="{{ url_for('static', filename='images/brand/wordmark-navy.png') }}" alt="CyberArena">
+                <img class="ca-wordmark-dark" src="{{ url_for('static', filename='images/brand/wordmark-light.png') }}" alt="CyberArena">
             </a>
-            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
-                <span class="navbar-toggler-icon"></span>
+            <button class="navbar-toggler ca-btn ca-btn--icon" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
             </button>
-            <div class="collapse navbar-collapse" id="navbarNav">
-                <ul class="navbar-nav me-auto">
-                    {% if current_user.is_authenticated %}
-                    <li class="nav-item">
-                        <a class="nav-link" href="{{ url_for('challenges.list_challenges') }}">
-                            <i class="bi bi-puzzle"></i> Challenges
-                        </a>
-                    </li>
-                    {% if scoreboard_visible or current_user.is_admin %}
-                    <li class="nav-item">
-                        <a class="nav-link" href="{{ url_for('scoreboard.view_scoreboard') }}">
-                            <i class="bi bi-trophy"></i> Scoreboard
-                            {% if not scoreboard_visible and current_user.is_admin %}
-                            <span class="badge bg-warning text-dark" style="font-size: 0.65rem;">Hidden</span>
-                            {% endif %}
-                        </a>
-                    </li>
-                    {% endif %}
-                    {% endif %}
-                    <li class="nav-item">
-                        <a class="nav-link" href="{{ url_for('guide') }}"{% if request.endpoint == 'guide' %} aria-current="page"{% endif %}>
-                            <i class="bi bi-book" aria-hidden="true"></i> Guide
-                        </a>
-                    </li>
-                </ul>
-                <ul class="navbar-nav">
-                    {% if current_user.is_authenticated %}
-                        {% if current_user.is_admin %}
-                        <li class="nav-item">
-                            <a class="nav-link" href="{{ url_for('admin.dashboard') }}">
-                                <i class="bi bi-gear"></i> Admin
-                            </a>
-                        </li>
-                        {% endif %}
-                        <li class="nav-item dropdown">
-                            <a class="nav-link" href="#" id="notificationsDropdown" role="button" aria-label="Notifications" aria-expanded="false" data-bs-toggle="dropdown">
-                                <i class="bi bi-bell"></i>
-                                <span id="notifBadge" class="badge bg-danger" style="display:none; font-size:0.65rem;">0</span>
-                            </a>
-                            <ul class="dropdown-menu dropdown-menu-end notification-menu" aria-labelledby="notificationsDropdown">
-                                <li class="dropdown-header">Notifications</li>
-                                <li><div id="notifList" class="list-group list-group-flush" ></div></li>
-                            </ul>
-                        </li>
-                        <li class="nav-item dropdown">
-                            <a class="nav-link dropdown-toggle" href="#" id="userDropdown" role="button" aria-expanded="false"
-                               data-bs-toggle="dropdown">
-                                {{ current_user.username }}
-                            </a>
-                            <ul class="dropdown-menu dropdown-menu-end">
-                                <li><a class="dropdown-item" href="{{ url_for('auth.profile') }}">Profile</a></li>
-                                <li><hr class="dropdown-divider"></li>
-                                <li><form method="post" action="{{ url_for('auth.logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="dropdown-item">Sign out</button></form></li>
-                            </ul>
-                        </li>
-                    {% else %}
-                        <li class="nav-item">
-                            <a class="btn btn-outline-primary nav-auth" href="{{ url_for('auth.login') }}">Login</a>
-                        </li>
-                    {% endif %}
-                </ul>
+            <nav class="collapse navbar-collapse ca-header-links" id="navbarNav" aria-label="Main navigation">
+                {% if current_user.is_authenticated %}
+                <a class="nav-link" href="{{ url_for('challenges.list_challenges') }}"{% if request.blueprint == 'challenges' %} aria-current="page"{% endif %}>Challenges</a>
+                {% if scoreboard_visible or current_user.is_admin %}
+                <a class="nav-link" href="{{ url_for('scoreboard.view_scoreboard') }}"{% if request.blueprint == 'scoreboard' %} aria-current="page"{% endif %}>Leaderboard</a>
+                {% endif %}
+                {% endif %}
+                <a class="nav-link" href="{{ url_for('guide') }}"{% if request.endpoint == 'guide' %} aria-current="page"{% endif %}>Guide</a>
+                {% if current_user.is_authenticated and current_user.is_admin %}
+                <a class="nav-link" href="{{ url_for('admin.dashboard') }}"{% if admin_page %} aria-current="page"{% endif %}>Admin</a>
+                {% endif %}
+            </nav>
+            <div class="ca-header-actions">
+                {% if current_user.is_authenticated %}
+                <div class="dropdown ca-notifications">
+                    <button class="ca-btn ca-btn--icon" id="notificationsDropdown" type="button" aria-label="Notifications" aria-expanded="false" data-bs-toggle="dropdown">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 20a2 2 0 0 0 4 0M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/></svg>
+                        <span id="notifBadge" class="ca-notification-count" style="display:none">0</span>
+                    </button>
+                    <div class="dropdown-menu dropdown-menu-end notification-menu" aria-labelledby="notificationsDropdown">
+                        <h2 class="ca-notification-heading">Notifications</h2>
+                        <div id="notifList" class="list-group list-group-flush"></div>
+                    </div>
+                </div>
+                {% if not current_user.is_admin %}
+                <span class="ca-header-points">{{ current_user.get_score() }} pts</span>
+                {% endif %}
+                <div class="dropdown ca-account">
+                    <button class="ca-btn ca-btn--ghost ca-account-button" id="userDropdown" type="button" aria-label="{{ current_user.username }} account menu" aria-expanded="false" data-bs-toggle="dropdown" data-bs-auto-close="outside">
+                        {{ avatar((current_user.full_name|split_vit_name(current_user.username))[0]) }}
+                        <span class="ca-account-name">{{ current_user.username }}</span>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                    </button>
+                    <div class="dropdown-menu dropdown-menu-end" aria-labelledby="userDropdown">
+                        <a class="dropdown-item" href="{{ url_for('auth.profile') }}">Profile</a>
+                        <fieldset class="ca-mode-picker">
+                            <legend>Colour mode</legend>
+                            {% for mode in ('system', 'light', 'dark') %}
+                            <label><input type="radio" name="ca-mode" value="{{ mode }}"{% if mode == 'system' %} checked{% endif %}> {{ mode|capitalize }}</label>
+                            {% endfor %}
+                        </fieldset>
+                        <form method="post" action="{{ url_for('auth.logout') }}">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button class="dropdown-item" type="submit">Sign out</button>
+                        </form>
+                    </div>
+                </div>
+                {% else %}
+                <a class="ca-btn ca-btn--outline nav-auth" href="{{ url_for('auth.login') }}">Sign in</a>
+                {% endif %}
             </div>
         </div>
-    </nav>
+    </header>
 
-    <!-- Flash Messages -->
-    <div class="container flash-messages">
+    <main class="container ca-main" id="main-content" tabindex="-1">
         {% with messages = get_flashed_messages(with_categories=true) %}
             {% if messages %}
+            <div class="flash-messages">
                 {% for category, message in messages %}
-                <div class="alert alert-{{ 'danger' if category == 'error' else category }} alert-dismissible fade show" role="alert">
-                    {{ message }}
+                {% call banner(message, 'error' if category in ('danger', 'error') else 'info') %}
                     <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Dismiss message"></button>
-                </div>
+                {% endcall %}
                 {% endfor %}
+            </div>
             {% endif %}
         {% endwith %}
-    </div>
-
-    <!-- Main Content -->
-    <main class="container my-4" id="main-content" tabindex="-1">
         {% block content %}{% endblock %}
     </main>
 
-    <!-- Bootstrap JS -->
     <script src="{{ url_for('static', filename='vendor/bootstrap.bundle.min.js') }}"></script>
-    <!-- Socket.IO -->
     <script src="{{ url_for('static', filename='vendor/socket.io.min.js') }}"></script>
-    <!-- Notification audio -->
     <audio id="notificationSound" src="{{ url_for('static', filename='sounds/notification.mp3') }}" preload="auto"></audio>
-
     <div class="toast-stack" id="toastContainer" aria-live="polite"></div>
     <script src="{{ url_for('static', filename='js/app.js') }}"></script>
     <script src="{{ url_for('static', filename='js/notifications.js') }}"></script>

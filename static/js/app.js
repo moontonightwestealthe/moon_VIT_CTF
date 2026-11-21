@@ -35,3 +35,39 @@ document.addEventListener('DOMContentLoaded', () => {
         new bootstrap.Popover(element, { container: 'body' });
     });
 });
+
+document.addEventListener('DOMContentLoaded', () => {
+    const radios = document.querySelectorAll('input[name="ca-mode"]');
+    const systemScheme = matchMedia('(prefers-color-scheme: dark)');
+    const root = document.documentElement;
+    let preference = 'system';
+
+    function applyPreference(value) {
+        preference = value === 'light' || value === 'dark' ? value : 'system';
+        const mode = preference === 'system' ? (systemScheme.matches ? 'dark' : 'light') : preference;
+        root.dataset.mode = mode;
+        root.dataset.bsTheme = mode;
+        root.style.colorScheme = mode;
+        radios.forEach(radio => { radio.checked = radio.value === preference; });
+    }
+
+    try {
+        applyPreference(localStorage.getItem('ca-mode'));
+    } catch {
+        applyPreference('system');
+    }
+
+    radios.forEach(radio => radio.addEventListener('change', () => {
+        applyPreference(radio.value);
+        try {
+            localStorage.setItem('ca-mode', preference);
+        } catch {
+            // Keep the current choice when storage is unavailable.
+        }
+    }));
+
+    systemScheme.addEventListener('change', () => applyPreference(preference));
+    window.addEventListener('storage', event => {
+        if (event.key === 'ca-mode' || event.key === null) applyPreference(event.newValue);
+    });
+});

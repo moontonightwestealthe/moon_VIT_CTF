@@ -2,6 +2,7 @@ import re
 import unittest
 from datetime import datetime, timedelta
 from flask import url_for
+from werkzeug.exceptions import InternalServerError
 from tests.ui_fixture import seed, app, Settings
 
 
@@ -21,17 +22,26 @@ class UIFlows(unittest.TestCase):
             session['_fresh'] = True
 
     def test_public_pages_and_assets(self):
-        for path in ['/', '/login', '/guide', '/api/session', '/static/js/theme.js', '/static/js/app.js', '/static/js/notifications.js', '/static/js/scoreboard.js', '/static/css/design.css', '/static/images/cyscom-logo.webp', '/static/vendor/bootstrap.min.css']:
+        for path in ['/', '/login', '/guide', '/api/session', '/static/js/app.js', '/static/js/notifications.js', '/static/js/scoreboard.js', '/static/css/cyberarena.css', '/static/images/brand/favicon.svg', '/static/images/brand/wordmark-navy.png', '/static/images/brand/wordmark-light.png', '/static/images/cyscom-logo.webp', '/static/vendor/bootstrap.min.css']:
             with self.subTest(path=path):
-                self.assertEqual(self.client.get(path).status_code, 200)
+                with self.client.get(path) as response:
+                    self.assertEqual(response.status_code, 200)
         about = self.client.get('/about')
         self.assertEqual(about.status_code, 301)
         self.assertEqual(about.headers['Location'], '/guide')
         error_response = self.client.get('/requirements')
         self.assertEqual(error_response.status_code, 404)
         error_page = error_response.text
-        self.assertIn('class="error-page text-center py-5"', error_page)
-        self.assertIn('background:rgb(var(--panel-rgb))', self.client.get('/static/css/design.css').text)
+        self.assertIn('class="ca-empty error-page"', error_page)
+        with self.client.get('/static/css/cyberarena.css') as response:
+            stylesheet = response.text
+        self.assertIn('[data-mode="light"]', stylesheet)
+        self.assertIn('[data-mode="dark"]', stylesheet)
+        self.assertIn('--bs-body-bg: var(--ca-bg)', stylesheet)
+        with app.test_request_context('/error-preview'):
+            response = app.make_response(app.handle_http_exception(InternalServerError()))
+            self.assertEqual(response.status_code, 500)
+            self.assertIn('class="ca-empty error-page"', response.get_data(as_text=True))
         home = self.client.get('/').text
         self.assertNotIn('themeSelect', home)
         self.assertNotIn('github.com', home)
@@ -50,13 +60,17 @@ class UIFlows(unittest.TestCase):
 
     def test_admin_pages(self):
         self.login(admin=True)
-        endpoints = ['admin.dashboard', 'admin.manage_challenges', 'admin.create_challenge', 'admin.manage_branching', 'admin.manage_users', 'admin.manage_notifications', 'admin.hint_logs', 'admin.dynamic_flags_monitor', 'admin.docker_status', 'admin.backups', 'admin.settings']
+        endpoints = ['admin.dashboard', 'admin.manage_challenges', 'admin.create_challenge', 'admin.manage_branching', 'admin.manage_users', 'admin.manage_notifications', 'admin.hint_logs', 'admin.dynamic_flags_monitor', 'admin.docker_settings', 'admin.docker_status', 'admin.backups', 'admin.settings', 'admin.ctf_control', 'admin.submissions']
         with app.test_request_context():
-            paths = [url_for(endpoint) for endpoint in endpoints]
-        for path in paths + ['/admin/challenges/1/edit']:
+            paths = [url_for(endpoint) for endpoint in endpoints] + [
+                url_for('admin.edit_challenge', challenge_id=1),
+                url_for('admin.user_activity', user_id=2),
+            ]
+        for path in paths:
             with self.subTest(path=path):
                 response = self.client.get(path, follow_redirects=True)
                 self.assertEqual(response.status_code, 200, response.text[:200])
+                self.assertIn('aria-label="Admin console"', response.text)
                 if path == '/admin/settings':
                     self.assertEqual(response.text.count('const examples ='), 1)
 
@@ -164,7 +178,8 @@ class UIFlows(unittest.TestCase):
         visitor_home = visitor.get('/')
         self.assertIn('data-theme="forest"', visitor_home.text)
         self.assertIn('data-custom-background="true"', visitor_home.text)
-        self.assertIn('class="technology-background"', visitor_home.text)
+        self.assertIn('id="custom-background-theme"', visitor_home.text)
+        self.assertNotIn('class="technology-background"', visitor_home.text)
         self.assertNotIn('adminThemeSelect', visitor.get('/').text)
         with TemporaryDirectory(dir='uploads') as folder:
             old_folder = app.config['LOGO_UPLOAD_FOLDER']

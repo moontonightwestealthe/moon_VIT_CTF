@@ -13,11 +13,11 @@
 ## Implementation and decisions
 
 - Imported the React frontend at commit `e8a0aae3bad3770228cca2ffd254980cd3562ae0`. Vite builds it for Flask to serve on the same origin as the HTTP and Socket.IO APIs. The imported Supabase client, JWT storage, team screens, and calls to the other backend were removed.
-- Blackbox still owns event state, challenge content, submissions, scoring, hints, ACT and branch progression, scoreboard visibility and freezes, notifications, file uploads, backups, and container lifecycles. The CyberArena admin console uses the existing Jinja forms and routes with a shared terminal-style theme. Site administrators retain control of the event name, description, logo, and palette.
+- Blackbox still owns event state, challenge content, submissions, scoring, hints, ACT and branch progression, scoreboard visibility and freezes, notifications, file uploads, backups, and container lifecycles. The CyberArena admin console uses the existing Jinja forms and routes with a shared light and dark theme. Site administrators retain the existing event settings.
 - Google OpenID Connect uses Authlib with state, nonce, and PKCE. The server checks verified email, exact domain, and Workspace hosted-domain claims. Returning accounts are keyed by `google_sub`. A verified matching legacy email can bind its original participant ID once. Configured admin addresses in `GOOGLE_ADMIN_EMAILS` bootstrap admin access. Administrators can grant or revoke roles for other linked users in Admin → Users. Legacy password sessions use a different cookie and cannot authenticate.
 - Submissions, solves, attempts, hints, and unlocks use the participant ID. Existing activity travels with its recorded actor. Legacy rows with shared ownership alone have no individual recipient. The migration adds `google_sub`, drops old password hashes and the retired abuse-report table, and captures a fresh individual snapshot if an old scoreboard freeze is present.
 - The HMAC implementation in `utils/flag_hmac.py` is byte-for-byte unchanged. Individual container flag creation and validation call the existing user-scoped HMAC path. General submissions and login audit records, rate limits, attempt caps, and dynamic flag diagnostics remain available.
-- The admin shell uses a solid-black background and does not render the decorative image or participant custom background CSS. The selected event palette still applies to participant pages. The CyberArena terminal palette stays active in the admin console.
+- The admin shell uses the CyberArena light and dark palettes, follows the system setting by default, and shares the ca-mode preference with React. The shared template omits the decorative photograph. Admin pages omit custom background CSS.
 - The upstream Roman Challenge is a Crypto puzzle worth 50 points. Its original archive app used a static flag. The local Docker adapter switches that assignment to the existing per-instance `FLAG` environment variable. The original puzzle interaction and assets are preserved.
 
 ## Jump directly to the code
@@ -35,7 +35,7 @@
 | Participant identity and solve history | `frontend/src/pages/Profile.jsx`, `routes/auth.py` → `profile`; `services/scoring.py` → `get_user_progress` |
 | Participant notifications and read action | `frontend/src/components/Notifications.jsx`, `routes/notifications.py`, `models/notification.py`, `models/notification_read.py` |
 | Admin navigation and common page header | `templates/admin/_sidebar.html`, `templates/base.html` |
-| Admin terminal appearance and fallback themes | `static/css/arena-console.css`, `static/css/design.css`, `static/js/theme.js` |
+| Admin light and dark styles, colour-mode controls, and shared components | `static/css/cyberarena.css`, `static/js/app.js`, `templates/admin/_macros.html` |
 | Admin dashboard metrics and recent solves | `templates/admin/dashboard.html`, `routes/admin.py` → `dashboard` |
 | Admin challenge configuration, file upload, flags, and prerequisites | `templates/admin/create_challenge.html`, `templates/admin/edit_challenge.html`, `templates/admin/branching.html`; `routes/admin.py` → `create_challenge`, `edit_challenge`, `manage_branching` |
 | Admin event settings, theme, visibility, and scheduling | `templates/admin/settings.html`, `templates/admin/ctf_control.html`; `routes/admin.py` → `update_event_config`, `update_background_theme`, `ctf_control` |
@@ -64,10 +64,11 @@
 - `GET /login` serves the sign-in page. `GET /auth/google` starts the authorization flow and `GET /auth/google/callback` establishes the Flask session. React reads the session, event branding, and CSRF token through `GET /api/session`. Sign-out posts to `/logout`.
 - React uses `GET /challenges/api/catalog` and `GET /challenges/<id>/api` for challenge data. The same challenge handlers serve the older Jinja pages when a React build is unavailable. Flags post as form data to `/challenges/<id>/submit` or `/challenges/<id>/explore`; hints and containers use their existing blueprints.
 - `GET /scoreboard/api/view` returns Top 100 and nearby rankings using the same standings access policy as the existing score API. React refreshes on Socket.IO visibility, freeze, and score events. Redis caches the individual rankings that are not frozen.
-- Admin pages under `/admin/` use `admin_required` and submit to the existing Flask handlers. Shared HTML navigation and style are in `templates/base.html` and `static/css/arena-console.css`.
+- Admin pages under `/admin/` use `admin_required` and submit to the existing Flask handlers. Shared HTML navigation and style are in `templates/base.html` and `static/css/cyberarena.css`.
 
 ## Verification and local deployment
 
+- D1, D2, and D16 passed all 94 unit tests, including route coverage for the admin pages. The disposable Edge preview verified both colour modes, the mobile admin navigation, the dashboard actions, and sign-out. Screenshots are in `artifacts/ui/admin-light.png` and `artifacts/ui/admin-dark.png`.
 - `npm --prefix frontend run build` passed. `python -m unittest discover` reported 33 passing tests, including Google claim acceptance and rejection, unknown OAuth state, retirement of legacy endpoints, idempotent legacy schema upgrade, individual HMAC flag validation, standings freeze and visibility, hints and submissions, and the bounded-query scoreboard test. The fixture uses SQLite and fake Redis.
 - The Edge smoke test passed against `scripts/preview_ui.py --arena`: mobile layout, hint purchases, flag submission, first blood, live leaderboard freeze, admin pages, solid-black admin body, absence of a background image, and sign-out. Preview sign-in exists only in the disposable loopback process.
 - Docker Desktop and Compose are running the app, MariaDB, and Redis. The web image bundles React, and [CyberArena](http://localhost:8000/) binds the web port to loopback. `/health`, built assets, database, cache, admin protection, and the removed team route were checked on the deployed instance. The app connected to the Docker engine using the actual socket group.

@@ -1,59 +1,100 @@
 {% extends "base.html" %}
+{% from 'admin/_macros.html' import page_header, stat, tag, avatar, empty_state %}
 
-{% block title %}Admin Dashboard - {{ ctf_name }}{% endblock %}
+{% block title %}Dashboard - {{ ctf_name }}{% endblock %}
 
 {% block content %}
-<div class="row">
-    <div class="col-md-3">
-        {% include 'admin/_sidebar.html' %}
-    </div>
-    
-    <div class="col-md-9">
-        <h2 class="mb-4">
-            CyberArena dashboard
-        </h2>
-        
-        <dl class="admin-metrics">
-            <div><dt>Users</dt><dd>{{ stats.users }}</dd></div>
-            <div><dt>Challenges</dt><dd>{{ stats.challenges }}</dd></div>
-            <div><dt>Solves</dt><dd>{{ stats.solves }}</dd></div>
-            <div><dt>Submissions</dt><dd><a href="{{ url_for('admin.submissions') }}">{{ stats.submissions }}</a></dd></div>
+{% set event_labels = {'running': 'Running', 'paused': 'Paused', 'not_started': 'Not started', 'ended': 'Ended'} %}
+{% set start_time = settings.get('ctf_start_time', type='datetime') %}
+{% set end_time = settings.get('ctf_end_time', type='datetime') %}
+{% set upload_path = '/admin/docker/uploads/new' %}
+
+<div class="ca-shell">
+    {% include 'admin/_sidebar.html' %}
+    <div class="ca-dashboard">
+        {{ page_header('Dashboard') }}
+
+        <dl class="ca-dashboard-stats">
+            {{ stat('Participants', stats.participants) }}
+            {{ stat('Challenges', stats.visible_challenges ~ ' / ' ~ stats.challenges, 'Visible / total') }}
+            {% set submissions_link %}<a href="{{ url_for('admin.submissions') }}">{{ stats.submissions }}</a>{% endset %}
+            {{ stat('Submissions', submissions_link) }}
+            {{ stat('Solves', stats.solves) }}
+            {{ stat('Running instances', stats.running_instances) }}
+            {% set event_schedule %}
+                <span class="d-block">Start: {{ start_time|format_datetime('%b %d, %Y %H:%M %Z') if start_time else 'Not scheduled' }}</span>
+                <span class="d-block">End: {{ end_time|format_datetime('%b %d, %Y %H:%M %Z') if end_time else 'Not scheduled' }}</span>
+            {% endset %}
+            {{ stat('Event status', tag(event_labels[competition_state], 'primary' if competition_state == 'running' else 'neutral'), event_schedule) }}
         </dl>
 
-        <!-- Recent Solves -->
-        <div class="card">
-            <div class="card-header">
-                <h5 class="mb-0"><i class="bi bi-clock-history"></i> Recent Solves</h5>
+        <section class="ca-card ca-card--accent" aria-labelledby="recent-solves-heading">
+            <h2 id="recent-solves-heading">Recent solves</h2>
+            {% if recent_solves %}
+            <div class="table-responsive">
+                <table class="ca-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">User</th>
+                            <th scope="col">Challenge</th>
+                            <th scope="col" class="text-end">Points</th>
+                            <th scope="col">Time</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for solve in recent_solves %}
+                        {% set user_name = (solve.user.full_name|split_vit_name(solve.user.username))[0] if solve.user else 'Unknown user' %}
+                        <tr>
+                            <td><span class="ca-solve-user">{{ avatar(user_name) }} {{ user_name }}</span></td>
+                            <td>
+                                {{ solve.challenge.name if solve.challenge else 'Unknown challenge' }}
+                                {% if solve.is_first_blood %}
+                                <span class="ca-solve-first-blood">{{ tag('First blood', 'primary') }}</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-end">{{ solve.points_earned }}</td>
+                            <td>
+                                {% if solve.solved_at %}
+                                {% set solved_at = solve.solved_at|to_platform_tz %}
+                                <time datetime="{{ solved_at.isoformat() }}" title="{{ solved_at.strftime('%Y-%m-%d %H:%M %Z') }}">{{ solved_at.strftime('%Y-%m-%d %H:%M %Z') }}</time>
+                                {% else %}
+                                Unknown
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
             </div>
-            <div class="card-body">
-                {% if recent_solves %}
-                <div class="table-responsive">
-                    <table class="table table-hover">
-                        <thead>
-                            <tr>
-                                <th>Time</th>
-                                <th>User</th>
-                                <th>Challenge</th>
-                                <th>Points</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for solve in recent_solves %}
-                            <tr>
-                                <td>{{ solve.solved_at|format_datetime('%Y-%m-%d %H:%M') }}</td>
-                                <td>{{ solve.user.username }}</td>
-                                <td>{{ solve.challenge.name }}</td>
-                                <td><span class="badge bg-primary">{{ solve.points_earned }}</span></td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-                {% else %}
-                <p class="text-muted mb-0">No solves yet</p>
+            {% else %}
+            {{ empty_state('No solves yet') }}
+            {% endif %}
+        </section>
+
+        <section class="ca-card" aria-labelledby="quick-actions-heading">
+            <h2 id="quick-actions-heading">Quick actions</h2>
+            <div class="ca-toolbar">
+                <a class="ca-btn ca-btn--primary" href="{{ url_for('admin.create_challenge') }}">New challenge</a>
+                {% if request.url_rule.map.bind_to_environ(request.environ).test(upload_path, method='GET') %}
+                <a class="ca-btn ca-btn--outline" href="{{ upload_path }}">Upload Docker challenge</a>
                 {% endif %}
+                <a class="ca-btn ca-btn--outline" href="{{ url_for('admin.manage_notifications') }}">Send notification</a>
+                <a class="ca-btn ca-btn--outline" href="{{ url_for('admin.ctf_control') }}">{{ 'Resume event' if settings.is_ctf_paused() else 'Pause event' }}</a>
             </div>
-        </div>
+        </section>
     </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    const relativeTime = new Intl.RelativeTimeFormat(document.documentElement.lang, { numeric: 'auto' });
+    const solveTimes = document.querySelectorAll('.ca-dashboard time');
+    for (const time of solveTimes) {
+        const secondsAgo = Math.max(0, (Date.now() - Date.parse(time.dateTime)) / 1000);
+        const units = [[86400, 'day'], [3600, 'hour'], [60, 'minute'], [1, 'second']];
+        const [seconds, unit] = units.find(([seconds]) => secondsAgo >= seconds) || units[3];
+        time.textContent = relativeTime.format(-Math.floor(secondsAgo / seconds), unit);
+    }
+</script>
 {% endblock %}

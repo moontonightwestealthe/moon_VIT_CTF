@@ -1,0 +1,46 @@
+{% macro page_header(title, subtitle='', actions=None) %}
+<header class="ca-page-header">
+    <div>
+        <h1>{{ title }}</h1>
+        {% if subtitle %}<p>{{ subtitle }}</p>{% endif %}
+    </div>
+    {% if caller is defined or actions %}
+    <div class="ca-toolbar">{{ caller() if caller is defined else actions }}</div>
+    {% endif %}
+</header>
+{% endmacro %}
+
+{% macro stat(label, value, hint='') %}
+<div class="ca-card ca-stat">
+    <dt>{{ label }}</dt>
+    <dd class="ca-stat-value">{{ value }}</dd>
+    {% if hint %}<dd class="ca-stat-hint">{{ hint }}</dd>{% endif %}
+</div>
+{% endmacro %}
+
+{% macro tag(text, tone='neutral') -%}
+<span class="ca-tag{{ ' ca-tag--primary' if tone == 'primary' else '' }}">{{ text }}</span>
+{%- endmacro %}
+
+{% macro status(text, active=False) -%}
+<span class="ca-status{{ ' ca-status--active' if active else '' }}">{{ text }}</span>
+{%- endmacro %}
+
+{% macro avatar(name) -%}
+    <span class="ca-avatar" aria-hidden="true">{{ name|initials }}</span>
+{%- endmacro %}
+
+{% macro empty_state(title, body='') %}
+<section class="ca-empty">
+    <h2>{{ title }}</h2>
+    {% if body %}<p>{{ body }}</p>{% endif %}
+</section>
+{% endmacro %}
+
+{% macro banner(message, tone='info') %}
+<div class="ca-banner{{ ' ca-banner--error' if tone == 'error' else '' }} alert" role="{{ 'alert' if tone == 'error' else 'status' }}">
+    <i class="bi {{ 'bi-exclamation-circle' if tone == 'error' else 'bi-info-circle' }}" aria-hidden="true"></i>
+    <div>{% if tone == 'error' %}<strong>Error:</strong> {% endif %}{{ message }}</div>
+    {% if caller is defined %}{{ caller() }}{% endif %}
+</div>
+{% endmacro %}

@@ -339,7 +339,7 @@ function checkUniqueness() {
                 message += `Unique Flags: ${data.unique_flags}<br>`;
                 
                 if (data.duplicates_found > 0) {
-                    message += `<br><strong>⚠️ Duplicate Flags: ${data.duplicates_found}</strong><br>`;
+                    message += `<br><strong>Duplicate Flags: ${data.duplicates_found}</strong><br>`;
                     for (const [flag, instances] of Object.entries(data.duplicates)) {
                         message += `<code>${flag}</code> used by ${instances.length} containers<br>`;
                     }
