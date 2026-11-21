@@ -1,23 +1,19 @@
 import { useEffect } from 'react';
-import { ArrowRight, BookOpen, Flag, Monitor, Trophy } from 'lucide-react';
-import { Button, Card, ColorModeToggle } from '../components/ui';
+import { Button, ColorModeToggle, Logo } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import './Landing.css';
 
 const features = [
   {
     title: 'Solve challenges',
-    icon: Flag,
     description: 'Find and submit flags in individual challenges across several categories.',
   },
   {
     title: 'Start live instances',
-    icon: Monitor,
     description: 'Launch a private copy of a challenge to work through at your own pace.',
   },
   {
     title: 'Climb the leaderboard',
-    icon: Trophy,
     description: 'Earn points for your solves and see where you rank.',
   },
 ];
@@ -35,27 +31,27 @@ export default function Landing() {
       <header className="ca-landing-hero">
         <div className="ca-landing-mode"><ColorModeToggle compact /></div>
         <div className="ca-landing-intro">
+          <Logo height={48} />
           {event?.subtitle && <p className="ca-landing-subtitle">{event.subtitle}</p>}
-          <h1>Cyber<span>Arena</span></h1>
+          <h1>{event?.name || 'Capture the flag at VIT'}</h1>
           <p>{event?.description || 'Solve individual capture-the-flag challenges and track your progress on the leaderboard.'}</p>
           <div className="ca-landing-actions">
-            <Button to={user ? '/challenges/' : '/login'} className="ca-landing-enter">
-              Enter the arena <ArrowRight size={16} aria-hidden="true" />
+            <Button to={user ? '/challenges/' : '/login'}>
+              Enter the arena
             </Button>
-            <Button variant="outline" to="/guide" className="ca-landing-guide">
-              <BookOpen size={16} aria-hidden="true" /> Read the guide
+            <Button variant="outline" to="/guide">
+              Read the guide
             </Button>
           </div>
         </div>
       </header>
 
       <div className="ca-landing-features">
-        {features.map(({ title, icon: Icon, description }) => (
-          <Card className="ca-landing-feature" key={title}>
-            <span className="ca-landing-feature-icon"><Icon size={20} aria-hidden="true" /></span>
-            <h2>{title}</h2>
+        {features.map(({ title, description }) => (
+          <section className="ca-landing-feature" key={title}>
+            <h3>{title}</h3>
             <p>{description}</p>
-          </Card>
+          </section>
         ))}
       </div>
     </main>

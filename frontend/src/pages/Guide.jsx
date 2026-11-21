@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { ArrowRight, BookOpen, CheckCircle2, Copy, Globe, Monitor, Play, ShieldCheck } from 'lucide-react';
-import { Banner, Button, Card, Chip, ColorModeToggle, StatusDot } from '../components/ui';
+import { Check, Copy, Play } from 'lucide-react';
+import { Banner, Button, Card, Chip, ColorModeToggle, Logo, StatusDot } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import './Guide.css';
 
@@ -118,7 +118,7 @@ function GuideSection({ index, children }) {
   return (
     <Card id={id} className="guide-section" aria-labelledby={`${id}-title`}>
       <header className="guide-section-heading">
-        <Chip tone="primary" className="guide-section-number" aria-hidden="true">{String(index + 1).padStart(2, '0')}</Chip>
+        <span className="guide-section-number" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
         <div>
           <h2 id={`${id}-title`}>{title}</h2>
           <p>{description}</p>
@@ -130,7 +130,7 @@ function GuideSection({ index, children }) {
 }
 
 function GuideLink({ to, children }) {
-  return <Link to={to} className="guide-inline-link">{children} <ArrowRight size={16} aria-hidden="true" /></Link>;
+  return <Link to={to} className="guide-inline-link">{children}</Link>;
 }
 
 function PreviewStep({ title, description, children }) {
@@ -150,13 +150,13 @@ function FirstSolve() {
       <ol className="guide-walkthrough">
         <PreviewStep title="Open the challenge" description="In Challenges, choose Welcome Web and read its brief.">
           <div className="guide-preview-row">
-            <Chip tone="info" icon={Globe}>Web</Chip>
-            <Chip tone="amber">50 pts</Chip>
+            <Chip>Web</Chip>
+            <span>50 pts</span>
           </div>
           <strong>Welcome Web</strong>
           <div className="guide-preview-row">
-            <span className="guide-preview-meta"><Monitor size={15} aria-hidden="true" /> Live instance</span>
-            <Button size="sm" disabled>Open challenge <ArrowRight size={14} aria-hidden="true" /></Button>
+            <span className="guide-preview-meta">Live instance</span>
+            <Button disabled>Open challenge</Button>
           </div>
         </PreviewStep>
         <PreviewStep title="Start your instance" description="In Challenge instance, select Start instance to launch your private copy.">
@@ -166,17 +166,17 @@ function FirstSolve() {
           </div>
           <div className="guide-preview-well">
             <small>Connection details appear once the instance is running.</small>
-            <Button size="sm" disabled><Play size={14} aria-hidden="true" /> Start instance</Button>
+            <Button disabled><Play size={16} strokeWidth={1.5} aria-hidden="true" /> Start instance</Button>
           </div>
         </PreviewStep>
         <PreviewStep title="Open the connection" description="When the instance is Running, open the connection link shown on the challenge page.">
           <div className="guide-preview-row">
             <strong>Challenge instance</strong>
-            <StatusDot tone="success">Running</StatusDot>
+            <StatusDot tone="primary">Running</StatusDot>
           </div>
           <div className="guide-preview-well">
             <code className="guide-connection">https://instance.example</code>
-            <Button size="sm" variant="icon" aria-label="Copy connection" disabled><Copy size={15} aria-hidden="true" /></Button>
+            <Button variant="icon" aria-label="Copy connection" disabled><Copy size={16} strokeWidth={1.5} aria-hidden="true" /></Button>
           </div>
         </PreviewStep>
         <PreviewStep title="Find the flag" description="The practice brief asks you to read the flag displayed in the instance’s welcome panel. Copy the full flag, including its braces.">
@@ -192,11 +192,11 @@ function FirstSolve() {
               Flag
               <input value={exampleFlag} disabled />
             </label>
-            <Button size="sm" variant="amber" disabled>Submit flag</Button>
+            <Button disabled>Submit flag</Button>
           </div>
         </PreviewStep>
         <PreviewStep title="See your points" description="A successful submission marks the challenge as solved and shows the points you earned.">
-          <Banner tone="success" icon={CheckCircle2} title="Solved" role="note">Flag accepted. You earned 50 points.</Banner>
+          <Banner tone="success" icon={Check} title="Solved" role="note">Flag accepted. You earned 50 points.</Banner>
         </PreviewStep>
       </ol>
     </>
@@ -205,14 +205,8 @@ function FirstSolve() {
 
 function GuideCallToAction({ user }) {
   return (
-    <Card className="guide-cta" aria-labelledby="guide-cta-title">
-      <div className="guide-cta-heading">
-        <BookOpen size={22} aria-hidden="true" />
-        <div>
-          <p className="guide-eyebrow">At a glance</p>
-          <h2 id="guide-cta-title">Ready to connect?</h2>
-        </div>
-      </div>
+    <Card accent className="guide-cta" aria-labelledby="guide-cta-title">
+      <h2 id="guide-cta-title">Ready to connect?</h2>
       <p>Start with the brief. Take notes. Check the response to each submission.</p>
       <dl>
         <div><dt>Challenge files</dt><dd>Download from the challenge page.</dd></div>
@@ -220,8 +214,8 @@ function GuideCallToAction({ user }) {
         <div><dt>Paid hints</dt><dd>The cost is shown before you unlock.</dd></div>
       </dl>
       <div className="guide-cta-actions">
-        <Button variant="amber" to={user ? '/challenges/' : '/login?next=%2Fchallenges%2F'}>
-          {user ? 'Open challenges' : 'Sign in to compete'} <ArrowRight size={16} aria-hidden="true" />
+        <Button to={user ? '/challenges/' : '/login?next=%2Fchallenges%2F'}>
+          {user ? 'Open challenges' : 'Sign in to compete'}
         </Button>
         <Button variant="outline" to="/">Back to home</Button>
       </div>
@@ -251,12 +245,11 @@ export default function Guide() {
         <header className="guide-topbar">
           <div className="guide-container guide-topbar-inner">
             <Link to="/" className="guide-wordmark" aria-label="CyberArena home">
-              <ShieldCheck size={23} aria-hidden="true" />
-              <span>Cyber<span>Arena</span></span>
+              <Logo height={28} />
             </Link>
             <div className="guide-topbar-actions">
               <ColorModeToggle compact />
-              <Button to="/login" variant="amber" size="sm">Sign in</Button>
+              <Button to="/login">Sign in</Button>
             </div>
           </div>
         </header>
@@ -264,7 +257,7 @@ export default function Guide() {
       <main className="guide-container guide-main">
         <header className="guide-intro">
           <p className="guide-eyebrow">CyberArena / Field guide</p>
-          <h1>Before your <span>first flag.</span></h1>
+          <h1>Before your first flag.</h1>
           <p>How to compete, how scoring works, and the rules that keep the event fair.</p>
         </header>
         <div className="guide-layout">

@@ -58,9 +58,10 @@
 
 .ca-profile-stats dd {
   margin: 0.25rem 0 0;
-  color: var(--ca-navy-ink);
-  font: 700 1.5rem / 1.2 var(--ca-font-heading);
-  font-variant-numeric: tabular-nums;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
 .ca-card.ca-profile-history {
@@ -80,6 +81,7 @@
   inline-size: 100%;
   border-collapse: collapse;
   table-layout: fixed;
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
 .ca-profile-history :is(th, td) {
@@ -89,9 +91,10 @@
 }
 
 .ca-profile-history thead {
-  background: var(--ca-surface-muted);
   color: var(--ca-muted);
-  font-size: var(--ca-font-size-small);
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 .ca-profile-history thead th:first-child {
@@ -104,7 +107,6 @@
 
 .ca-profile-history :is(th, td):nth-child(3) {
   text-align: end;
-  font-variant-numeric: tabular-nums;
 }
 
 .ca-profile-challenge a:focus-visible {

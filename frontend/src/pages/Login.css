@@ -18,19 +18,13 @@
   display: grid;
   gap: 1rem;
   inline-size: min(100%, 27.5rem);
-  padding: clamp(1.25rem, 6vw, 2rem);
   text-align: center;
 }
 
-.ca-login-mark {
-  display: grid;
-  place-items: center;
+.ca-login-logo {
   justify-self: center;
-  inline-size: 3.5rem;
-  block-size: 3.5rem;
-  border-radius: var(--ca-radius-card);
-  background: var(--ca-navy);
-  color: var(--ca-amber);
+  max-inline-size: 100%;
+  object-fit: contain;
 }
 
 .ca-login-card :is(h1, p) {
