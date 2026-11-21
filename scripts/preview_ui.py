@@ -4,7 +4,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tests.ui_fixture import seed
 from services.websocket import socketio
-from flask import abort, redirect, url_for
+from flask import abort, redirect, request, url_for
 from flask_login import login_user
 from models.user import User
 
@@ -25,6 +25,9 @@ if __name__ == '__main__':
             abort(404)
         login_user(User.query.filter_by(username=username).first_or_404())
         endpoint = 'admin.dashboard' if username == 'preview-admin' else 'challenges.list_challenges'
+        nxt = request.args.get('next', '')
+        if nxt.startswith('/') and not nxt.startswith('//'):
+            return redirect(nxt)
         return redirect(url_for(endpoint))
 
     print(f'Local UI preview: http://127.0.0.1:{port}', flush=True)
