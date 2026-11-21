@@ -80,6 +80,16 @@ class Challenge(db.Model):
         """Get total number of submissions"""
         return self.submissions.count()
     
+    def has_generated_flag(self, flags):
+        """Recognize a Docker flag seed while preserving explicitly configured static flags."""
+        import re
+
+        return (
+            self.docker_enabled
+            and re.fullmatch(r'[^{]*\{[0-9a-f]{48}\}', self.flag or '') is not None
+            and not any(flag.flag_label == 'Primary Flag' and flag.flag_value == self.flag for flag in flags)
+        )
+
     def check_flag(self, submitted_flag, user_id=None):
         """Check if submitted flag is correct (checks all flags for this challenge)
         
@@ -96,9 +106,10 @@ class Challenge(db.Model):
         
         # Get all flags for this challenge
         flags = ChallengeFlag.query.filter_by(challenge_id=self.id).all()
+        generated_flag = self.has_generated_flag(flags)
         
         # Check configured flags.
-        for flag in flags:
+        for flag in () if generated_flag else flags:
             if flag.check_flag(submitted_flag):
                 return flag  # Return the matching flag object
         
@@ -140,7 +151,7 @@ class Challenge(db.Model):
                 return _DynamicFlagMatch(submitted_flag, case_sens)
 
         # Legacy support: check old flag column if no flags defined
-        if not flags and self.flag:
+        if not generated_flag and not flags and self.flag:
             if self.flag_case_sensitive:
                 if submitted_flag == self.flag:
                     return True

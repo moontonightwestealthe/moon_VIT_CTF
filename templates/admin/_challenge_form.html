@@ -105,10 +105,11 @@
     <div class="ca-card">
         <h2>Flags</h2>
         <div class="row g-3 mb-3">
-            <div class="col-md-6">
+            {% set pp = per_participant if editing else false %}
+            <div class="col-md-6" id="primary-flag-field" {% if pp %}hidden{% endif %}>
                 <label for="flag">Primary flag</label>
                 <input type="text" class="flag-input" id="flag" name="flag"
-                       value="{{ challenge.flag if editing else '' }}" placeholder="flag{example}" required>
+                       value="{{ challenge.flag if editing and not pp else '' }}" placeholder="flag{example}" {% if not pp %}required{% endif %}>
             </div>
             <div class="col-md-3">
                 <label for="flag_case_sensitive">Case sensitive</label>
@@ -302,6 +303,26 @@
             <label class="form-check-label" for="docker_enabled">Enable Docker</label>
         </div>
         <div id="docker-settings" {% if not editing or not challenge.docker_enabled %}hidden{% endif %}>
+            {% set pp_checked = per_participant if editing and challenge.docker_enabled else true %}
+            <fieldset class="mb-3">
+                <legend class="ca-eyebrow">Flag type</legend>
+                <div class="form-check">
+                    <input class="form-check-input" type="radio" id="flag_type_pp" name="flag_type" value="per_participant"
+                           {% if pp_checked %}checked{% endif %} onchange="updateFlagType()">
+                    <label class="form-check-label" for="flag_type_pp">Per-participant (injected as <code>$FLAG</code>)</label>
+                </div>
+                <div class="form-check">
+                    <input class="form-check-input" type="radio" id="flag_type_static" name="flag_type" value="static"
+                           {% if not pp_checked %}checked{% endif %} onchange="updateFlagType()">
+                    <label class="form-check-label" for="flag_type_static">Static</label>
+                </div>
+                <div id="flag-prefix-field" class="mt-2" {% if not pp_checked %}hidden{% endif %}>
+                    <label for="flag_prefix">Flag prefix</label>
+                    <input type="text" class="ca-code" id="flag_prefix" name="flag_prefix" maxlength="205"
+                           value="{{ flag_prefix if editing and challenge.docker_enabled else '' }}" placeholder="CYS">
+                    <div class="form-text">Each participant gets a unique flag of the form <code>PREFIX{...}</code>. The secret is never shown.</div>
+                </div>
+            </fieldset>
             <div class="mb-3">
                 <label for="docker_image">Docker image</label>
                 <select id="docker_image" name="docker_image">
@@ -720,8 +741,18 @@ document.addEventListener('DOMContentLoaded', () => {
     const manualImage = document.getElementById('docker_image_manual');
     let dockerImagesLoaded = false;
 
+    function updateFlagType() {
+        const checked = document.querySelector('input[name="flag_type"]:checked');
+        const perParticipant = dockerEnabled.checked && checked && checked.value === 'per_participant';
+        document.getElementById('flag').required = !perParticipant;
+        document.getElementById('primary-flag-field').hidden = perParticipant;
+        document.getElementById('flag-prefix-field').hidden = !perParticipant;
+    }
+    window.updateFlagType = updateFlagType;
+
     function toggleDockerSettings() {
         dockerSettings.hidden = !dockerEnabled.checked;
+        updateFlagType();
         updateDockerImageInput();
         if (dockerEnabled.checked && !dockerImagesLoaded) loadDockerImages();
     }

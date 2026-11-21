@@ -13,9 +13,14 @@ from services import backup_paths
 from services.cache import cache_service
 from services.file_storage import file_storage
 import json
+import os
+import re
+import secrets
 from models.notification import Notification
 from services.websocket import WebSocketService
 from security_utils import CSRFProtection
+from utils.audit import log_audit_event
+from werkzeug.utils import secure_filename
 
 admin_bp = Blueprint('admin', __name__, url_prefix='/admin')
 
@@ -104,6 +109,60 @@ def manage_challenges():
     return render_template('admin/challenges.html', challenges=challenges, current_sort=sort, current_order=order)
 
 
+def _form_int(name, default, min_value=0, *, index=None):
+    if index is None:
+        raw = request.form.get(name, default)
+    else:
+        values = request.form.getlist(name)
+        raw = values[index] if index < len(values) else default
+    if raw is None or (default is None and not raw.strip()):
+        return default
+    try:
+        value = int(raw)
+        if value >= min_value:
+            return value
+    except ValueError:
+        pass
+
+    flash(f'{name.rstrip("[]").replace("_", " ").capitalize()} must be an integer of at least {min_value}.', 'error')
+    raise ValueError(name)
+
+
+def _challenge_scoring_fields():
+    return {
+        'initial_points': _form_int('initial_points', 500),
+        'minimum_points': _form_int('minimum_points', 50),
+        'decay_solves': _form_int('decay_solves', 30),
+        'max_attempts': _form_int('max_attempts', 0),
+    }
+
+
+def _new_hint_fields():
+    return [
+        (
+            content,
+            _form_int('hint_cost[]', 10, index=i),
+            _form_int('hint_order[]', i + 1, index=i),
+            _form_int('hint_requires[]', None, index=i),
+        )
+        for i, content in enumerate(request.form.getlist('hint_content[]')) if content.strip()
+    ]
+
+
+def _challenge_flag_value(per_participant, current_flag=None):
+    if not per_participant:
+        return request.form.get('flag')
+
+    prefix = request.form.get('flag_prefix', '').strip() or 'CYS'
+    if '{' in prefix or len(prefix) > 205:
+        flash('Flag prefix must be at most 205 characters and cannot contain an opening brace.', 'error')
+        raise ValueError('flag_prefix')
+    # Keep the stored seed when the prefix is unchanged so edits do not churn it.
+    if current_flag and re.fullmatch(re.escape(prefix) + r'\{[0-9a-f]{48}\}', current_flag):
+        return current_flag
+    return f'{prefix}{{{secrets.token_hex(24)}}}'
+
+
 @admin_bp.route('/challenges/create', methods=['GET', 'POST'])
 @login_required
 @admin_required
@@ -116,11 +175,19 @@ def create_challenge():
         from models.branching import ChallengeFlag
         
         data = request.form
+        docker_enabled = data.get('docker_enabled') == 'true'
+        per_participant = docker_enabled and data.get('flag_type') == 'per_participant'
+        try:
+            scoring_fields = _challenge_scoring_fields()
+            new_hints = _new_hint_fields()
+            flag_value = _challenge_flag_value(per_participant)
+        except ValueError:
+            return render_template('admin/create_challenge.html', act_system_enabled=act_system_enabled,
+                                   categories=_challenge_categories())
         
         # Only set ACT fields if ACT system is enabled
         act_value = data.get('act', 'ACT I') if act_system_enabled else None
         unlocks_act_value = (data.get('unlocks_act') if data.get('unlocks_act') else None) if act_system_enabled else None
-        docker_enabled = data.get('docker_enabled') == 'true'
         docker_image = data.get('docker_image')
         if not docker_image or docker_image == 'custom':
             docker_image = data.get('docker_image_manual')
@@ -130,13 +197,10 @@ def create_challenge():
             description=data.get('description'),
             category=data.get('category'),
             act=act_value,
-            flag=data.get('flag'),
+            flag=flag_value,
             flag_case_sensitive=data.get('flag_case_sensitive') == 'true',
             connection_info=data.get('connection_info'),
-            initial_points=int(data.get('initial_points', 500)),
-            minimum_points=int(data.get('minimum_points', 50)),
-            decay_solves=int(data.get('decay_solves', 30)),
-            max_attempts=int(data.get('max_attempts', 0)),
+            **scoring_fields,
             is_visible=data.get('is_visible') == 'true',
             is_dynamic=data.get('is_dynamic') == 'true',
             author=data.get('author'),
@@ -153,17 +217,18 @@ def create_challenge():
         db.session.flush()  # Get challenge ID
         
         # Create primary flag entry in challenge_flags table
-        primary_flag = ChallengeFlag(
-            challenge_id=challenge.id,
-            flag_value=data.get('flag'),
-            flag_label='Primary Flag',
-            is_case_sensitive=data.get('flag_case_sensitive') == 'true',
-            is_regex=data.get('is_regex') == 'true'
-        )
-        db.session.add(primary_flag)
+        if not per_participant:
+            primary_flag = ChallengeFlag(
+                challenge_id=challenge.id,
+                flag_value=flag_value,
+                flag_label='Primary Flag',
+                is_case_sensitive=data.get('flag_case_sensitive') == 'true',
+                is_regex=data.get('is_regex') == 'true'
+            )
+            db.session.add(primary_flag)
         
         # Handle additional flags
-        additional_flags = request.form.getlist('additional_flags[]')
+        additional_flags = [] if per_participant else data.getlist('additional_flags[]')
         flag_labels = request.form.getlist('flag_labels[]')
         flag_points = request.form.getlist('flag_points[]')
         flag_cases = request.form.getlist('flag_case[]')
@@ -189,38 +254,20 @@ def create_challenge():
                 db.session.add(additional_flag)
         
         # Handle hints
-        hint_contents = request.form.getlist('hint_content[]')
-        hint_costs = request.form.getlist('hint_cost[]')
-        hint_orders = request.form.getlist('hint_order[]')
-        hint_requires = request.form.getlist('hint_requires[]')
-        
         # First pass: Create hints without prerequisites
         created_hints = {}
-        for i in range(len(hint_contents)):
-            if hint_contents[i].strip():
-                order = int(hint_orders[i]) if i < len(hint_orders) else (i + 1)
-                hint = Hint(
-                    challenge_id=challenge.id,
-                    content=hint_contents[i],
-                    cost=int(hint_costs[i]) if i < len(hint_costs) else 10,
-                    order=order
-                )
-                db.session.add(hint)
-                created_hints[order] = hint
+        for content, cost, order, _ in new_hints:
+            hint = Hint(challenge_id=challenge.id, content=content, cost=cost, order=order)
+            db.session.add(hint)
+            created_hints[order] = hint
         
         # Flush to get hint IDs
         db.session.flush()
         
         # Second pass: Set prerequisites based on order
-        for i in range(len(hint_contents)):
-            if hint_contents[i].strip():
-                order = int(hint_orders[i]) if i < len(hint_orders) else (i + 1)
-                requires_order = hint_requires[i] if i < len(hint_requires) and hint_requires[i] else None
-                
-                if requires_order and requires_order.strip():
-                    requires_order = int(requires_order)
-                    if requires_order in created_hints:
-                        created_hints[order].requires_hint_id = created_hints[requires_order].id
+        for _, _, order, requires_order in new_hints:
+            if requires_order in created_hints:
+                created_hints[order].requires_hint_id = created_hints[requires_order].id
         
         # Handle file uploads
         uploaded_files = []
@@ -311,19 +358,36 @@ def edit_challenge(challenge_id):
     if request.method == 'POST':
         from models.branching import ChallengeFlag
         data = request.form
+        docker_enabled = data.get('docker_enabled') == 'true'
+        per_participant = docker_enabled and data.get('flag_type') == 'per_participant'
+        existing_hints = Hint.query.filter_by(challenge_id=challenge_id).all()
+        try:
+            scoring_fields = _challenge_scoring_fields()
+            new_hints = _new_hint_fields()
+            flag_value = _challenge_flag_value(per_participant, challenge.flag)
+            hint_updates = [
+                (
+                    hint,
+                    data[f'existing_hint_content_{hint.id}'],
+                    _form_int(f'existing_hint_cost_{hint.id}', hint.cost),
+                    _form_int(f'existing_hint_order_{hint.id}', hint.order),
+                    _form_int(f'existing_hint_requires_{hint.id}', None),
+                )
+                for hint in existing_hints if f'existing_hint_content_{hint.id}' in data
+            ]
+        except ValueError:
+            return _render_edit_challenge(challenge, act_system_enabled)
         
         challenge.name = data.get('name')
         challenge.description = data.get('description')
         challenge.category = data.get('category')
         # Only set ACT fields if ACT system is enabled
         challenge.act = data.get('act', 'ACT I') if act_system_enabled else None
-        challenge.flag = data.get('flag')
+        challenge.flag = flag_value
         challenge.flag_case_sensitive = data.get('flag_case_sensitive') == 'true'
         challenge.connection_info = data.get('connection_info')
-        challenge.initial_points = int(data.get('initial_points', 500))
-        challenge.minimum_points = int(data.get('minimum_points', 50))
-        challenge.decay_solves = int(data.get('decay_solves', 30))
-        challenge.max_attempts = int(data.get('max_attempts', 0))
+        for name, value in scoring_fields.items():
+            setattr(challenge, name, value)
         challenge.is_visible = data.get('is_visible') == 'true'
         challenge.is_dynamic = data.get('is_dynamic') == 'true'
         challenge.author = data.get('author')
@@ -331,7 +395,7 @@ def edit_challenge(challenge_id):
         challenge.unlocks_act = (data.get('unlocks_act') if data.get('unlocks_act') else None) if act_system_enabled else None
         
         # Handle Docker container settings
-        challenge.docker_enabled = data.get('docker_enabled') == 'true'
+        challenge.docker_enabled = docker_enabled
         if challenge.docker_enabled:
             docker_image_value = data.get('docker_image')
             if docker_image_value == 'custom' or not docker_image_value:
@@ -349,79 +413,35 @@ def edit_challenge(challenge_id):
 
         
         # Update primary flag in challenge_flags table
-        primary_flag = ChallengeFlag.query.filter_by(
-            challenge_id=challenge_id,
-            flag_label='Primary Flag'
-        ).first()
-        
-        if primary_flag:
-            primary_flag.flag_value = data.get('flag')
-            primary_flag.is_case_sensitive = data.get('flag_case_sensitive') == 'true'
-            primary_flag.is_regex = data.get('is_regex') == 'true'
-        else:
-            # Create primary flag if it doesn't exist
-            primary_flag = ChallengeFlag(
+        if not per_participant:
+            primary_flag = ChallengeFlag.query.filter_by(
                 challenge_id=challenge_id,
-                flag_value=data.get('flag'),
-                flag_label='Primary Flag',
-                is_case_sensitive=data.get('flag_case_sensitive') == 'true',
-                is_regex=data.get('is_regex') == 'true'
-            )
-            db.session.add(primary_flag)
+                flag_label='Primary Flag'
+            ).first()
+            if primary_flag is None:
+                primary_flag = ChallengeFlag(challenge_id=challenge_id, flag_label='Primary Flag')
+                db.session.add(primary_flag)
+            primary_flag.flag_value = flag_value
+            primary_flag.is_case_sensitive = challenge.flag_case_sensitive
+            primary_flag.is_regex = data.get('is_regex') == 'true'
         
         # Handle existing hints updates
-        existing_hints = Hint.query.filter_by(challenge_id=challenge_id).all()
-        for hint in existing_hints:
-            content_key = f'existing_hint_content_{hint.id}'
-            cost_key = f'existing_hint_cost_{hint.id}'
-            order_key = f'existing_hint_order_{hint.id}'
-            requires_key = f'existing_hint_requires_{hint.id}'
-            
-            if content_key in data:
-                hint.content = data[content_key]
-                hint.cost = int(data[cost_key])
-                hint.order = int(data[order_key])
-                
-                # Handle prerequisite
-                requires_id = data.get(requires_key)
-                if requires_id and requires_id.strip():
-                    hint.requires_hint_id = int(requires_id)
-                else:
-                    hint.requires_hint_id = None
+        for hint, content, cost, order, requires_id in hint_updates:
+            hint.content = content
+            hint.cost = cost
+            hint.order = order
+            hint.requires_hint_id = requires_id
         
         # Handle new hints
-        hint_contents = request.form.getlist('hint_content[]')
-        hint_costs = request.form.getlist('hint_cost[]')
-        hint_orders = request.form.getlist('hint_order[]')
-        hint_requires = request.form.getlist('hint_requires[]')
-        
-        # First pass: Create hints without prerequisites
-        created_hints = []
-        for i in range(len(hint_contents)):
-            if hint_contents[i].strip():
-                hint = Hint(
-                    challenge_id=challenge.id,
-                    content=hint_contents[i],
-                    cost=int(hint_costs[i]) if i < len(hint_costs) else 10,
-                    order=int(hint_orders[i]) if i < len(hint_orders) else (i + 1)
-                )
-                db.session.add(hint)
-                created_hints.append((hint, i))
-        
-        # Flush to get IDs for new hints
-        db.session.flush()
-        
-        # Second pass: Set prerequisites for new hints
-        for hint, i in created_hints:
-            requires_id = hint_requires[i] if i < len(hint_requires) and hint_requires[i] else None
-            if requires_id and requires_id.strip():
-                hint.requires_hint_id = int(requires_id)
+        for content, cost, order, requires_id in new_hints:
+            db.session.add(Hint(
+                challenge_id=challenge.id, content=content, cost=cost, order=order,
+                requires_hint_id=requires_id,
+            ))
                 
         # Handle existing additional flags updates
-        existing_flags = ChallengeFlag.query.filter(
-            ChallengeFlag.challenge_id == challenge_id,
-            ChallengeFlag.flag_label != 'Primary Flag'
-        ).all()
+        # Keep historical flag rows for solves and unlocks. Generated flags bypass them.
+        existing_flags = [] if per_participant else _additional_challenge_flags(challenge_id)
         for flag in existing_flags:
             val_key = f'existing_flag_value_{flag.id}'
             label_key = f'existing_flag_label_{flag.id}'
@@ -445,7 +465,7 @@ def edit_challenge(challenge_id):
                 flag.is_regex = data.get(regex_key) == 'true'
                 
         # Handle new additional flags
-        additional_flags = request.form.getlist('additional_flags[]')
+        additional_flags = [] if per_participant else data.getlist('additional_flags[]')
         flag_labels = request.form.getlist('flag_labels[]')
         flag_points = request.form.getlist('flag_points[]')
         flag_cases = request.form.getlist('flag_case[]')
@@ -545,7 +565,20 @@ def edit_challenge(challenge_id):
         flash(f'Challenge "{challenge.name}" updated successfully!', 'success')
         return redirect(url_for('admin.manage_challenges'))
     
-    # Get existing files and hints
+    return _render_edit_challenge(challenge, act_system_enabled)
+
+
+def _additional_challenge_flags(challenge_id):
+    from models.branching import ChallengeFlag
+
+    return ChallengeFlag.query.filter(
+        ChallengeFlag.challenge_id == challenge_id,
+        ChallengeFlag.flag_label.is_distinct_from('Primary Flag'),
+    ).all()
+
+
+def _render_edit_challenge(challenge, act_system_enabled):
+    challenge_id = challenge.id
     existing_files = ChallengeFile.query.filter_by(challenge_id=challenge_id, is_image=False).all()
     existing_images = ChallengeFile.query.filter_by(challenge_id=challenge_id, is_image=True).all()
     existing_hints = Hint.query.filter_by(challenge_id=challenge_id).order_by(Hint.order).all()
@@ -558,10 +591,12 @@ def edit_challenge(challenge_id):
     ).first()
     
     # Get existing additional flags
-    additional_flags = ChallengeFlag.query.filter(
-        ChallengeFlag.challenge_id == challenge_id,
-        ChallengeFlag.flag_label != 'Primary Flag'
-    ).all()
+    additional_flags = _additional_challenge_flags(challenge_id)
+    flag_rows = [primary_flag, *additional_flags] if primary_flag else additional_flags
+    per_participant = challenge.docker_enabled and (
+        not additional_flags or challenge.has_generated_flag(flag_rows)
+    )
+    from services.container_manager import dynamic_flag_prefix
     
     return render_template('admin/edit_challenge.html', 
                           challenge=challenge, 
@@ -571,6 +606,8 @@ def edit_challenge(challenge_id):
                           primary_flag=primary_flag,
                           additional_flags=additional_flags,
                           categories=_challenge_categories(),
+                          per_participant=per_participant,
+                          flag_prefix=dynamic_flag_prefix(challenge),
                           act_system_enabled=act_system_enabled)
 
 
@@ -839,16 +876,19 @@ def toggle_active(user_id):
 @admin_required
 def adjust_user_points(user_id):
     """Manually adjust user points by creating a solve adjustment"""
-    from models.submission import Solve
-    from models.challenge import Challenge
-    
     user = User.query.get_or_404(user_id)
     if user.is_admin:
         return jsonify(success=False, message='Admin accounts do not have a score.'), 400
 
-    data = request.get_json()
-    
-    points_delta = int(data.get('points', 0))
+    data = request.get_json(silent=True)
+    points = data.get('points', 0) if isinstance(data, dict) else None
+    if type(points) is not int and not isinstance(points, str):
+        return jsonify({'success': False, 'message': 'Points must be an integer'}), 400
+    try:
+        points_delta = int(points)
+    except ValueError:
+        return jsonify({'success': False, 'message': 'Points must be an integer'}), 400
+
     reason = data.get('reason', 'Manual adjustment by admin')
     
     if points_delta == 0:
@@ -865,6 +905,11 @@ def adjust_user_points(user_id):
     
     db.session.add(adjustment)
     db.session.commit()
+    log_audit_event(
+        user_id=current_user.id,
+        action='ADJUST_POINTS',
+        details={'target_user_id': user_id, 'points': points_delta, 'reason': reason},
+    )
     
     cache_service.invalidate_scoreboard()
     cache_service.invalidate_user(user_id)
@@ -992,19 +1037,11 @@ def manage_notifications():
 
 
 # Settings
-@admin_bp.route('/settings', methods=['GET', 'POST'])
+@admin_bp.route('/settings')
 @login_required
 @admin_required
 def settings():
     """Platform settings"""
-    from models.settings import Settings
-    
-    if request.method == 'POST':
-        # This would update configuration
-        # For now, just show success message
-        flash('Settings updated successfully!', 'success')
-        return redirect(url_for('admin.settings'))
-    
     import flask
     
     # Get CTF control settings
@@ -1030,23 +1067,29 @@ def settings():
 @admin_required
 def update_event_config():
     """Update event configuration."""
-    from models.settings import Settings
-    import os
-    from werkzeug.utils import secure_filename
-    
+    ctf_name = request.form.get('ctf_name')
+    if ctf_name is not None and not ctf_name.strip():
+        flash('CTF name is required.', 'error')
+        return redirect(url_for('admin.settings'))
+
+    logo_file = request.files.get('ctf_logo')
+    if logo_file and logo_file.filename:
+        ext = os.path.splitext(secure_filename(logo_file.filename))[1].lower()
+        if ext not in {'.png', '.jpg', '.jpeg', '.webp', '.gif'}:
+            flash('Logo must be a PNG, JPG, JPEG, WebP, or GIF image.', 'error')
+            return redirect(url_for('admin.settings'))
+
     try:
-        # Update CTF name
-        ctf_name = request.form.get('ctf_name', '').strip()
-        if ctf_name:
-            Settings.set('ctf_name', ctf_name, 'string', 'Name of the CTF event')
+        if ctf_name is not None:
+            Settings.set('ctf_name', ctf_name.strip(), 'string', 'Name of the CTF event')
 
         if 'event_subtitle' in request.form:
             event_subtitle = request.form['event_subtitle'].strip()
             Settings.set('event_subtitle', event_subtitle, 'string', 'Subtitle shown above the welcome heading')
         
         # Update CTF description
-        ctf_description = request.form.get('ctf_description', '').strip()
-        if ctf_description:
+        if 'ctf_description' in request.form:
+            ctf_description = request.form['ctf_description'].strip()
             Settings.set('ctf_description', ctf_description, 'string', 'Description of the CTF event')
         
         # Update scoreboard visibility
@@ -1073,32 +1116,13 @@ def update_event_config():
             Settings.set('decay_function', decay_function, 'string', 'Dynamic scoring decay function')
         
         # Handle logo upload
-        if 'ctf_logo' in request.files:
-            logo_file = request.files['ctf_logo']
-            if logo_file and logo_file.filename:
-                from flask import current_app
-                
-                # Use /var/uploads/logos (volume-mounted writable directory)
-                uploads_dir = current_app.config['LOGO_UPLOAD_FOLDER']
-                
-                # Create uploads directory if it doesn't exist
-                os.makedirs(uploads_dir, exist_ok=True)
-                
-                # Secure the filename
-                filename = secure_filename(logo_file.filename)
-                
-                # Add timestamp to avoid conflicts
-                from datetime import datetime
-                timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
-                name, ext = os.path.splitext(filename)
-                filename = f'ctf_logo_{timestamp}{ext}'
-                
-                # Save the file
-                filepath = os.path.join(uploads_dir, filename)
-                logo_file.save(filepath)
-                
-                # Store relative path in settings
-                Settings.set('ctf_logo', filename, 'string', 'Path to CTF logo image')
+        if logo_file and logo_file.filename:
+            uploads_dir = current_app.config['LOGO_UPLOAD_FOLDER']
+            os.makedirs(uploads_dir, exist_ok=True)
+            timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+            filename = f'ctf_logo_{timestamp}{ext}'
+            logo_file.save(os.path.join(uploads_dir, filename))
+            Settings.set('ctf_logo', filename, 'string', 'Path to CTF logo image')
         
         flash('Event configuration updated successfully!', 'success')
     except Exception as e:
@@ -1222,31 +1246,25 @@ def ctf_control():
             except pytz.UnknownTimeZoneError:
                 tz = pytz.UTC
             
-            if start_time_str:
-                try:
-                    # Parse as naive datetime (user input is in platform timezone)
-                    start_time_naive = datetime.fromisoformat(start_time_str)
-                    # Localize to platform timezone
-                    start_time_aware = tz.localize(start_time_naive)
-                    # Convert to UTC for storage
-                    start_time_utc = start_time_aware.astimezone(pytz.UTC).replace(tzinfo=None)
-                    Settings.set('ctf_start_time', start_time_utc, 'datetime', 'CTF start time')
-                    flash('CTF start time set successfully!', 'success')
-                except ValueError:
-                    flash('Invalid start time format', 'error')
-            
-            if end_time_str:
-                try:
-                    # Parse as naive datetime (user input is in platform timezone)
-                    end_time_naive = datetime.fromisoformat(end_time_str)
-                    # Localize to platform timezone
-                    end_time_aware = tz.localize(end_time_naive)
-                    # Convert to UTC for storage
-                    end_time_utc = end_time_aware.astimezone(pytz.UTC).replace(tzinfo=None)
-                    Settings.set('ctf_end_time', end_time_utc, 'datetime', 'CTF end time')
-                    flash('CTF end time set successfully!', 'success')
-                except ValueError:
-                    flash('Invalid end time format', 'error')
+            schedule = {}
+            for field, raw in (('start', start_time_str), ('end', end_time_str)):
+                if raw:
+                    try:
+                        local_time = tz.localize(datetime.fromisoformat(raw))
+                        schedule[field] = local_time.astimezone(pytz.UTC).replace(tzinfo=None)
+                    except ValueError:
+                        flash(f'Invalid {field} time format', 'error')
+                        return redirect(url_for('admin.ctf_control'))
+
+            start_time = schedule.get('start') if start_time_str else Settings.get('ctf_start_time')
+            end_time = schedule.get('end') if end_time_str else Settings.get('ctf_end_time')
+            if start_time and end_time and end_time <= start_time:
+                flash('CTF end time must be after the start time.', 'error')
+                return redirect(url_for('admin.ctf_control'))
+
+            for field, value in schedule.items():
+                Settings.set(f'ctf_{field}_time', value, 'datetime', f'CTF {field} time')
+                flash(f'CTF {field} time set successfully!', 'success')
         
         elif action == 'clear_times':
             Settings.set('ctf_start_time', None, 'datetime')
@@ -1936,6 +1954,10 @@ def create_backup():
         return jsonify({'success': False, 'error': str(e)})
 
 
+def _valid_backup_name(name):
+    return isinstance(name, str) and re.fullmatch(r'backup_[A-Za-z0-9_-]+', name) is not None
+
+
 @admin_bp.route('/backups/api/restore', methods=['POST'])
 @login_required
 @admin_required
@@ -1946,7 +1968,7 @@ def restore_backup():
     data = request.get_json()
     backup_name = data.get('backup_name')
     
-    if not backup_name or not backup_name.startswith('backup_'):
+    if not _valid_backup_name(backup_name):
         return jsonify({'success': False, 'error': 'Invalid backup name'})
     
     try:
@@ -2089,7 +2111,7 @@ def delete_backup():
     data = request.get_json()
     backup_name = data.get('backup_name')
     
-    if not backup_name or not backup_name.startswith('backup_'):
+    if not _valid_backup_name(backup_name):
         return jsonify({'success': False, 'error': 'Invalid backup name'})
     
     try:
@@ -2116,7 +2138,7 @@ def download_backup(backup_name):
     """Download a backup file"""
     from flask import send_file
     
-    if not backup_name.startswith('backup_'):
+    if not _valid_backup_name(backup_name):
         flash('Invalid backup name', 'error')
         return redirect(url_for('admin.backups'))
     
@@ -2157,18 +2179,20 @@ def upload_backup():
         if file.filename == '':
             return jsonify({'success': False, 'error': 'No file selected'})
         
-        if not file.filename.endswith('.sql.gz'):
+        filename = secure_filename(file.filename)
+        if not filename.endswith('.sql.gz'):
             return jsonify({'success': False, 'error': 'Invalid file type. Must be .sql.gz'})
         
-        backup_dir = backup_paths.backup_dir()
-        
         # Generate name if not already in backup format
-        if file.filename.startswith('backup_'):
-            backup_name = file.filename.replace('.sql.gz', '')
-        else:
+        backup_name = filename.removesuffix('.sql.gz')
+        if not backup_name.startswith('backup_'):
             timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
             backup_name = f'backup_uploaded_{timestamp}'
+
+        if not _valid_backup_name(backup_name):
+            return jsonify({'success': False, 'error': 'Invalid backup name'})
         
+        backup_dir = backup_paths.backup_dir()
         backup_file = backup_dir / f'{backup_name}.sql.gz'
         file.save(backup_file)
         
@@ -2177,7 +2201,7 @@ def upload_backup():
             'backup_name': backup_name,
             'timestamp': datetime.now().isoformat(),
             'uploaded': True,
-            'original_filename': file.filename,
+            'original_filename': filename,
             'size_mb': backup_file.stat().st_size / (1024 * 1024)
         }
         

@@ -183,7 +183,7 @@ def view_challenge(challenge_id, as_json=False):
     # Check if challenge has branching (multiple paths)
     from models.branching import ChallengeFlag, ChallengeUnlock
     challenge_flags = ChallengeFlag.query.filter_by(challenge_id=challenge_id).all()
-    has_branching = len(challenge_flags) > 1
+    has_branching = len(challenge_flags) > 1 and not challenge.has_generated_flag(challenge_flags)
     challenge_data['has_branching'] = has_branching
     
     # Get unlocked paths for this user
@@ -345,7 +345,7 @@ def submit_flag(challenge_id):
         # Check if this challenge has branching flags (allows re-submission for different paths)
         from models.branching import ChallengeFlag
         challenge_flags = ChallengeFlag.query.filter_by(challenge_id=challenge_id).all()
-        has_branching = len(challenge_flags) > 1
+        has_branching = len(challenge_flags) > 1 and not challenge.has_generated_flag(challenge_flags)
 
         # If already solved and challenge has no branching, reject submission
         if already_solved and not has_branching:
@@ -560,7 +560,7 @@ def submit_flag(challenge_id):
             # Add ACT unlock notification
             if unlocked_act:
                 response_data['unlocked_act'] = unlocked_act
-                response_data['message'] += f'{unlocked_act} has been unlocked!'
+                response_data['message'] += f' {unlocked_act} has been unlocked!'
 
             if unlocked_challenges:
                 unlocked_names = ', '.join([c['name'] for c in unlocked_challenges])
@@ -629,7 +629,13 @@ def explore_flag(challenge_id):
 
     if not challenge.is_unlocked_for_user(current_user.id):
         return jsonify({'success': False, 'message': 'Challenge not found'}), 404
-    
+
+    if not challenge.is_enabled:
+        return jsonify({
+            'success': False,
+            'message': 'This challenge is temporarily disabled. Please try again later.'
+        }), 403
+
     # Check if already solved (must be solved to explore)
     already_solved = challenge.is_solved_by_user(current_user.id)
     
@@ -641,7 +647,7 @@ def explore_flag(challenge_id):
     
     # Check if this challenge has branching flags
     challenge_flags = ChallengeFlag.query.filter_by(challenge_id=challenge_id).all()
-    has_branching = len(challenge_flags) > 1
+    has_branching = len(challenge_flags) > 1 and not challenge.has_generated_flag(challenge_flags)
     
     if not has_branching:
         return jsonify({
