@@ -176,7 +176,7 @@ def create_app(config_name=None):
             current_user.is_admin or (
                 challenge.is_enabled
                 and Settings.is_ctf_running()
-                and challenge.is_unlocked_for_user(current_user.id)
+                and challenge.is_visible_to_user(current_user.id)
             )
         ):
             abort(404)

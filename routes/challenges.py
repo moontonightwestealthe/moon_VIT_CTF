@@ -126,8 +126,10 @@ def view_challenge(challenge_id, as_json=False):
         page = arena_page()
         if page is not None:
             return page
-    elif not current_user.is_admin and Settings.get_ctf_status() != 'running':
-        return jsonify(success=False, message='The event is currently unavailable.'), 403
+    if not current_user.is_admin and not Settings.is_ctf_running():
+        if as_json:
+            return jsonify(success=False, message='The event is currently unavailable.'), 403
+        return redirect(url_for('challenges.list_challenges'))
     
     # Check if challenge is enabled
     if not current_user.is_admin and not challenge.is_enabled:
@@ -139,7 +141,7 @@ def view_challenge(challenge_id, as_json=False):
     # Check if challenge is unlocked for this specific user
     # This handles both visible challenges and hidden/prerequisite/flag-unlocked challenges
     if not current_user.is_admin:
-        if not challenge.is_unlocked_for_user(current_user.id):
+        if not challenge.is_visible_to_user(current_user.id):
             if as_json:
                 return jsonify(success=False, message='Challenge not found'), 404
             flash('Challenge not found', 'error')
@@ -308,7 +310,7 @@ def submit_flag(challenge_id):
     
     # Check if challenge is unlocked for this specific user
     if not current_user.is_admin:
-        if not challenge.is_unlocked_for_user(current_user.id):
+        if not challenge.is_visible_to_user(current_user.id):
             return jsonify({'success': False, 'message': 'Challenge not found'}), 404
     
     # Check if challenge is enabled
@@ -627,7 +629,7 @@ def explore_flag(challenge_id):
     if current_user.is_admin:
         return _test_admin_flag(challenge, request.form.get('flag', '').strip())
 
-    if not challenge.is_unlocked_for_user(current_user.id):
+    if not challenge.is_visible_to_user(current_user.id):
         return jsonify({'success': False, 'message': 'Challenge not found'}), 404
 
     if not challenge.is_enabled:
