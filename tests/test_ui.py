@@ -21,9 +21,12 @@ class UIFlows(unittest.TestCase):
             session['_fresh'] = True
 
     def test_public_pages_and_assets(self):
-        for path in ['/', '/login', '/about', '/api/session', '/static/js/theme.js', '/static/js/app.js', '/static/js/notifications.js', '/static/js/scoreboard.js', '/static/css/design.css', '/static/images/cyscom-logo.webp', '/static/vendor/bootstrap.min.css']:
+        for path in ['/', '/login', '/guide', '/api/session', '/static/js/theme.js', '/static/js/app.js', '/static/js/notifications.js', '/static/js/scoreboard.js', '/static/css/design.css', '/static/images/cyscom-logo.webp', '/static/vendor/bootstrap.min.css']:
             with self.subTest(path=path):
                 self.assertEqual(self.client.get(path).status_code, 200)
+        about = self.client.get('/about')
+        self.assertEqual(about.status_code, 301)
+        self.assertEqual(about.headers['Location'], '/guide')
         error_response = self.client.get('/requirements')
         self.assertEqual(error_response.status_code, 404)
         error_page = error_response.text
@@ -40,7 +43,7 @@ class UIFlows(unittest.TestCase):
 
     def test_player_pages(self):
         self.login()
-        for path in ['/', '/challenges/', '/challenges/1', '/profile', '/challenges/api/catalog', '/challenges/1/api', '/scoreboard/', '/api/notifications']:
+        for path in ['/', '/guide', '/challenges/', '/challenges/1', '/profile', '/challenges/api/catalog', '/challenges/1/api', '/scoreboard/', '/api/notifications']:
             with self.subTest(path=path):
                 response = self.client.get(path, follow_redirects=True)
                 self.assertEqual(response.status_code, 200, response.text[:200])

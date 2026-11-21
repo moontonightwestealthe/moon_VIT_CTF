@@ -7,6 +7,7 @@ import Landing from './pages/Landing';
 import Login from './pages/Login';
 import Challenges from './pages/Challenges';
 import ChallengeDetail from './pages/ChallengeDetail';
+import Guide from './pages/Guide';
 import NavBar from './components/NavBar';
 import Leaderboard from './pages/Leaderboard';
 import Profile from './pages/Profile';
@@ -93,6 +94,7 @@ export default function App() {
           {UiKit && <Route path="/ui-kit" element={<Suspense><UiKit /></Suspense>} />}
           <Route path="/" element={<Landing />} />
           <Route path="/login" element={<Login />} />
+          <Route path="/guide" element={<Guide />} />
           <Route path="/challenges" element={<ProtectedRoute><Challenges /></ProtectedRoute>} />
           <Route path="/challenges/:id" element={<ProtectedRoute><ChallengeDetail /></ProtectedRoute>} />
           <Route path="/scoreboard" element={<ProtectedRoute><Leaderboard /></ProtectedRoute>} />
