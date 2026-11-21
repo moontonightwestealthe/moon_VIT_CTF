@@ -46,7 +46,7 @@ export default function FlagSubmit({ challenge, isAdmin, explore, onSubmit }) {
             spellCheck={false}
             placeholder={`${challenge.flag_prefix || 'flag'}{...}`}
           />
-          <Button variant="amber" type="submit" disabled={pending}>
+          <Button variant="primary" type="submit" disabled={pending}>
             {pending ? 'Checking…' : 'Submit flag'}
           </Button>
         </div>
@@ -59,7 +59,7 @@ export default function FlagSubmit({ challenge, isAdmin, explore, onSubmit }) {
       </form>
       <div className="challenge-flag-result" aria-live="polite" aria-atomic="true">
         {result && (
-          <Banner tone={result.success ? 'success' : 'danger'} role="none">
+          <Banner tone={result.success ? 'neutral' : 'danger'} role="none">
             {result.message}{result.first_blood && ' First blood!'}
           </Banner>
         )}

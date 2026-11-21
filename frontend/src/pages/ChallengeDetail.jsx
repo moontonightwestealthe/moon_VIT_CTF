@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, Clock, Download, TriangleAlert } from 'lucide-react';
+import { Check, Download, TriangleAlert } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { apiClient } from '../api/client';
 import FlagSubmit from '../components/FlagSubmit';
@@ -9,11 +9,9 @@ import { Banner, Breadcrumbs, Button, Card, Chip, EmptyState } from '../componen
 import { useAuth } from '../context/AuthContext';
 import { useInstances } from '../context/InstancesContext';
 import { useProgress } from '../context/ProgressContext';
-import { getCategoryIcon } from '../lib/categories';
 import './ChallengeDetail.css';
 
 const challengesCrumb = { label: 'Challenges', to: '/challenges/' };
-const difficultyTones = { easy: 'success', medium: 'warning', hard: 'danger' };
 
 function ChallengeHeader({ challenge, files, images }) {
   const { name, category, difficulty, points, description, author, connection_info: connection } = challenge;
@@ -21,9 +19,9 @@ function ChallengeHeader({ challenge, files, images }) {
   return (
     <Card as="header">
       <div className="challenge-chips">
-        {category && <Chip tone="info" icon={getCategoryIcon(category)}>{category}</Chip>}
-        {difficulty && <Chip tone={difficultyTones[difficulty.toLowerCase()]}>{difficulty.toUpperCase()}</Chip>}
-        <Chip tone="amber">{points} pts</Chip>
+        {category && <Chip>{category}</Chip>}
+        {difficulty && <Chip>{difficulty.toUpperCase()}</Chip>}
+        <span className="challenge-muted">{points} points</span>
       </div>
       <h1>{name}</h1>
       {description && <p className="challenge-description">{description}</p>}
@@ -56,7 +54,7 @@ function ChallengeHeader({ challenge, files, images }) {
                 download
                 aria-label={`Download ${file.original_filename}`}
               >
-                <Download size={16} aria-hidden="true" />
+                <Download size={16} strokeWidth={1.5} aria-hidden="true" />
               </Button>
             </li>
           ))}
@@ -82,7 +80,7 @@ function ChallengeStats({ challenge }) {
         </div>
         <div className="challenge-first-blood">
           <dt>First blood</dt>
-          <dd className={firstBlood ? undefined : 'challenge-danger'}>{firstBlood || 'Unclaimed — be the first'}</dd>
+          <dd>{firstBlood || <em>Unclaimed — be the first</em>}</dd>
         </div>
       </dl>
     </Card>
@@ -173,7 +171,7 @@ function ChallengeDetailContent({ id }) {
         <Banner tone="danger" icon={TriangleAlert} title="Could not load challenge">{loadError}</Banner>
       ) : !challenge ? (
         <Card as="div">
-          <EmptyState title="Loading challenge…" icon={Clock} role="status" />
+          <EmptyState title="Loading challenge…" role="status" />
         </Card>
       ) : (
         <div className="challenge-detail-grid">
@@ -185,12 +183,12 @@ function ChallengeDetailContent({ id }) {
               {solved && (
                 <Card
                   className="challenge-solved"
-                  title="Solved"
-                  actions={firstBlood ? <Chip tone="amber" icon={Check}>First blood</Chip> : undefined}
+                  title={<><Check size={16} strokeWidth={1.5} aria-hidden="true" /> Solved</>}
+                  actions={firstBlood ? <Chip>First blood</Chip> : undefined}
                 >
                   <p>{solve?.points_earned ?? solveResult?.points ?? challenge.points} points earned</p>
                   {solveResult && (
-                    <Banner tone="success" role="none">
+                    <Banner role="none">
                       {solveResult.message}{solveResult.first_blood && ' First blood!'}
                     </Banner>
                   )}
