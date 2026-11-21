@@ -1,21 +1,19 @@
 {% extends "base.html" %}
-
-{% block title %}Submissions Log - Admin{% endblock %}
+{% from 'admin/_macros.html' import page_header, tag, empty_state %}
+{% block title %}Submissions - Admin - {{ ctf_name }}{% endblock %}
 
 {% block content %}
 <div class="ca-shell">
 {% include 'admin/_sidebar.html' %}
-<div class="submissions-panel">
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <h2>Submissions Log</h2>
-        <span class="badge bg-secondary fs-6">{{ submissions.total }} total</span>
-    </div>
-
-    <!-- Filters -->
-    <form method="GET" class="submissions-filters mb-4">
-        <div class="col-md-3">
+<div class="ca-dashboard submissions-panel">
+    {% call page_header('Submissions', submissions.total ~ ' total') %}
+    <a href="{{ url_for('admin.export_submissions', **request.args) }}" class="ca-btn ca-btn--outline">Export CSV</a>
+    {% endcall %}
+    <section class="ca-card" aria-label="Submission log">
+    <form method="GET" class="ca-toolbar ca-form mb-4">
+        <div>
             <label for="filter-challenge_id" class="form-label">Challenge</label><select id="filter-challenge_id" name="challenge_id" class="form-select">
-                <option value="">All Challenges</option>
+                <option value="">All challenges</option>
                 {% for c in challenges %}
                 <option value="{{ c.id }}" {% if request.args.get('challenge_id')|int == c.id %}selected{% endif %}>
                     {{ c.name }}
@@ -23,38 +21,33 @@
                 {% endfor %}
             </select>
         </div>
-        <div class="col-md-2">
+        <div>
             <label for="filter-user_id" class="form-label">User</label><select id="filter-user_id" name="user_id" class="form-select">
-                <option value="">All Users</option>
+                <option value="">All users</option>
                 {% for u in users %}
                 <option value="{{ u.id }}" {% if request.args.get('user_id')|int == u.id %}selected{% endif %}>
-                    {{ u.username }}
+                    {{ u.username }}{{ ' (Admin)' if u.is_admin else '' }}
                 </option>
                 {% endfor %}
             </select>
         </div>
-        <div class="col-md-2">
+        <div>
             <label for="filter-correct_only" class="form-label">Result</label><select id="filter-correct_only" name="correct_only" class="form-select">
                 <option value="">All</option>
-                <option value="1" {% if request.args.get('correct_only') == '1' %}selected{% endif %}>Correct Only</option>
-                <option value="0" {% if request.args.get('correct_only') == '0' %}selected{% endif %}>Wrong Only</option>
+                <option value="1" {% if request.args.get('correct_only') == '1' %}selected{% endif %}>Correct</option>
+                <option value="0" {% if request.args.get('correct_only') == '0' %}selected{% endif %}>Incorrect</option>
             </select>
         </div>
         <div><label for="challenge-type-filter" class="form-label">Challenge type</label><select id="challenge-type-filter" name="challenge_type" class="form-select"><option value="">All challenge types</option><option value="dynamic" {% if request.args.get('challenge_type') == 'dynamic' %}selected{% endif %}>Dynamic</option><option value="static" {% if request.args.get('challenge_type') == 'static' %}selected{% endif %}>Static</option></select></div>
-        <div class="col-md-2">
-            <button type="submit" class="btn btn-primary w-100">Filter</button>
-        </div>
-        <div class="col-md-1">
-            <a href="{{ url_for('admin.submissions') }}" class="btn btn-outline-secondary w-100">Reset</a>
-        </div>
-        <div class="col-md-2">
-            <a href="{{ url_for('admin.export_submissions', **request.args) }}" class="btn btn-success w-100">Export CSV</a>
+        <div class="align-self-end ca-toolbar">
+            <button type="submit" class="ca-btn ca-btn--primary">Filter</button>
+            <a href="{{ url_for('admin.submissions') }}" class="ca-btn ca-btn--ghost">Reset</a>
         </div>
     </form>
 
     <!-- Table -->
     <div class="table-responsive">
-        <table class="table table-hover table-sm align-middle">
+        <table class="ca-table">
             <thead>
                 <tr>
                     <th>#</th>
@@ -62,8 +55,8 @@
                     <th>User</th>
                     <th>Challenge</th>
                     <th>Type</th>
-                    <th>Flag Submitted</th>
-                    <th>IP Address</th>
+                    <th>Flag submitted</th>
+                    <th>IP address</th>
                     <th>Result</th>
                 </tr>
             </thead>
@@ -72,26 +65,22 @@
                 <tr>
                     <td class="text-muted small">{{ s.id }}</td>
                     <td class="small text-nowrap">{{ s.submitted_at|format_datetime('%Y-%m-%d %H:%M:%S') if s.submitted_at else '-' }}</td>
-                    <td>{{ s.user.username if s.user else s.user_id }}</td>
+                    <td>{{ s.user.username if s.user else s.user_id }}{{ ' (Admin)' if s.user and s.user.is_admin else '' }}</td>
                     <td>{{ s.challenge.name if s.challenge else s.challenge_id }}</td>
                     <td>{% if s.challenge %}{% with challenge=s.challenge %}{% include 'components/challenge_type.html' %}{% endwith %}{% else %}&mdash;{% endif %}</td>
                     <td>
-                        <code class="small text-break" style="max-width:300px;display:inline-block;">
-                            {{ s.submitted_flag[:80] }}{{ '…' if s.submitted_flag|length > 80 }}
+                        <code class="small text-break">
+                            {{ s.submitted_flag[:80] }}{{ "…" if s.submitted_flag|length > 80 }}
                         </code>
                     </td>
-                    <td class="small font-monospace">{{ s.ip_address or '-' }}</td>
+                    <td class="small">{{ s.ip_address or '-' }}</td>
                     <td>
-                        {% if s.is_correct %}
-                        <span class="badge bg-success">Correct</span>
-                        {% else %}
-                        <span class="badge bg-danger">Wrong</span>
-                        {% endif %}
+                        {{ tag('Correct' if s.is_correct else 'Incorrect', 'primary' if s.is_correct else 'neutral') }}
                     </td>
                 </tr>
                 {% else %}
                 <tr>
-                    <td colspan="9" class="text-center text-muted py-4">No submissions found.</td>
+                    <td colspan="8">{{ empty_state("No submissions found") }}</td>
                 </tr>
                 {% endfor %}
             </tbody>
@@ -127,3 +116,4 @@
 </div>
 </div>
 {% endblock %}
+
