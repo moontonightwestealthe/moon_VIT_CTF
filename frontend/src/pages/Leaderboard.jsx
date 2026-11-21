@@ -1,69 +1,199 @@
-import { useCallback, useEffect, useState } from 'react';
-import TerminalPanel from '../components/TerminalPanel';
-import GlitchLogo from '../components/GlitchLogo';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { RefreshCw } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { apiClient } from '../api/client';
 import { live } from '../api/live';
+import { Avatar, Banner, Button, Card, Chip, Select } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
+import './Leaderboard.css';
+
+const refreshEvents = ['scoreboard_update', 'scoreboard_freeze', 'scoreboard_visibility', 'connect'];
+const updatedTime = new Intl.DateTimeFormat('en-US', {
+  hour: 'numeric',
+  minute: '2-digit',
+  second: '2-digit',
+  hour12: true,
+});
+
+function YourStanding({ row }) {
+  return (
+    <section className="leaderboard-standing">
+      <div className="leaderboard-standing-person">
+        <span className="leaderboard-standing-rank">#{row.rank}</span>
+        <div>
+          <h2>Your standing</h2>
+          <strong>{row.display_name ?? row.name}</strong>
+        </div>
+      </div>
+      <dl className="leaderboard-standing-stats">
+        <div><dt>Score</dt><dd>{row.score}</dd></div>
+        <div><dt>Solves</dt><dd>{row.solves}</dd></div>
+        <div><dt>First bloods</dt><dd>{row.first_bloods}</dd></div>
+      </dl>
+    </section>
+  );
+}
+
+function RankBadge({ rank }) {
+  return <span className="leaderboard-rank" data-rank={rank}>{rank}</span>;
+}
 
 function StandingsTable({ rows, userId }) {
-  return <div className="arena-table-wrap"><table className="arena-table">
-    <thead><tr><th scope="col">Rank</th><th scope="col">Participant</th><th scope="col">Score</th><th scope="col">Solves</th><th scope="col">First bloods</th></tr></thead>
-    <tbody>{rows.map(row => <tr key={row.id} className={row.id === userId ? 'arena-own-row' : ''}>
-      <td>{row.rank}</td><td>{row.name}{row.id === userId && ' (you)'}{row.affiliation && <small>{row.affiliation}</small>}</td>
-      <td>{row.score}</td><td>{row.solves}</td><td>{row.first_bloods}</td>
-    </tr>)}</tbody>
-  </table></div>;
+  return (
+    <div className="leaderboard-table-scroll" tabIndex={0} role="region" aria-label="Standings table">
+      <table className="leaderboard-table">
+        <caption className="sr-only">Individual standings</caption>
+        <thead>
+          <tr>
+            <th scope="col">Rank</th>
+            <th scope="col">Participant</th>
+            <th scope="col" className="leaderboard-score">Score</th>
+            <th scope="col" className="leaderboard-number">Solves</th>
+            <th scope="col" className="leaderboard-number">First bloods</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(row => {
+            const name = row.display_name ?? row.name;
+            // Older rows use name for the username, which is already the primary label.
+            const username = row.username ?? (row.display_name == null ? null : row.name);
+            const details = [username, row.reg_no].filter(Boolean).join(' · ');
+            const isCurrentUser = row.id === userId;
+
+            return (
+              <tr key={row.id} className={isCurrentUser ? 'leaderboard-own-row' : undefined}>
+                <td><RankBadge rank={row.rank} /></td>
+                <th scope="row">
+                  <div className="leaderboard-participant">
+                    <Avatar name={name} />
+                    <div>
+                      <div className="leaderboard-participant-name">
+                        <span>{name}</span>
+                        {isCurrentUser && <Chip tone="primary">You</Chip>}
+                      </div>
+                      {details && <small>{details}</small>}
+                    </div>
+                  </div>
+                </th>
+                <td className="leaderboard-score">{row.score}</td>
+                <td className="leaderboard-number">{row.solves}</td>
+                <td className="leaderboard-number">{row.first_bloods}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
 }
 
 export default function Leaderboard() {
-  const { user } = useAuth();
+  const { session, user } = useAuth();
   const [standings, setStandings] = useState(null);
   const [error, setError] = useState('');
   const [view, setView] = useState('top');
   const [updated, setUpdated] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const activeRequest = useRef(null);
 
-  const load = useCallback(signal => apiClient.get('/scoreboard/api/view', { signal })
-    .then(data => { setStandings(data); setError(''); setUpdated(new Date()); })
-    .catch(err => { if (err.name !== 'AbortError') setError(err.message); }), []);
+  const load = useCallback(() => {
+    activeRequest.current?.abort();
+    const controller = new AbortController();
+    activeRequest.current = controller;
+    const { signal } = controller;
+
+    return apiClient.get('/scoreboard/api/view', { signal })
+      .then(data => {
+        if (signal.aborted) return;
+        setStandings(data);
+        setError('');
+        setUpdated(new Date());
+      })
+      .catch(err => {
+        if (!signal.aborted && err.name !== 'AbortError') setError(err.message);
+      })
+      .finally(() => {
+        if (!signal.aborted) {
+          activeRequest.current = null;
+          setLoading(false);
+        }
+      });
+  }, []);
+
+  const refresh = useCallback(() => {
+    setLoading(true);
+    void load();
+  }, [load]);
 
   useEffect(() => {
-    const controller = new AbortController();
-    const refresh = () => load(controller.signal);
-    const events = ['scoreboard_update', 'scoreboard_freeze', 'scoreboard_visibility', 'connect'];
-    events.forEach(event => live.on(event, refresh));
-    refresh();
+    document.title = 'CyberArena | Leaderboard';
+    refreshEvents.forEach(event => live.on(event, refresh));
+    void load();
     const timer = setInterval(refresh, 30000);
     return () => {
       clearInterval(timer);
-      events.forEach(event => live.off(event, refresh));
-      controller.abort();
+      refreshEvents.forEach(event => live.off(event, refresh));
+      activeRequest.current?.abort();
     };
-  }, [load]);
+  }, [load, refresh]);
 
-  const rows = view === 'nearby' ? standings?.nearby : standings?.rows;
+  const canShowStandings = standings?.visible && (standings.started || user.is_admin);
+  const rows = canShowStandings ? (view === 'nearby' ? standings.nearby : standings.rows) ?? [] : [];
+  const me = standings?.me === undefined
+    ? standings?.rows?.find(row => row.id === user.id) ?? standings?.nearby?.find(row => row.id === user.id)
+    : standings.me;
 
   return (
-    <main className="arena-page">
-      <GlitchLogo text="LIVE" highlight="LEADERBOARD" size="large" />
-      <TerminalPanel title="INDIVIDUAL STANDINGS">
-        <div className="arena-actions">
-          <label>Standings view <select className="field" value={view} onChange={event => setView(event.target.value)}>
+    <main className="leaderboard-page" data-custom-background={session?.event?.background_css ? true : undefined}>
+      <header className="leaderboard-header">
+        <div>
+          <h1>Leaderboard</h1>
+          <p>See how you compare with everyone taking part.</p>
+        </div>
+        <div className="leaderboard-controls">
+          <Select label="Show" value={view} onChange={event => setView(event.target.value)}>
             <option value="top">Top 100</option>
             <option value="nearby">Near my rank</option>
-          </select></label>
-          <button className="btn btn-ghost" onClick={() => load()}>Refresh</button>
-          {updated && <small>Updated {updated.toLocaleTimeString()}</small>}
+          </Select>
+          <Button variant="outline" onClick={refresh}>
+            <RefreshCw size={16} className={loading ? 'leaderboard-refreshing' : undefined} aria-hidden="true" />
+            Refresh
+          </Button>
         </div>
-        {error && <p className="error" role="alert">{error}</p>}
-        {!standings && !error && <p role="status">Loading standings…</p>}
-        {standings && <>
-          {!standings.visible && <p>Standings are currently hidden.</p>}
-          {!standings.started && <p>The event has not started.</p>}
-          {standings.frozen_at && <p>Standings frozen since {new Date(standings.frozen_at).toLocaleString()}{user.is_admin && ' · Admins see live scores'}</p>}
-          {!!rows.length && <StandingsTable rows={rows} userId={user.id} />}
-          {standings.visible && (standings.started || user.is_admin) && !rows.length && <p>No scores in this view.</p>}
-        </>}
-      </TerminalPanel>
+      </header>
+
+      {canShowStandings && !user.is_admin && me && <YourStanding row={me} />}
+
+      <Card
+        className="leaderboard-card"
+        title="Individual standings"
+        actions={updated && (
+          <small className="leaderboard-updated">
+            Updated <time dateTime={updated.toISOString()}>{updatedTime.format(updated).toLowerCase()}</time>
+          </small>
+        )}
+      >
+        <div className="leaderboard-notices">
+          {error && <Banner tone="danger">{error}</Banner>}
+          {!standings && loading && <p role="status">Loading standings…</p>}
+          {standings && !standings.visible && <Banner>Standings are currently hidden.</Banner>}
+          {standings && !standings.started && <Banner>The event has not started.</Banner>}
+          {standings?.frozen_at && (
+            <Banner tone="info">
+              Standings frozen since {new Date(standings.frozen_at).toLocaleString()}
+              {user.is_admin && ' · Admins see live scores'}
+            </Banner>
+          )}
+          {canShowStandings && rows.length === 0 && <p role="status">No scores in this view.</p>}
+        </div>
+        {rows.length > 0 && <StandingsTable rows={rows} userId={user.id} />}
+        {rows.length > 0 && rows.every(row => row.score === 0) && (
+          <footer className="leaderboard-zero-scores">
+            <strong>Everyone starts at zero</strong>
+            <p>Solve a challenge to climb the board. <Link to="/challenges/">Browse challenges</Link></p>
+          </footer>
+        )}
+      </Card>
     </main>
   );
 }
