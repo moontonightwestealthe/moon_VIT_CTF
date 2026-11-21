@@ -12,7 +12,7 @@
             {% else %}
             <a href="{{ url_for('auth.login') }}" class="btn btn-primary">Sign in to compete <i class="bi bi-arrow-up-right" aria-hidden="true"></i></a>
             {% endif %}
-            <a href="{{ url_for('about') }}#how-to-play" class="home-guide-link">How to play <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+            <a href="{{ url_for('guide', _anchor='how-to-play') }}" class="home-guide-link">How to play <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
         </div>
     </div>
     <aside class="competition-desk" aria-labelledby="competition-desk-title">
@@ -40,7 +40,7 @@
         {% if current_user.is_authenticated and (scoreboard_visible or current_user.is_admin) %}
         <article class="action-panel"><div class="action-index"><span>03 / Standings</span><i class="bi bi-list-ol" aria-hidden="true"></i></div><h3>Follow the<br>competition.</h3><p>See the current rankings, points, and solves. The leaderboard updates as the competition progresses.</p><a class="btn btn-outline-primary" href="{{ url_for('scoreboard.view_scoreboard') }}">View leaderboard <i class="bi bi-arrow-right" aria-hidden="true"></i></a></article>
         {% else %}
-        <article class="action-panel"><div class="action-index"><span>03 / Event guide</span><i class="bi bi-book" aria-hidden="true"></i></div><h3>Know the format.<br>Be ready.</h3><p>Read how submissions, scoring, and event rules work before attempting your next challenge.</p><a class="btn btn-outline-primary" href="{{ url_for('about') }}">Open the guide <i class="bi bi-arrow-right" aria-hidden="true"></i></a></article>
+        <article class="action-panel"><div class="action-index"><span>03 / Event guide</span><i class="bi bi-book" aria-hidden="true"></i></div><h3>Know the format.<br>Be ready.</h3><p>Read how submissions, scoring, and event rules work before attempting your next challenge.</p><a class="btn btn-outline-primary" href="{{ url_for('guide') }}">Open the guide <i class="bi bi-arrow-right" aria-hidden="true"></i></a></article>
         {% endif %}
     </div>
 </div>

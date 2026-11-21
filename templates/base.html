@@ -67,6 +67,11 @@
                     </li>
                     {% endif %}
                     {% endif %}
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('guide') }}"{% if request.endpoint == 'guide' %} aria-current="page"{% endif %}>
+                            <i class="bi bi-book" aria-hidden="true"></i> Guide
+                        </a>
+                    </li>
                 </ul>
                 <ul class="navbar-nav">
                     {% if current_user.is_authenticated %}

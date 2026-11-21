@@ -118,9 +118,15 @@ def create_app(config_name=None):
         from models.settings import Settings
         return app.json.response(started=Settings.is_ctf_started())
 
-    @app.route('/about')
+    @app.get('/about')
     def about():
-        """About page"""
+        return redirect(url_for('guide'), code=301)
+
+    @app.get('/guide')
+    def guide():
+        page = arena_page()
+        if page is not None:
+            return page
         from models.settings import Settings
         act_system_enabled = Settings.get('act_system_enabled', default=False, type='bool')
         return render_template('about.html', act_system_enabled=act_system_enabled)
