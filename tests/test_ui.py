@@ -65,8 +65,6 @@ class UIFlows(unittest.TestCase):
         self.assertTrue(response.json['success'], response.json)
         response = self.client.post('/challenges/1/submit', data={'flag': 'incorrect'}, headers=headers)
         self.assertFalse(response.json['success'])
-        from services.cache import cache_service
-        cache_service.redis_client.delete('solve_lock:1:2')
         response = self.client.post('/challenges/1/submit', data={'flag': 'CYSCOM{local_preview}'}, headers=headers)
         self.assertTrue(response.json['success'], response.json)
         self.assertEqual(self.client.get('/scoreboard/api/data').json[0]['score'], 100)

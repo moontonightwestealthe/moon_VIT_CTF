@@ -33,7 +33,7 @@ class ScoringService:
         from models.settings import Settings
         
         if decay_function is None:
-            decay_function = Settings.get('decay_function', 'string')
+            decay_function = Settings.get('decay_function')
         if not decay_function:
             decay_function = current_app.config.get('DECAY_FUNCTION', 'logarithmic')
         
@@ -80,7 +80,7 @@ class ScoringService:
         for solve in solves:
             if solve.challenge_id is not None:
                 counts[solve.challenge_id] += 1
-        decay = Settings.get('decay_function', 'string')
+        decay = Settings.get('decay_function')
         bonus = Settings.get('first_blood_bonus', 0, type='int')
         values = {cid: ScoringService.calculate_dynamic_points(c, counts[cid], decay)
                   for cid, c in challenges.items() if c.is_dynamic}
