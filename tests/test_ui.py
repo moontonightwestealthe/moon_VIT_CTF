@@ -147,7 +147,9 @@ class UIFlows(unittest.TestCase):
         from io import BytesIO
         from tempfile import TemporaryDirectory
         self.login(admin=True)
+        token = self.token('/admin/settings')
         response = self.client.post('/admin/settings/background-theme', data={
+            'csrf_token': token,
             'site_theme': 'forest',
             'custom_background_enabled': 'on',
             'custom_background_css': 'body { background-color: var(--canvas); }',
@@ -168,6 +170,7 @@ class UIFlows(unittest.TestCase):
             app.config['LOGO_UPLOAD_FOLDER'] = folder
             try:
                 response = self.client.post('/admin/settings/event-config', data={
+                    'csrf_token': token,
                     'ctf_name': 'Local event', 'scoreboard_visible': 'on',
                     'ctf_logo': (BytesIO(b'local-logo-content'), 'logo.png'),
                 }, content_type='multipart/form-data', follow_redirects=True)

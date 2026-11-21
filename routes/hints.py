@@ -132,6 +132,7 @@ def admin_list_hints(challenge_id):
 
 @hints_bp.route('/admin/challenge/<int:challenge_id>/hints', methods=['POST'])
 @login_required
+@CSRFProtection.csrf_protect()
 def admin_create_hint(challenge_id):
     """Create a new hint (admin only)"""
     if not current_user.is_admin:
@@ -169,6 +170,7 @@ def admin_create_hint(challenge_id):
 
 @hints_bp.route('/admin/hints/<int:hint_id>', methods=['PUT', 'DELETE'])
 @login_required
+@CSRFProtection.csrf_protect()
 def admin_manage_hint(hint_id):
     """Update or delete a hint (admin only)"""
     if not current_user.is_admin:

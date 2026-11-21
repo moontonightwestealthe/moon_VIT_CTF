@@ -66,6 +66,7 @@ def mark_notification_read(notif_id):
 
 @notifications_bp.route('/notifications/<int:notif_id>/delete', methods=['POST'])
 @login_required
+@CSRFProtection.csrf_protect()
 def delete_notification(notif_id):
     """Allow admins to delete notifications and notify clients"""
     if not current_user.is_admin:
