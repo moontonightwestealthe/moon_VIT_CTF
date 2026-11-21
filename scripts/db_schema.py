@@ -1,16 +1,27 @@
 """
-Database schema helpers for ensuring required columns and default DockerSettings.
-
-This module exposes a single function `ensure_docker_schema` which must be
-called with an active Flask application context (so `models.db` is configured).
-The function is idempotent and safe to call at app startup.
+Idempotent startup schema helpers for use in a Flask application context.
 """
 import logging
-from sqlalchemy import text
+from sqlalchemy import inspect, text
+from sqlalchemy.schema import CreateColumn
 from models import db
 from models.settings import DockerSettings
+from models.user import User
 
 logger = logging.getLogger(__name__)
+
+
+def ensure_user_profile_schema():
+    """Add profile fields and the case-insensitive unique name index to existing users."""
+    table = User.__table__
+    with db.engine.begin() as conn:
+        columns = {column['name'] for column in inspect(conn).get_columns(table.name)}
+        for name in ('display_name', 'avatar_filename'):
+            if name not in columns:
+                definition = CreateColumn(table.c[name]).compile(dialect=conn.dialect)
+                conn.execute(text(f'ALTER TABLE users ADD COLUMN {definition}'))
+        index = next(index for index in table.indexes if index.columns.keys() == ['display_name'])
+        index.create(conn, checkfirst=True)
 
 
 def ensure_docker_schema():
@@ -34,6 +45,7 @@ def ensure_docker_schema():
     ]
     
     db.create_all()
+    ensure_user_profile_schema()
 
     from scripts.individual_schema import ensure_individual_schema
     ensure_individual_schema()

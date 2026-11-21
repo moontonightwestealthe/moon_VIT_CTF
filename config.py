@@ -88,6 +88,9 @@ class Config:
     UPLOAD_FOLDER = os.getenv('UPLOAD_FOLDER', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'uploads'))
     BACKUP_FOLDER = os.getenv('BACKUP_FOLDER', os.path.join(os.path.dirname(os.path.abspath(UPLOAD_FOLDER)), 'backups'))
     LOGO_UPLOAD_FOLDER = os.getenv('LOGO_UPLOAD_FOLDER', os.path.join(UPLOAD_FOLDER, 'logos'))
+    AVATAR_UPLOAD_FOLDER = os.getenv(
+        'AVATAR_UPLOAD_FOLDER', os.path.join(os.path.dirname(os.path.abspath(LOGO_UPLOAD_FOLDER)), 'avatars'))
+    AVATAR_MAX_BYTES = 2 * 1024 ** 2
     DEFAULT_MAX_CONTENT_LENGTH = int(os.getenv('MAX_UPLOAD_SIZE', 50 * 1024 * 1024))
     ALLOWED_EXTENSIONS = {'txt', 'pdf', 'png', 'jpg', 'jpeg', 'gif', 'zip', 
                          'tar', 'gz', 'bz2', '7z', 'rar', 'exe', 'bin', 

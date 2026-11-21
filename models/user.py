@@ -1,9 +1,14 @@
 from datetime import datetime
-from flask import current_app
+from flask import current_app, has_request_context, url_for
 from flask_login import UserMixin
+from sqlalchemy.dialects.mysql import VARCHAR
 from models import db
+from utils.identity import split_vit_name
 
 GOOGLE_DOMAIN = 'vitstudent.ac.in'
+_display_name_type = db.String(40).with_variant(
+    db.String(40, collation='NOCASE'), 'sqlite'
+).with_variant(VARCHAR(40, charset='ascii', collation='ascii_general_ci'), 'mysql', 'mariadb')
 
 
 class User(UserMixin, db.Model):
@@ -17,6 +22,8 @@ class User(UserMixin, db.Model):
     
     # User info
     full_name = db.Column(db.String(120))
+    display_name = db.Column(_display_name_type, nullable=True, unique=True, index=True)
+    avatar_filename = db.Column(db.String(120), nullable=True)
     admin_granted = db.Column('is_admin', db.Boolean, default=False)
     is_active = db.Column(db.Boolean, default=True)
     
@@ -29,6 +36,21 @@ class User(UserMixin, db.Model):
     submissions = db.relationship('Submission', backref='user', lazy='dynamic', cascade='all, delete-orphan')
     solves = db.relationship('Solve', backref='user', lazy='dynamic', cascade='all, delete-orphan')
     
+    @property
+    def public_name(self):
+        return self.display_name or split_vit_name(self.full_name, self.username)[0]
+
+    @property
+    def avatar_url(self):
+        if not self.avatar_filename:
+            return None
+        if has_request_context():
+            return url_for('auth.serve_avatar', filename=self.avatar_filename)
+        return f'/avatars/{self.avatar_filename}'
+
+    def public_profile(self):
+        return {'display_name': self.public_name, 'username': self.username, 'avatar_url': self.avatar_url}
+
     @property
     def is_configured_admin(self):
         return self.email in current_app.config['GOOGLE_ADMIN_EMAILS']

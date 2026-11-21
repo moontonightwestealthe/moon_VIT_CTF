@@ -141,7 +141,8 @@ class BackendFieldTests(unittest.TestCase):
         self.login()
         with app.app_context():
             cache_service.set('scoreboard:individual', {'admin_ids': [1], 'rows': [old_row]}, ttl=60)
-        expected = dict(old_row, display_name=DISPLAY_NAME, reg_no='24BYB1004')
+        expected = dict(old_row, display_name=DISPLAY_NAME, reg_no='24BYB1004',
+                        username='preview-player', avatar_url=None)
         self.assertEqual(self.get_json('/scoreboard/api/view')['me'], expected)
         with app.app_context():
             Settings.set('scoreboard_snapshot', snapshot)

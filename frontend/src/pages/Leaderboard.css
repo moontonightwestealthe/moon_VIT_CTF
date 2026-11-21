@@ -100,6 +100,11 @@ body:has(.leaderboard-page:not([data-custom-background])) {
   font-size: var(--ca-font-size-card-title);
 }
 
+.leaderboard-standing-person small {
+  display: block;
+  opacity: 0.85;
+}
+
 .leaderboard-standing-stats {
   display: flex;
   flex-wrap: wrap;

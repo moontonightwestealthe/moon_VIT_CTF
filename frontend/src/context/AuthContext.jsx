@@ -57,7 +57,14 @@ export function AuthProvider({ children }) {
     form.submit();
   }
 
-  return <AuthContext.Provider value={{ session, user, error, logout }}>{children}</AuthContext.Provider>;
+  function updateProfile({ public_name, avatar_url, first_name, initials }) {
+    setSession(previous => ({
+      ...previous,
+      user: { ...previous.user, display_name: public_name, avatar_url, first_name, initials },
+    }));
+  }
+
+  return <AuthContext.Provider value={{ session, user, error, logout, updateProfile }}>{children}</AuthContext.Provider>;
 }
 
 // eslint-disable-next-line react-refresh/only-export-components -- Keep the existing provider and hook API.

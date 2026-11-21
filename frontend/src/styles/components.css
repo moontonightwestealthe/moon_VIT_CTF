@@ -141,6 +141,14 @@
   font: 700 var(--ca-font-size-small) / 1 var(--ca-font);
 }
 
+.ca-avatar img {
+  inline-size: 100%;
+  block-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 0;
+  object-fit: cover;
+}
+
 .ca-progress {
   block-size: 4px;
   overflow: hidden;

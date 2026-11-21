@@ -36,9 +36,10 @@
                     </tr></thead>
                     <tbody>
                         {% for user in users %}
-                        {% set name, reg_no = user.full_name|split_vit_name(user.username) %}
+                        {% set original_name, reg_no = user.full_name|split_vit_name(user.username) %}
+                        {% set name = user.public_name %}
                         {% set score = user.get_score() if not user.is_admin else none %}
-                        <tr id="user-{{ user.id }}" data-search="{{ (name ~ ' ' ~ user.username ~ ' ' ~ (reg_no or '') ~ ' ' ~ user.email)|lower }}" data-role="{{ 'admin' if user.is_admin else 'participant' }}" data-status="{{ 'active' if user.is_active else 'disabled' }}">
+                        <tr id="user-{{ user.id }}" data-search="{{ (name ~ ' ' ~ original_name ~ ' ' ~ user.username ~ ' ' ~ (reg_no or '') ~ ' ' ~ user.email)|lower }}" data-role="{{ 'admin' if user.is_admin else 'participant' }}" data-status="{{ 'active' if user.is_active else 'disabled' }}">
                             <td>
                                 <span class="ca-solve-user">
                                     {{ avatar(name) }}
