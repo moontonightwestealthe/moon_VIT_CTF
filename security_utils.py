@@ -135,7 +135,7 @@ class CSRFProtection:
     @staticmethod
     def validate_csrf_token(token):
         """Validate CSRF token"""
-        if '_csrf_token' not in session:
+        if '_csrf_token' not in session or not token.isascii():
             return False
         
         return secrets.compare_digest(session['_csrf_token'], token)

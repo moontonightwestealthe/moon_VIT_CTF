@@ -1,4 +1,4 @@
-from flask import Blueprint, render_template, request, jsonify, flash, redirect, url_for, current_app
+from flask import Blueprint, render_template, request, jsonify, flash, redirect, url_for, current_app, abort
 from flask_login import login_required, current_user
 from functools import wraps
 from datetime import datetime
@@ -18,6 +18,27 @@ from services.websocket import WebSocketService
 from security_utils import CSRFProtection
 
 admin_bp = Blueprint('admin', __name__, url_prefix='/admin')
+
+
+@admin_bp.before_request
+def protect_admin_mutations():
+    if request.method in ('GET', 'HEAD', 'OPTIONS'):
+        return
+    if not current_user.is_authenticated or not current_user.is_admin:
+        return
+
+    token = request.form.get('csrf_token') or request.headers.get('X-CSRF-Token')
+    if token and CSRFProtection.validate_csrf_token(token):
+        return
+
+    if (
+        request.is_json
+        or request.headers.get('X-Requested-With', '').lower() == 'xmlhttprequest'
+        or request.accept_mimetypes.best_match(('text/html', 'application/json')) == 'application/json'
+    ):
+        return jsonify({'success': False, 'message': 'CSRF token invalid'}), 403
+    abort(403)
+
 
 def admin_required(f):
     """Decorator to require admin access"""
@@ -724,7 +745,6 @@ def manage_users():
 @admin_bp.route('/users/<int:user_id>/toggle-admin', methods=['POST'])
 @login_required
 @admin_required
-@CSRFProtection.csrf_protect()
 def toggle_admin(user_id):
     """Toggle admin status for a user"""
     user = User.query.get_or_404(user_id)
@@ -748,7 +768,6 @@ def toggle_admin(user_id):
 @admin_bp.route('/users/<int:user_id>/toggle-active', methods=['POST'])
 @login_required
 @admin_required
-@CSRFProtection.csrf_protect()
 def toggle_active(user_id):
     """Toggle active status for a user"""
     user = User.query.get_or_404(user_id)
