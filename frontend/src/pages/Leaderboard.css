@@ -63,7 +63,7 @@ body:has(.leaderboard-page:not([data-custom-background])) {
 .leaderboard-standing {
   align-items: center;
   padding: 1.5rem;
-  background-color: var(--ca-primary);
+  background-color: var(--ca-primary-fill);
   color: var(--ca-on-primary);
 }
 
