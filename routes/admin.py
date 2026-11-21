@@ -1,4 +1,4 @@
-from flask import Blueprint, render_template, request, jsonify, flash, redirect, url_for, current_app
+from flask import Blueprint, render_template, request, jsonify, flash, redirect, url_for, current_app, abort
 from flask_login import login_required, current_user
 from functools import wraps
 from datetime import datetime
@@ -9,6 +9,7 @@ from models.submission import Submission, Solve
 from models.file import ChallengeFile
 from models.hint import Hint, HintUnlock
 from models.settings import Settings
+from services import backup_paths
 from services.cache import cache_service
 from services.file_storage import file_storage
 import json
@@ -17,6 +18,27 @@ from services.websocket import WebSocketService
 from security_utils import CSRFProtection
 
 admin_bp = Blueprint('admin', __name__, url_prefix='/admin')
+
+
+@admin_bp.before_request
+def protect_admin_mutations():
+    if request.method in ('GET', 'HEAD', 'OPTIONS'):
+        return
+    if not current_user.is_authenticated or not current_user.is_admin:
+        return
+
+    token = request.form.get('csrf_token') or request.headers.get('X-CSRF-Token')
+    if token and CSRFProtection.validate_csrf_token(token):
+        return
+
+    if (
+        request.is_json
+        or request.headers.get('X-Requested-With', '').lower() == 'xmlhttprequest'
+        or request.accept_mimetypes.best_match(('text/html', 'application/json')) == 'application/json'
+    ):
+        return jsonify({'success': False, 'message': 'CSRF token invalid'}), 403
+    abort(403)
+
 
 def admin_required(f):
     """Decorator to require admin access"""
@@ -723,7 +745,6 @@ def manage_users():
 @admin_bp.route('/users/<int:user_id>/toggle-admin', methods=['POST'])
 @login_required
 @admin_required
-@CSRFProtection.csrf_protect()
 def toggle_admin(user_id):
     """Toggle admin status for a user"""
     user = User.query.get_or_404(user_id)
@@ -747,7 +768,6 @@ def toggle_admin(user_id):
 @admin_bp.route('/users/<int:user_id>/toggle-active', methods=['POST'])
 @login_required
 @admin_required
-@CSRFProtection.csrf_protect()
 def toggle_active(user_id):
     """Toggle active status for a user"""
     user = User.query.get_or_404(user_id)
@@ -776,6 +796,9 @@ def adjust_user_points(user_id):
     from models.challenge import Challenge
     
     user = User.query.get_or_404(user_id)
+    if user.is_admin:
+        return jsonify(success=False, message='Admin accounts do not have a score.'), 400
+
     data = request.get_json()
     
     points_delta = int(data.get('points', 0))
@@ -955,7 +978,7 @@ def settings():
 @login_required
 @admin_required
 def update_event_config():
-    """Update event configuration (name, logo, description)"""
+    """Update event configuration."""
     from models.settings import Settings
     import os
     from werkzeug.utils import secure_filename
@@ -965,6 +988,10 @@ def update_event_config():
         ctf_name = request.form.get('ctf_name', '').strip()
         if ctf_name:
             Settings.set('ctf_name', ctf_name, 'string', 'Name of the CTF event')
+
+        if 'event_subtitle' in request.form:
+            event_subtitle = request.form['event_subtitle'].strip()
+            Settings.set('event_subtitle', event_subtitle, 'string', 'Subtitle shown above the welcome heading')
         
         # Update CTF description
         ctf_description = request.form.get('ctf_description', '').strip()
@@ -1610,16 +1637,13 @@ def backups():
 @login_required
 @admin_required
 def list_backups():
-    """List all available backups (stored in uploads directory)"""
+    """List all available backups."""
     import json
     import os
-    from pathlib import Path
     from datetime import datetime
     
     try:
-        # Store backups in the uploads directory under 'backups' folder
-        backup_dir = Path(current_app.config.get('UPLOAD_FOLDER', 'static/uploads')) / 'backups'
-        backup_dir.mkdir(parents=True, exist_ok=True)
+        backup_dir = backup_paths.backup_dir()
         
         backups = []
         
@@ -1671,9 +1695,7 @@ def create_backup():
         # Get database connection info
         db_uri = current_app.config.get('SQLALCHEMY_DATABASE_URI')
         
-        # Create backup directory
-        backup_dir = Path(current_app.config.get('UPLOAD_FOLDER', 'static/uploads')) / 'backups'
-        backup_dir.mkdir(parents=True, exist_ok=True)
+        backup_dir = backup_paths.backup_dir()
         
         # Generate backup name
         timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
@@ -1842,7 +1864,6 @@ def create_backup():
 def restore_backup():
     """Restore from a backup"""
     import gzip
-    from pathlib import Path
     
     data = request.get_json()
     backup_name = data.get('backup_name')
@@ -1851,7 +1872,7 @@ def restore_backup():
         return jsonify({'success': False, 'error': 'Invalid backup name'})
     
     try:
-        backup_dir = Path(current_app.config.get('UPLOAD_FOLDER', 'static/uploads')) / 'backups'
+        backup_dir = backup_paths.backup_dir()
         backup_file = backup_dir / f'{backup_name}.sql.gz'
         
         if not backup_file.exists():
@@ -1987,8 +2008,6 @@ def restore_backup():
 @admin_required
 def delete_backup():
     """Delete a backup"""
-    from pathlib import Path
-    
     data = request.get_json()
     backup_name = data.get('backup_name')
     
@@ -1996,7 +2015,7 @@ def delete_backup():
         return jsonify({'success': False, 'error': 'Invalid backup name'})
     
     try:
-        backup_dir = Path(current_app.config.get('UPLOAD_FOLDER', 'static/uploads')) / 'backups'
+        backup_dir = backup_paths.backup_dir()
         backup_file = backup_dir / f'{backup_name}.sql.gz'
         metadata_file = backup_dir / f'{backup_name}.json'
         
@@ -2018,14 +2037,13 @@ def delete_backup():
 def download_backup(backup_name):
     """Download a backup file"""
     from flask import send_file
-    from pathlib import Path
     
     if not backup_name.startswith('backup_'):
         flash('Invalid backup name', 'error')
         return redirect(url_for('admin.backups'))
     
     try:
-        backup_dir = Path(current_app.config.get('UPLOAD_FOLDER', 'static/uploads')) / 'backups'
+        backup_dir = backup_paths.backup_dir()
         backup_file = backup_dir / f'{backup_name}.sql.gz'
         
         if not backup_file.exists():
@@ -2049,7 +2067,6 @@ def download_backup(backup_name):
 @admin_required
 def upload_backup():
     """Upload a backup file for restoration"""
-    from pathlib import Path
     from datetime import datetime
     import json
     
@@ -2065,9 +2082,7 @@ def upload_backup():
         if not file.filename.endswith('.sql.gz'):
             return jsonify({'success': False, 'error': 'Invalid file type. Must be .sql.gz'})
         
-        # Save to backups directory
-        backup_dir = Path(current_app.config.get('UPLOAD_FOLDER', 'static/uploads')) / 'backups'
-        backup_dir.mkdir(parents=True, exist_ok=True)
+        backup_dir = backup_paths.backup_dir()
         
         # Generate name if not already in backup format
         if file.filename.startswith('backup_'):

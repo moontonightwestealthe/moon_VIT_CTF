@@ -86,6 +86,7 @@ class Config:
     
     # File Upload
     UPLOAD_FOLDER = os.getenv('UPLOAD_FOLDER', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'uploads'))
+    BACKUP_FOLDER = os.getenv('BACKUP_FOLDER', os.path.join(os.path.dirname(os.path.abspath(UPLOAD_FOLDER)), 'backups'))
     LOGO_UPLOAD_FOLDER = os.getenv('LOGO_UPLOAD_FOLDER', os.path.join(UPLOAD_FOLDER, 'logos'))
     MAX_CONTENT_LENGTH = int(os.getenv('MAX_UPLOAD_SIZE', 50 * 1024 * 1024))  # 50MB default
     ALLOWED_EXTENSIONS = {'txt', 'pdf', 'png', 'jpg', 'jpeg', 'gif', 'zip', 
@@ -104,6 +105,12 @@ class Config:
     # Security
     # These headers are managed by security_utils.py
     # Additional security settings can be added here
+
+    # Docker challenge uploads (admin only). Kept outside UPLOAD_FOLDER, which is web-served.
+    DOCKER_UPLOAD_FOLDER = os.getenv(
+        'DOCKER_UPLOAD_FOLDER',
+        os.path.join(os.path.dirname(os.path.abspath(UPLOAD_FOLDER)), 'docker_uploads'))
+    DOCKER_UPLOAD_MAX_MB = int(os.getenv('DOCKER_UPLOAD_MAX_MB', 500))
     
 class DevelopmentConfig(Config):
     """Development configuration"""

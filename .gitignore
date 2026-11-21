@@ -74,6 +74,7 @@ docker-compose.override.yml
 # Uploads
 uploads/
 files/
+/backups/
 
 # Node modules 
 node_modules/

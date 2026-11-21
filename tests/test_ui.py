@@ -65,8 +65,6 @@ class UIFlows(unittest.TestCase):
         self.assertTrue(response.json['success'], response.json)
         response = self.client.post('/challenges/1/submit', data={'flag': 'incorrect'}, headers=headers)
         self.assertFalse(response.json['success'])
-        from services.cache import cache_service
-        cache_service.redis_client.delete('solve_lock:1:2')
         response = self.client.post('/challenges/1/submit', data={'flag': 'CYSCOM{local_preview}'}, headers=headers)
         self.assertTrue(response.json['success'], response.json)
         self.assertEqual(self.client.get('/scoreboard/api/data').json[0]['score'], 100)
@@ -111,11 +109,11 @@ class UIFlows(unittest.TestCase):
             emit.assert_called_once_with('scoreboard_update', [])
         self.client.post('/logout', headers={'X-CSRF-Token': self.client.get('/api/session').json['csrf_token']})
         self.login(admin=True)
-        self.assertEqual(len(self.client.get('/scoreboard/api/data').json), 2)
+        self.assertEqual([row['id'] for row in self.client.get('/scoreboard/api/data').json], [2])
         with app.test_request_context(), patch('services.websocket.emit') as emit:
             login_user(User.query.filter_by(google_sub='fixture-admin').first())
             handle_request_scoreboard()
-            self.assertEqual(len(emit.call_args.args[1]), 2)
+            self.assertEqual([row['id'] for row in emit.call_args.args[1]], [2])
         with app.app_context(), patch.object(socketio, 'emit') as emit:
             WebSocketService.emit_scoreboard_update([{'name': 'Private ranking'}])
             self.assertEqual(emit.call_args.kwargs.get('to'), 'scoreboard_admin')
@@ -128,7 +126,7 @@ class UIFlows(unittest.TestCase):
             db.session.add(User(username='third', email='third@vitstudent.ac.in'))
             db.session.commit()
         self.assertEqual(len(self.client.get('/scoreboard/api/top/1').json), 1)
-        self.assertEqual(len(self.client.get('/scoreboard/api/data').json), 3)
+        self.assertEqual(len(self.client.get('/scoreboard/api/data').json), 2)
 
     def test_notification_read_action(self):
         from models import db
@@ -147,7 +145,9 @@ class UIFlows(unittest.TestCase):
         from io import BytesIO
         from tempfile import TemporaryDirectory
         self.login(admin=True)
+        token = self.token('/admin/settings')
         response = self.client.post('/admin/settings/background-theme', data={
+            'csrf_token': token,
             'site_theme': 'forest',
             'custom_background_enabled': 'on',
             'custom_background_css': 'body { background-color: var(--canvas); }',
@@ -168,6 +168,7 @@ class UIFlows(unittest.TestCase):
             app.config['LOGO_UPLOAD_FOLDER'] = folder
             try:
                 response = self.client.post('/admin/settings/event-config', data={
+                    'csrf_token': token,
                     'ctf_name': 'Local event', 'scoreboard_visible': 'on',
                     'ctf_logo': (BytesIO(b'local-logo-content'), 'logo.png'),
                 }, content_type='multipart/form-data', follow_redirects=True)

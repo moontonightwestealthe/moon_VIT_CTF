@@ -2,6 +2,7 @@ import math
 from models.challenge import Challenge
 from models.submission import Solve
 from models.user import User
+from utils.identity import split_vit_name
 
 class ScoringService:
     """Service for managing challenge scoring and calculations"""
@@ -33,7 +34,7 @@ class ScoringService:
         from models.settings import Settings
         
         if decay_function is None:
-            decay_function = Settings.get('decay_function', 'string')
+            decay_function = Settings.get('decay_function')
         if not decay_function:
             decay_function = current_app.config.get('DECAY_FUNCTION', 'logarithmic')
         
@@ -57,12 +58,13 @@ class ScoringService:
         return max(points, min_points)
     
     @staticmethod
-    def get_scoreboard(limit=None):
+    def get_scoreboard(limit=None, *, admin_ids=None):
         """
         Get scoreboard with rankings
         
         Args:
             limit: Maximum number of entries to return
+            admin_ids: Current admin IDs, when already loaded by the standings service
         
         Returns:
             List of dictionaries with score information
@@ -72,15 +74,19 @@ class ScoringService:
         from models.hint import HintUnlock
         from models.settings import Settings
 
+        if admin_ids is None:
+            admin_ids = [user.id for user in User.current_admins()]
+
         # Read scalar rows in bulk: no lazy relationships or per-entrant queries.
         challenges = {c.id: c for c in Challenge.query.all()}
-        solves = db.session.query(Solve.user_id, Solve.challenge_id,
-                                  Solve.points_earned, Solve.is_first_blood, Solve.solved_at).filter(Solve.user_id.isnot(None)).all()
+        solves = db.session.query(
+            Solve.user_id, Solve.challenge_id, Solve.points_earned, Solve.is_first_blood, Solve.solved_at
+        ).filter(Solve.user_id.isnot(None), Solve.user_id.not_in(admin_ids)).all()
         counts = defaultdict(int)
         for solve in solves:
             if solve.challenge_id is not None:
                 counts[solve.challenge_id] += 1
-        decay = Settings.get('decay_function', 'string')
+        decay = Settings.get('decay_function')
         bonus = Settings.get('first_blood_bonus', 0, type='int')
         values = {cid: ScoringService.calculate_dynamic_points(c, counts[cid], decay)
                   for cid, c in challenges.items() if c.is_dynamic}
@@ -104,11 +110,15 @@ class ScoringService:
         for user_id, cost in db.session.query(HintUnlock.user_id, db.func.sum(HintUnlock.cost_paid)).group_by(HintUnlock.user_id):
             user_scores[user_id] -= int(cost)
 
-        entrants = db.session.query(User.id, User.username, User.full_name).filter(User.is_active.is_(True))
+        entrants = db.session.query(User.id, User.username, User.full_name).filter(
+            User.is_active.is_(True), User.id.not_in(admin_ids)
+        )
         scoreboard = []
         for entrant in entrants:
             last = user_last.get(entrant.id)
+            display_name, reg_no = split_vit_name(entrant.full_name, entrant.username)
             scoreboard.append(dict(id=entrant.id, name=entrant.username, affiliation=entrant.full_name or '',
+                                   display_name=display_name, reg_no=reg_no,
                                    score=user_scores[entrant.id], solves=user_counts[entrant.id],
                                    last_solve=last.isoformat() if last else None))
         scoreboard.sort(key=lambda entry: (-entry['score'], entry['last_solve'] or '9999', entry['id']))
@@ -149,17 +159,34 @@ class ScoringService:
     @staticmethod
     def get_user_progress(user_id):
         """Get detailed progress for a user"""
-        user = User.query.get(user_id)
+        from models import db
+        from models.settings import Settings
+        from services.challenge_catalog import catalog_challenges_for
+        from services.standings import standings_for
+
+        user = db.session.get(User, user_id)
         if not user:
             return None
+        entries, _, _ = catalog_challenges_for(user, Settings.get_ctf_status())
+        progress = {
+            'total_score': 0,
+            'challenges_solved': 0,
+            'solves': [],
+            'rank': None,
+            'total_points_available': sum(challenge.get_current_points() for challenge, _, _ in entries),
+            'first_bloods': 0,
+        }
+        if user.is_admin:
+            progress['is_admin'] = True
+            return progress
         
         solves = Solve.query.filter_by(user_id=user_id).filter(Solve.challenge_id.isnot(None)).all()
-        
-        progress = {
-            'total_score': user.get_score(),
-            'challenges_solved': len(solves),
-            'solves': []
-        }
+        progress.update(
+            total_score=user.get_score(),
+            challenges_solved=len(solves),
+            rank=next((row['rank'] for row in standings_for(user) if row['id'] == user.id), None),
+            first_bloods=sum(1 for solve in solves if solve.is_first_blood),
+        )
         
         for solve in solves:
             # Skip if challenge has been deleted

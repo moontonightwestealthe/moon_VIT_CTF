@@ -48,8 +48,9 @@ logs/
 .coverage
 htmlcov/
 
-# Uploads (don't commit uploaded files)
+# Uploads and local backups
 uploads/
+backups/
 
 # Temporary
 *.tmp

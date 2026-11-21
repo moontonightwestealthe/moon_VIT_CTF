@@ -6,10 +6,12 @@ from models.challenge import Challenge
 from models.submission import Submission, Solve
 from models.file import ChallengeFile
 from models.user import User
+from services.challenge_catalog import catalog_challenges_for
 from services.scoring import ScoringService
 from services.cache import cache_service
 from services.websocket import WebSocketService
 from utils.audit import log_audit_event
+from utils.identity import split_vit_name
 from routes.arena import arena_page
 from security_utils import CSRFProtection
 from datetime import datetime
@@ -57,82 +59,22 @@ def list_challenges(as_json=False):
     if not current_user.is_admin and ctf_status in ('paused', 'ended'):
         return render_template('ctf_status.html', status=ctf_status)
     
-    # Load all challenges that are either visible OR hidden but potentially unlockable
-    # Note: solves relationship is lazy='dynamic', so we can't eager load it
-    # We query both visible and hidden challenges, then filter by is_unlocked_for_user() later
-    
-    # Check if ACT system is enabled (optional feature)
-    act_system_enabled = Settings.get('act_system_enabled', default=False, type='bool')
-    
-    try:
-        if act_system_enabled:
-            # ACT system enabled - order by act, category, name
-            challenges = Challenge.query.filter(
-                db.or_(
-                    Challenge.is_visible == True,
-                    Challenge.is_hidden == True  # Include hidden challenges (prerequisites, flag unlocks)
-                )
-            ).order_by(Challenge.act, Challenge.category, Challenge.name).all()
-        else:
-            # ACT system disabled - order by category, name only
-            challenges = Challenge.query.filter(
-                db.or_(
-                    Challenge.is_visible == True,
-                    Challenge.is_hidden == True
-                )
-            ).order_by(Challenge.category, Challenge.name).all()
-    except Exception as e:
-        # Fallback if ACT column doesn't exist or other error
-        current_app.logger.warning(f"Error loading challenges with ACT system: {e}")
-        act_system_enabled = False
-        challenges = Challenge.query.filter(
-            db.or_(
-                Challenge.is_visible == True,
-                Challenge.is_hidden == True
-            )
-        ).order_by(Challenge.category, Challenge.name).all()
-    
-    # Get unlocked ACTs for user (only if ACT system is enabled)
-    unlocked_acts = []
-    if act_system_enabled:
-        try:
-            unlocked_acts = ActUnlock.get_unlocked_acts(current_user.id)
-        except Exception as e:
-            # If ActUnlock doesn't work, disable ACT system
-            current_app.logger.warning(f"Error loading ACT unlocks: {e}")
-            act_system_enabled = False
-            unlocked_acts = []
-    
-    # Batch check which challenges are solved (single query instead of N queries)
-    # This is the key optimization - replaces N individual queries with 1 batch query
-    challenge_ids = [c.id for c in challenges]
+    entries, unlocked_acts, act_system_enabled = catalog_challenges_for(current_user, ctf_status)
+    challenge_ids = [challenge.id for challenge, _, _ in entries]
     solved_ids = {solve.challenge_id for solve in Solve.query.filter(
         Solve.user_id == current_user.id, Solve.challenge_id.in_(challenge_ids)
     )}
-    
+    file_challenge_ids = set()
+    if as_json and challenge_ids:
+        file_challenge_ids = {
+            challenge_id for (challenge_id,) in db.session.query(ChallengeFile.challenge_id)
+            .filter(ChallengeFile.challenge_id.in_(challenge_ids))
+            .group_by(ChallengeFile.challenge_id)
+        }
+
     # Organize challenges by ACT, then by category within each ACT (or just by category if ACT system disabled)
     acts = {}
-    for challenge in challenges:
-        # Get ACT name (only if ACT system enabled)
-        if act_system_enabled:
-            act_name = getattr(challenge, 'act', None) or 'Uncategorized'
-            
-            # Check if ACT is unlocked (skip if not, unless admin)
-            if not current_user.is_admin and act_name not in unlocked_acts:
-                continue
-        else:
-            # ACT system disabled - use single category
-            act_name = 'Challenges'
-        
-        # Check if challenge is enabled
-        if not current_user.is_admin and not challenge.is_enabled:
-            continue
-
-        # Check if challenge is unlocked for user
-        locked = not challenge.is_unlocked_for_user(current_user.id)
-        if not current_user.is_admin and locked and (challenge.is_hidden or not challenge.is_visible):
-            continue  # Never disclose hidden challenges before they unlock.
-        
+    for challenge, act_name, locked in entries:
         # Initialize ACT dict if needed
         if act_name not in acts:
             acts[act_name] = {}
@@ -147,6 +89,8 @@ def list_challenges(as_json=False):
         challenge_data = challenge.to_dict(include_flag=False)
         challenge_data['solved'] = solved
         challenge_data['locked'] = locked
+        if as_json:
+            challenge_data['has_files'] = challenge.id in file_challenge_ids
         if locked and not current_user.is_admin:
             challenge_data['description'] = 'Complete the prerequisites to unlock this challenge.'
         
@@ -280,12 +224,54 @@ def view_challenge(challenge_id, as_json=False):
     challenge_data['solver_count'] = len(solvers)
     
     if as_json:
+        first_solve = (
+            challenge.participant_solves()
+            .join(Solve.user)
+            .with_entities(User.full_name, User.username)
+            .filter(Solve.is_first_blood.is_(True))
+            .order_by(Solve.solved_at, Solve.id)
+            .first()
+        )
+        first_blood = None
+        if first_solve:
+            display_name, _ = split_vit_name(first_solve.full_name, first_solve.username)
+            first_blood = {'name': display_name}
+
+        if challenge.docker_enabled:
+            from services.container_manager import dynamic_flag_prefix
+            flag_prefix = dynamic_flag_prefix(challenge)
+        else:
+            prefix, separator, _ = (challenge.flag or '').partition('{')
+            flag_prefix = prefix if separator and prefix else 'flag'
+        # Only a conventional short prefix is a format hint; anything else (regex flags,
+        # long phrases) could reveal part of the answer.
+        if not re.fullmatch(r'[A-Za-z][A-Za-z0-9_]{0,15}', flag_prefix):
+            flag_prefix = 'flag'
+        challenge_data.update(
+            first_blood=first_blood,
+            flag_case_sensitive=bool(challenge.flag_case_sensitive),
+            flag_prefix=flag_prefix,
+            has_files=bool(challenge_files or challenge_images),
+        )
         return jsonify(challenge=challenge_data, files=files_data, images=images_data, hints=hints_data)
     return render_template('challenge_detail.html',
                           challenge=challenge_data, 
                           files=files_data,
                           images=images_data,
                           hints=hints_data)
+
+
+def _test_admin_flag(challenge, submitted_flag):
+    matched_flag = challenge.check_flag(submitted_flag, user_id=current_user.id) if submitted_flag else None
+    is_correct = matched_flag is not None
+    log_audit_event(
+        user_id=current_user.id,
+        action='ADMIN_TEST_FLAG',
+        details={'challenge_id': challenge.id, 'is_correct': is_correct},
+    )
+    if is_correct:
+        return jsonify(success=True, message='Correct flag (admin test, not scored)', test=True), 200
+    return jsonify(success=False, message='Incorrect flag (admin test)', test=True), 400
 
 
 @challenges_bp.route('/<int:challenge_id>/submit', methods=['POST'])
@@ -296,7 +282,7 @@ def submit_flag(challenge_id):
     from models.settings import Settings
     
     # Check CTF status
-    ctf_status = Settings.get_ctf_status()
+    ctf_status = None if current_user.is_admin else Settings.get_ctf_status()
     
     if ctf_status == 'not_started':
         start_time = Settings.get('ctf_start_time')
@@ -334,7 +320,7 @@ def submit_flag(challenge_id):
     
     submitted_flag = request.form.get('flag', '').strip()
     
-    if not submitted_flag:
+    if not submitted_flag and not current_user.is_admin:
         return jsonify({'success': False, 'message': 'Please enter a flag'}), 400
     
     
@@ -345,261 +331,265 @@ def submit_flag(challenge_id):
             'success': False,
             'message': 'Please wait a moment before resubmitting.'
         }), 429
-    # TOCTOU FIX: Acquire row-level lock on the Challenge row BEFORE checking
-    # already_solved. This serializes concurrent flag submissions for the same
-    # challenge, preventing double-solve and double first-blood race conditions.
-    # The lock is held until the transaction commits or rolls back.
-    Challenge.query.filter_by(id=challenge_id).with_for_update().first()
-    already_solved = challenge.is_solved_by_user(current_user.id)
-    
-    # Check if this challenge has branching flags (allows re-submission for different paths)
-    from models.branching import ChallengeFlag
-    challenge_flags = ChallengeFlag.query.filter_by(challenge_id=challenge_id).all()
-    has_branching = len(challenge_flags) > 1
-    
-    # If already solved and challenge has no branching, reject submission
-    if already_solved and not has_branching:
-        return jsonify({'success': False, 'message': 'This challenge has already been solved'}), 400
-    
-    # Check max attempts limit (0 means unlimited)
-    if challenge.max_attempts and challenge.max_attempts > 0:
-        user_attempts = Submission.query.filter_by(challenge_id=challenge_id, user_id=current_user.id).count()
-        if user_attempts >= challenge.max_attempts:
-            return jsonify({
-                'success': False,
-                'message': f'Maximum attempts ({challenge.max_attempts}) reached for this challenge'
-            }), 400
-    
-    # Rate limiting check (prevent brute force)
-    rate_limit_key = f'submissions:{current_user.id}:{challenge_id}'
-    is_allowed, remaining = cache_service.check_rate_limit(rate_limit_key, limit=10, window=60)
-    
-    if not is_allowed:
-        return jsonify({
-            'success': False,
-            'message': 'Too many attempts. Please wait before trying again.'
-        }), 429
-    
-    # Check the flag
-    matched_flag = challenge.check_flag(submitted_flag, user_id=current_user.id)
-    is_correct = matched_flag is not None
-    
-    # Create submission record
-    submission = Submission(
-        user_id=current_user.id,
-        challenge_id=challenge_id,
-        submitted_flag=submitted_flag,
-        is_correct=is_correct,
-        ip_address=request.remote_addr
-    )
-    db.session.add(submission)
-    
-    log_audit_event(
-        user_id=current_user.id, 
-        action='SUBMIT_FLAG', 
-        details={'challenge_id': challenge_id, 'is_correct': is_correct}
-    )
-    
-    if is_correct:
-        current_solve_count = challenge.get_solves_count()
-        points = ScoringService.calculate_dynamic_points(challenge, solve_count=current_solve_count)
-        
-        # Check if flag has a points override
-        if hasattr(matched_flag, 'points_override') and matched_flag.points_override:
-            points = matched_flag.points_override
-        
-        # Check if this is first blood (first solve of this challenge)
-        from models.settings import Settings
-        is_first_blood = False
-        first_blood_bonus = Settings.get('first_blood_bonus', 0, type='int')
-        
-        existing_solve = Solve.query.filter_by(challenge_id=challenge_id).filter(
-            Solve.user_id.isnot(None)
-        ).with_for_update().first()
-        if existing_solve is None:
-            is_first_blood = True
-            points += max(first_blood_bonus, 0)
+    try:
+        if current_user.is_admin:
+            return _test_admin_flag(challenge, submitted_flag)
 
-        solve = Solve(
-            user_id=current_user.id,
-            challenge_id=challenge_id,
-            flag_id=matched_flag.id if hasattr(matched_flag, 'id') else None,
-            points_earned=points,
-            is_first_blood=is_first_blood
-        )
-        db.session.add(solve)
-        
-        # Auto-stop container if challenge has one (cleanup after solve)
-        if challenge.docker_enabled:
-            try:
-                from services.container_manager import container_orchestrator
-                stop_result = container_orchestrator.stop_container(challenge_id, current_user.id, force=True)
-                if stop_result.get('success'):
-                    current_app.logger.info(f"Auto-stopped container for solved challenge {challenge_id} by user {current_user.id}")
-                else:
-                    current_app.logger.warning(f"Failed to auto-stop container for solved challenge {challenge_id}: {stop_result.get('error', 'Unknown error')}")
-            except Exception as e:
-                current_app.logger.error(f"Error auto-stopping container for solved challenge {challenge_id}: {e}")
-        
-        # Handle challenge unlocking via flags and prerequisites
-        from models.branching import ChallengeUnlock, ChallengePrerequisite
-        unlocked_challenges = []
-        unlocked_act = None
-        
-        # Handle ACT unlocking if this challenge unlocks a new ACT (only if ACT system enabled)
-        act_system_enabled = Settings.get('act_system_enabled', default=False, type='bool')
-        if act_system_enabled and challenge.unlocks_act:
-            act_unlocked = ActUnlock.unlock_act(
-                act=challenge.unlocks_act,
-                user_id=current_user.id,
-                challenge_id=challenge_id
-            )
-            if act_unlocked:
-                unlocked_act = challenge.unlocks_act
-                current_app.logger.info(
-                    f"ACT {challenge.unlocks_act} unlocked for "
-                    f"user {current_user.id} "
-                    f"by solving challenge {challenge_id} ({challenge.name})"
-                )
-        
-        # Check if solving this challenge unlocks any prerequisite-gated challenges
-        prerequisite_dependents = ChallengePrerequisite.query.filter_by(
-            prerequisite_challenge_id=challenge_id
-        ).all()
-        
-        for dependent in prerequisite_dependents:
-            dependent_challenge = dependent.challenge
-            
-            # Check if all prerequisites are now met for this dependent challenge
-            if dependent_challenge.unlock_mode == 'prerequisite':
-                # Use the model's method to check if now unlocked
-                if dependent_challenge.is_unlocked_for_user(current_user.id):
-                    unlocked_challenges.append({
-                        'id': dependent_challenge.id,
-                        'name': dependent_challenge.name,
-                        'category': dependent_challenge.category
-                    })
-                    current_app.logger.info(
-                        f"Challenge {dependent_challenge.id} ({dependent_challenge.name}) now visible for "
-                        f"user {current_user.id} "
-                        f"after completing prerequisite {challenge_id} ({challenge.name})"
-                    )
-        
-        if hasattr(matched_flag, 'unlocks_challenge_id') and matched_flag.unlocks_challenge_id:
-            existing_unlock = ChallengeUnlock.query.filter_by(
-                challenge_id=matched_flag.unlocks_challenge_id, user_id=current_user.id
-            ).first()
-            
-            if existing_unlock:
-                # Path already unlocked, inform user but don't create duplicate
-                unlocked_challenge = Challenge.query.get(matched_flag.unlocks_challenge_id)
+        # TOCTOU FIX: Acquire row-level lock on the Challenge row BEFORE checking
+        # already_solved. This serializes concurrent flag submissions for the same
+        # challenge, preventing double-solve and double first-blood race conditions.
+        # The lock is held until the transaction commits or rolls back.
+        Challenge.query.filter_by(id=challenge_id).with_for_update().first()
+        already_solved = challenge.is_solved_by_user(current_user.id)
+
+        # Check if this challenge has branching flags (allows re-submission for different paths)
+        from models.branching import ChallengeFlag
+        challenge_flags = ChallengeFlag.query.filter_by(challenge_id=challenge_id).all()
+        has_branching = len(challenge_flags) > 1
+
+        # If already solved and challenge has no branching, reject submission
+        if already_solved and not has_branching:
+            return jsonify({'success': False, 'message': 'This challenge has already been solved'}), 400
+
+        # Check max attempts limit (0 means unlimited)
+        if challenge.max_attempts and challenge.max_attempts > 0:
+            user_attempts = Submission.query.filter_by(challenge_id=challenge_id, user_id=current_user.id).count()
+            if user_attempts >= challenge.max_attempts:
                 return jsonify({
                     'success': False,
-                    'message': f'You have already unlocked the path to "{unlocked_challenge.name if unlocked_challenge else "this challenge"}" with a different flag.'
+                    'message': f'Maximum attempts ({challenge.max_attempts}) reached for this challenge'
                 }), 400
-            
-            unlock_record = ChallengeUnlock(
+
+        # Rate limiting check (prevent brute force)
+        rate_limit_key = f'submissions:{current_user.id}:{challenge_id}'
+        is_allowed, remaining = cache_service.check_rate_limit(rate_limit_key, limit=10, window=60)
+
+        if not is_allowed:
+            return jsonify({
+                'success': False,
+                'message': 'Too many attempts. Please wait before trying again.'
+            }), 429
+
+        # Check the flag
+        matched_flag = challenge.check_flag(submitted_flag, user_id=current_user.id)
+        is_correct = matched_flag is not None
+
+        # Create submission record
+        submission = Submission(
+            user_id=current_user.id,
+            challenge_id=challenge_id,
+            submitted_flag=submitted_flag,
+            is_correct=is_correct,
+            ip_address=request.remote_addr
+        )
+        db.session.add(submission)
+
+        log_audit_event(
+            user_id=current_user.id,
+            action='SUBMIT_FLAG',
+            details={'challenge_id': challenge_id, 'is_correct': is_correct}
+        )
+
+        if is_correct:
+            participant_solves = challenge.participant_solves()
+            current_solve_count = participant_solves.count()
+            points = ScoringService.calculate_dynamic_points(challenge, solve_count=current_solve_count)
+
+            # Check if flag has a points override
+            if hasattr(matched_flag, 'points_override') and matched_flag.points_override:
+                points = matched_flag.points_override
+
+            # Check if this is first blood (first solve of this challenge)
+            is_first_blood = False
+            first_blood_bonus = Settings.get('first_blood_bonus', 0, type='int')
+
+            existing_solve = participant_solves.with_for_update().first()
+            if existing_solve is None:
+                is_first_blood = True
+                points += max(first_blood_bonus, 0)
+
+            solve = Solve(
                 user_id=current_user.id,
-                challenge_id=matched_flag.unlocks_challenge_id,
-                unlocked_by_flag_id=matched_flag.id
+                challenge_id=challenge_id,
+                flag_id=matched_flag.id if hasattr(matched_flag, 'id') else None,
+                points_earned=points,
+                is_first_blood=is_first_blood
             )
-            db.session.add(unlock_record)
-            
-            # Get the unlocked challenge details
-            unlocked_challenge = Challenge.query.get(matched_flag.unlocks_challenge_id)
-            if unlocked_challenge:
-                # Do NOT modify is_hidden/is_visible - challenge stays hidden globally
-                # Visibility is controlled per-user via ChallengeUnlock + is_unlocked_for_user()
-                unlocked_challenges.append({
-                    'id': unlocked_challenge.id,
-                    'name': unlocked_challenge.name,
-                    'category': unlocked_challenge.category
-                })
-                current_app.logger.info(
-                    f"Challenge {unlocked_challenge.id} ({unlocked_challenge.name}) unlocked for "
-                    f"user {current_user.id} "
-                    f"via flag {matched_flag.id}"
+            db.session.add(solve)
+
+            # Auto-stop container if challenge has one (cleanup after solve)
+            if challenge.docker_enabled:
+                try:
+                    from services.container_manager import container_orchestrator
+                    stop_result = container_orchestrator.stop_container(challenge_id, current_user.id, force=True)
+                    if stop_result.get('success'):
+                        current_app.logger.info(f"Auto-stopped container for solved challenge {challenge_id} by user {current_user.id}")
+                    else:
+                        current_app.logger.warning(f"Failed to auto-stop container for solved challenge {challenge_id}: {stop_result.get('error', 'Unknown error')}")
+                except Exception as e:
+                    current_app.logger.error(f"Error auto-stopping container for solved challenge {challenge_id}: {e}")
+
+            # Handle challenge unlocking via flags and prerequisites
+            from models.branching import ChallengeUnlock, ChallengePrerequisite
+            unlocked_challenges = []
+            unlocked_act = None
+
+            # Handle ACT unlocking if this challenge unlocks a new ACT (only if ACT system enabled)
+            act_system_enabled = Settings.get('act_system_enabled', default=False, type='bool')
+            if act_system_enabled and challenge.unlocks_act:
+                act_unlocked = ActUnlock.unlock_act(
+                    act=challenge.unlocks_act,
+                    user_id=current_user.id,
+                    challenge_id=challenge_id
                 )
-        
-        # Scores are automatically calculated from Solve records
-        
-        try:
+                if act_unlocked:
+                    unlocked_act = challenge.unlocks_act
+                    current_app.logger.info(
+                        f"ACT {challenge.unlocks_act} unlocked for "
+                        f"user {current_user.id} "
+                        f"by solving challenge {challenge_id} ({challenge.name})"
+                    )
+
+            # Check if solving this challenge unlocks any prerequisite-gated challenges
+            prerequisite_dependents = ChallengePrerequisite.query.filter_by(
+                prerequisite_challenge_id=challenge_id
+            ).all()
+
+            for dependent in prerequisite_dependents:
+                dependent_challenge = dependent.challenge
+
+                # Check if all prerequisites are now met for this dependent challenge
+                if dependent_challenge.unlock_mode == 'prerequisite':
+                    # Use the model's method to check if now unlocked
+                    if dependent_challenge.is_unlocked_for_user(current_user.id):
+                        unlocked_challenges.append({
+                            'id': dependent_challenge.id,
+                            'name': dependent_challenge.name,
+                            'category': dependent_challenge.category
+                        })
+                        current_app.logger.info(
+                            f"Challenge {dependent_challenge.id} ({dependent_challenge.name}) now visible for "
+                            f"user {current_user.id} "
+                            f"after completing prerequisite {challenge_id} ({challenge.name})"
+                        )
+
+            if hasattr(matched_flag, 'unlocks_challenge_id') and matched_flag.unlocks_challenge_id:
+                existing_unlock = ChallengeUnlock.query.filter_by(
+                    challenge_id=matched_flag.unlocks_challenge_id, user_id=current_user.id
+                ).first()
+
+                if existing_unlock:
+                    # Path already unlocked, inform user but don't create duplicate
+                    unlocked_challenge = Challenge.query.get(matched_flag.unlocks_challenge_id)
+                    return jsonify({
+                        'success': False,
+                        'message': f'You have already unlocked the path to "{unlocked_challenge.name if unlocked_challenge else "this challenge"}" with a different flag.'
+                    }), 400
+
+                unlock_record = ChallengeUnlock(
+                    user_id=current_user.id,
+                    challenge_id=matched_flag.unlocks_challenge_id,
+                    unlocked_by_flag_id=matched_flag.id
+                )
+                db.session.add(unlock_record)
+
+                # Get the unlocked challenge details
+                unlocked_challenge = Challenge.query.get(matched_flag.unlocks_challenge_id)
+                if unlocked_challenge:
+                    # Do NOT modify is_hidden/is_visible - challenge stays hidden globally
+                    # Visibility is controlled per-user via ChallengeUnlock + is_unlocked_for_user()
+                    unlocked_challenges.append({
+                        'id': unlocked_challenge.id,
+                        'name': unlocked_challenge.name,
+                        'category': unlocked_challenge.category
+                    })
+                    current_app.logger.info(
+                        f"Challenge {unlocked_challenge.id} ({unlocked_challenge.name}) unlocked for "
+                        f"user {current_user.id} "
+                        f"via flag {matched_flag.id}"
+                    )
+
+            # Scores are automatically calculated from Solve records
+
+            try:
+                db.session.commit()
+            except Exception as commit_err:
+                db.session.rollback()
+                # Handle duplicate solve (race condition with concurrent submissions)
+                err_msg = str(commit_err).lower()
+                if 'unique' in err_msg or 'duplicate' in err_msg or 'integrity' in err_msg:
+                    return jsonify({'success': False, 'message': 'This challenge has already been solved'}), 400
+                raise
+
+            # Invalidate caches
+            cache_service.invalidate_scoreboard()
+            cache_service.invalidate_challenge(challenge_id)
+            cache_service.invalidate_user(current_user.id)
+
+            # Emit WebSocket events for live updates
+            solve_data = {
+                'user': current_user.username,
+                'challenge': challenge.name,
+                'category': challenge.category,
+                'points': points,
+                'timestamp': datetime.utcnow().isoformat()
+            }
+            WebSocketService.emit_new_solve(solve_data)
+
+            # Update challenge points (may have changed)
+            new_points = challenge.get_current_points()
+            if new_points != points:
+                WebSocketService.emit_challenge_update({
+                    'id': challenge.id,
+                    'name': challenge.name,
+                    'points': new_points
+                })
+
+            WebSocketService.emit_scoreboard_update(ScoringService.get_scoreboard(limit=100))
+
+            message = 'Correct flag! Challenge solved!'
+
+            # Add info about unlocked challenges
+            response_data = {
+                'success': True,
+                'message': message,
+                'points': points,
+                'first_blood': is_first_blood,
+            }
+
+            # Add ACT unlock notification
+            if unlocked_act:
+                response_data['unlocked_act'] = unlocked_act
+                response_data['message'] += f'{unlocked_act} has been unlocked!'
+
+            if unlocked_challenges:
+                unlocked_names = ', '.join([c['name'] for c in unlocked_challenges])
+                response_data['unlocked_challenges'] = unlocked_challenges
+                response_data['message'] += f' New challenge(s) unlocked: {unlocked_names}!'
+
+            return jsonify(response_data)
+        else:
             db.session.commit()
-        except Exception as commit_err:
-            db.session.rollback()
-            # Handle duplicate solve (race condition with concurrent submissions)
-            err_msg = str(commit_err).lower()
-            if 'unique' in err_msg or 'duplicate' in err_msg or 'integrity' in err_msg:
-                return jsonify({'success': False, 'message': 'This challenge has already been solved'}), 400
-            raise
-        
-        # Invalidate caches
-        cache_service.invalidate_scoreboard()
-        cache_service.invalidate_challenge(challenge_id)
-        cache_service.invalidate_user(current_user.id)
-        
-        # Emit WebSocket events for live updates
-        solve_data = {
-            'user': current_user.username,
-            'challenge': challenge.name,
-            'category': challenge.category,
-            'points': points,
-            'timestamp': datetime.utcnow().isoformat()
-        }
-        WebSocketService.emit_new_solve(solve_data)
-        
-        # Update challenge points (may have changed)
-        new_points = challenge.get_current_points()
-        if new_points != points:
-            WebSocketService.emit_challenge_update({
-                'id': challenge.id,
-                'name': challenge.name,
-                'points': new_points
-            })
-        
-        WebSocketService.emit_scoreboard_update(ScoringService.get_scoreboard(limit=100))
-        
-        message = 'Correct flag! Challenge solved!'
-        
-        # Add info about unlocked challenges
-        response_data = {
-            'success': True,
-            'message': message,
-            'points': points,
-            'first_blood': is_first_blood,
-        }
-        
-        # Add ACT unlock notification
-        if unlocked_act:
-            response_data['unlocked_act'] = unlocked_act
-            response_data['message'] += f'{unlocked_act} has been unlocked!'
-        
-        if unlocked_challenges:
-            unlocked_names = ', '.join([c['name'] for c in unlocked_challenges])
-            response_data['unlocked_challenges'] = unlocked_challenges
-            response_data['message'] += f' New challenge(s) unlocked: {unlocked_names}!'
-        
-        return jsonify(response_data)
-    else:
-        db.session.commit()
-        
-        # Calculate remaining attempts if limited
-        attempts_remaining = None
-        if challenge.max_attempts and challenge.max_attempts > 0:
-            attempts_used = Submission.query.filter_by(challenge_id=challenge_id, user_id=current_user.id).count()
-            attempts_remaining = challenge.max_attempts - attempts_used
-        
-        response = {
-            'success': False,
-            'message': 'Incorrect flag'
-        }
-        
-        if attempts_remaining is not None:
-            response['attempts_remaining'] = attempts_remaining
-            if attempts_remaining > 0:
-                response['message'] += f' ({attempts_remaining} attempts remaining)'
-        
-        return jsonify(response), 400
+
+            # Calculate remaining attempts if limited
+            attempts_remaining = None
+            if challenge.max_attempts and challenge.max_attempts > 0:
+                attempts_used = Submission.query.filter_by(challenge_id=challenge_id, user_id=current_user.id).count()
+                attempts_remaining = challenge.max_attempts - attempts_used
+
+            response = {
+                'success': False,
+                'message': 'Incorrect flag'
+            }
+
+            if attempts_remaining is not None:
+                response['attempts_remaining'] = attempts_remaining
+                if attempts_remaining > 0:
+                    response['message'] += f' ({attempts_remaining} attempts remaining)'
+
+            return jsonify(response), 400
+    finally:
+        cache_service.redis_client.delete(solve_lock_key)
 
 
 @challenges_bp.route('/<int:challenge_id>/explore', methods=['POST'])
@@ -611,7 +601,7 @@ def explore_flag(challenge_id):
     from models.branching import ChallengeFlag, ChallengeUnlock
     
     # Check CTF status
-    ctf_status = Settings.get_ctf_status()
+    ctf_status = None if current_user.is_admin else Settings.get_ctf_status()
     
     if ctf_status == 'not_started':
         start_time = Settings.get('ctf_start_time')
@@ -634,10 +624,11 @@ def explore_flag(challenge_id):
         }), 403
     
     challenge = Challenge.query.get_or_404(challenge_id)
-    # Only allow access if challenge is unlocked for this user or user is admin
-    if not current_user.is_admin:
-        if not challenge.is_unlocked_for_user(current_user.id):
-            return jsonify({'success': False, 'message': 'Challenge not found'}), 404
+    if current_user.is_admin:
+        return _test_admin_flag(challenge, request.form.get('flag', '').strip())
+
+    if not challenge.is_unlocked_for_user(current_user.id):
+        return jsonify({'success': False, 'message': 'Challenge not found'}), 404
     
     # Check if already solved (must be solved to explore)
     already_solved = challenge.is_solved_by_user(current_user.id)

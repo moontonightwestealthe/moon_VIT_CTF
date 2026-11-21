@@ -2,11 +2,12 @@ import gevent.monkey
 gevent.monkey.patch_all()
 
 from flask import Flask, render_template, send_from_directory, send_file, abort, request, jsonify, redirect, url_for
-from flask_login import LoginManager
+from flask_login import LoginManager, current_user, login_required
 from flask.json.provider import DefaultJSONProvider
 from config import config
 from models import db
 from models.user import User
+from services.backup_paths import migrate_legacy_backups
 from services.cache import cache_service
 from services.websocket import WebSocketService, socketio
 from services.file_storage import file_storage
@@ -32,6 +33,9 @@ def create_app(config_name=None):
     
     app = Flask(__name__, static_folder=static_folder, static_url_path='/static')
     app.config.from_object(config[config_name])
+    if not app.testing:
+        with app.app_context():
+            migrate_legacy_backups()
     
     # Set custom JSON provider
     app.json = DecimalJSONProvider(app)
@@ -131,39 +135,41 @@ def create_app(config_name=None):
             abort(404)
     
     @app.route('/files/<path:filename>')
+    @login_required
     def serve_file(filename):
-        """Serve uploaded files with original filename"""
+        """Serve challenge attachments to users who can access the challenge."""
         from models.file import ChallengeFile
-        import os
-        from urllib.parse import quote
-        
+        from models.settings import Settings
+
         upload_folder = app.config.get('UPLOAD_FOLDER', 'uploads')
-        
         normalized_path = filename.replace('/', os.sep)
         file_record = ChallengeFile.query.filter_by(relative_path=normalized_path).first()
-        if not file_record: 
+        if file_record is None and normalized_path != filename:
             file_record = ChallengeFile.query.filter_by(relative_path=filename).first()
-        
+        if file_record is None or file_record.relative_path not in (normalized_path, filename):
+            abort(404)
+
+        challenge = file_record.challenge
+        if challenge is None or not (
+            current_user.is_admin or (
+                challenge.is_enabled
+                and Settings.is_ctf_running()
+                and challenge.is_unlocked_for_user(current_user.id)
+            )
+        ):
+            abort(404)
+
         file_path = os.path.realpath(os.path.join(upload_folder, normalized_path))
         if not file_path.startswith(os.path.realpath(upload_folder) + os.sep):
-            abort(403)
-        
-        if not os.path.exists(file_path):
-            app.logger.warning(f"File not found: {file_path}")
             abort(404)
-        
-        if file_record and file_record.original_filename:
-            download_filename = file_record.original_filename
-            app.logger.info(f"Found DB record: {download_filename}")
-        else:
-            download_filename = os.path.basename(file_path)
-            app.logger.warning(f"No DB record, using: {download_filename}")
-        
+        if not os.path.isfile(file_path):
+            abort(404)
+
         return send_file(
             file_path,
             as_attachment=True,
-            download_name=download_filename,
-            mimetype=file_record.mime_type if file_record and file_record.mime_type else 'application/octet-stream'
+            download_name=file_record.original_filename or os.path.basename(file_path),
+            mimetype=file_record.mime_type or 'application/octet-stream'
         )
     
     @app.route('/favicon.ico')

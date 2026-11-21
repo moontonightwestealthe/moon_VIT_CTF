@@ -17,6 +17,7 @@ from models.user import GOOGLE_DOMAIN, User
 from routes.arena import arena_page
 from security_utils import CSRFProtection
 from utils.audit import log_audit_event
+from utils.identity import first_name, initials, split_vit_name
 
 
 auth_bp = Blueprint('auth', __name__)
@@ -118,17 +119,23 @@ def session_info():
     messages = get_flashed_messages(with_categories=True) if request.args.get('messages') else []
     user = None
     if current_user.is_authenticated:
+        display_name, reg_no = split_vit_name(current_user.full_name, current_user.username)
         user = {
             'id': current_user.id, 'username': current_user.username, 'email': current_user.email,
             'full_name': current_user.full_name, 'is_admin': current_user.is_admin,
             'created_at': current_user.created_at.isoformat() if current_user.created_at else None,
+            'display_name': display_name, 'first_name': first_name(display_name),
+            'reg_no': reg_no, 'initials': initials(display_name),
         }
     logo = Settings.get('ctf_logo', '')
     event = {
         'name': Settings.get('ctf_name', current_app.config['CTF_NAME']),
+        'subtitle': Settings.get('event_subtitle', ''),
         'description': Settings.get('ctf_description', current_app.config['CTF_DESCRIPTION']),
         'logo': url_for('serve_logo', filename=logo) if logo else None,
         'scoreboard_visible': Settings.get('scoreboard_visible', True, type='bool'),
+        'first_blood_bonus': Settings.get('first_blood_bonus', 0, type='int'),
+        'act_system': Settings.get('act_system_enabled', False, type='bool'),
         'theme': Settings.get('site_theme', 'default'),
         'background_css': Settings.get('custom_background_css', '')
         if Settings.get('custom_background_enabled', False, type='bool') else '',
