@@ -1,0 +1,111 @@
+.ca-landing {
+  min-block-size: 100vh;
+  background: var(--ca-bg);
+}
+
+.ca-landing-hero {
+  position: relative;
+  padding: clamp(5rem, 11vw, 8rem) 1rem clamp(3rem, 8vw, 6rem);
+  background: var(--ca-navy);
+  color: var(--ca-on-primary);
+  text-align: center;
+}
+
+.ca-landing-mode {
+  position: absolute;
+  inset-block-start: 1rem;
+  inset-inline-end: 1rem;
+}
+
+.ca-landing-intro {
+  display: grid;
+  justify-items: center;
+  gap: 1rem;
+  max-inline-size: 40rem;
+  margin-inline: auto;
+  overflow-wrap: anywhere;
+}
+
+.ca-landing-intro h1 {
+  margin: 0;
+  color: inherit;
+  font-size: clamp(2.75rem, 9vw, 5rem);
+  letter-spacing: -0.035em;
+}
+
+.ca-landing-intro h1 span {
+  color: var(--ca-amber);
+}
+
+.ca-landing-intro p {
+  margin: 0;
+}
+
+.ca-landing-subtitle {
+  font-size: var(--ca-font-size-small);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.ca-landing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+  margin-block-start: 0.5rem;
+}
+
+.ca-button.ca-landing-enter {
+  --ca-button-border: var(--ca-on-primary);
+}
+
+.ca-button.ca-landing-guide[data-variant="outline"] {
+  --ca-button-bg: transparent;
+  --ca-button-ink: var(--ca-on-primary);
+  --ca-button-border: var(--ca-on-primary);
+  --ca-button-hover: color-mix(in srgb, var(--ca-navy) 84%, var(--ca-on-primary));
+}
+
+.ca-landing-hero .ca-control:focus-visible {
+  outline-color: var(--ca-on-primary);
+}
+
+.ca-landing-features {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  inline-size: min(100% - 2rem, 70rem);
+  margin-inline: auto;
+  padding-block: 2rem 3rem;
+}
+
+.ca-landing-feature {
+  overflow-wrap: anywhere;
+}
+
+.ca-landing-feature-icon {
+  display: grid;
+  place-items: center;
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+  margin-block-end: 0.75rem;
+  border-radius: var(--ca-radius-control);
+  background: var(--ca-primary-soft);
+  color: var(--ca-link);
+}
+
+.ca-landing-feature h2 {
+  font-size: var(--ca-font-size-card-title);
+}
+
+.ca-landing-feature p {
+  margin: 0;
+  color: var(--ca-muted);
+}
+
+@media (max-width: 47.99rem) {
+  .ca-landing-features {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
