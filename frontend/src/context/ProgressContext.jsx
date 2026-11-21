@@ -42,14 +42,20 @@ export function ProgressProvider({ children }) {
   }, [refreshProgress, userId]);
 
   const solves = progress?.solves ?? [];
+  const firstBloods = solves.filter(solve => solve.is_first_blood).map(solve => solve.challenge_id);
   const value = {
     challenges: catalog?.challenges ?? [], status: catalog?.status, actSystem: catalog?.act_system,
     start: catalog?.start, loading: !catalog && !error, error, solves,
     solvedList: solves.map(solve => solve.challenge_id),
-    firstBloods: solves.filter(solve => solve.is_first_blood).map(solve => solve.challenge_id),
+    firstBloods,
     points: progress?.total_score ?? 0, refreshProgress,
+    rank: progress?.rank ?? null,
+    totalPointsAvailable: progress?.total_points_available,
+    firstBloodsCount: progress?.first_bloods ?? firstBloods.length,
+    isAdmin: progress?.is_admin ?? user?.is_admin ?? false,
   };
   return <ProgressContext.Provider value={value}>{children}</ProgressContext.Provider>;
 }
 
+// eslint-disable-next-line react-refresh/only-export-components -- Keep the existing provider and hook API.
 export const useProgress = () => useContext(ProgressContext);
