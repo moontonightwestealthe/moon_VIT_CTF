@@ -1,5 +1,5 @@
-import { useEffect } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { lazy, Suspense, useEffect } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { InstancesProvider } from './context/InstancesContext';
 import { ProgressProvider } from './context/ProgressContext';
@@ -10,6 +10,9 @@ import ChallengeDetail from './pages/ChallengeDetail';
 import NavBar from './components/NavBar';
 import Leaderboard from './pages/Leaderboard';
 import Profile from './pages/Profile';
+import { useColorMode } from './lib/colorMode';
+
+const UiKit = import.meta.env.DEV ? lazy(() => import('./pages/UiKit')) : null;
 
 function ProtectedRoute({ children }) {
   const { session, user, error } = useAuth();
@@ -31,27 +34,38 @@ function EventAppearance() {
   return <>{event.background_css && <style>{event.background_css}</style>}</>;
 }
 
-export default function App() {
+function ArenaLayout() {
   return (
     <AuthProvider>
       <ProgressProvider>
         <InstancesProvider>
-          <BrowserRouter>
-            <EventAppearance />
-            <NavBar />
-            <Routes>
-              <Route path="/" element={<Landing />} />
-              <Route path="/login" element={<Login />} />
-              <Route path="/challenges" element={<ProtectedRoute><Challenges /></ProtectedRoute>} />
-              <Route path="/challenges/:id" element={<ProtectedRoute><ChallengeDetail /></ProtectedRoute>} />
-              <Route path="/scoreboard" element={<ProtectedRoute><Leaderboard /></ProtectedRoute>} />
-              <Route path="/leaderboard" element={<Navigate replace to="/scoreboard/" />} />
-              <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
-              <Route path="*" element={<p className="arena-page">Page unavailable. <a href="/">CyberArena home</a></p>} />
-            </Routes>
-          </BrowserRouter>
+          <EventAppearance />
+          <NavBar />
+          <Outlet />
         </InstancesProvider>
       </ProgressProvider>
     </AuthProvider>
+  );
+}
+
+export default function App() {
+  useColorMode();
+
+  return (
+    <BrowserRouter>
+      <Routes>
+        {UiKit && <Route path="/ui-kit" element={<Suspense><UiKit /></Suspense>} />}
+        <Route element={<ArenaLayout />}>
+          <Route path="/" element={<Landing />} />
+          <Route path="/login" element={<Login />} />
+          <Route path="/challenges" element={<ProtectedRoute><Challenges /></ProtectedRoute>} />
+          <Route path="/challenges/:id" element={<ProtectedRoute><ChallengeDetail /></ProtectedRoute>} />
+          <Route path="/scoreboard" element={<ProtectedRoute><Leaderboard /></ProtectedRoute>} />
+          <Route path="/leaderboard" element={<Navigate replace to="/scoreboard/" />} />
+          <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
+          <Route path="*" element={<p className="arena-page">Page unavailable. <a href="/">CyberArena home</a></p>} />
+        </Route>
+      </Routes>
+    </BrowserRouter>
   );
 }
