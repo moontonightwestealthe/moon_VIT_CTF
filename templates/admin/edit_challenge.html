@@ -338,6 +338,10 @@
                                         <div class="form-text">
                                             Docker image must be built and available on the host system. Use <code>docker images</code> to list available images.
                                         </div>
+                                        {% if challenge.docker_enabled %}
+                                        <a class="ca-btn ca-btn--outline mt-2" href="{{ url_for('admin.docker_upload', challenge_id=challenge.id) }}">Upload new version</a>
+                                        <p class="form-text">Running instances keep the old image until restarted.</p>
+                                        {% endif %}
                                     </div>
                                     
                                     <div class="col-md-6 mb-3">

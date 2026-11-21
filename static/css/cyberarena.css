@@ -531,6 +531,15 @@ code, pre, kbd, samp, input[name="flag"], .flag-input, .ca-code { font-family: v
 }
 .ca-dashboard { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
 .ca-dashboard .ca-page-header { margin-bottom: 0; }
+.ca-docker-log {
+    max-height: 20rem;
+    min-height: 7rem;
+    overflow: auto;
+    padding: 1rem;
+    background-color: #1a1f27;
+    color: #e6eaf0;
+    font-family: var(--ca-font-mono);
+}
 .ca-solve-user { display: inline-flex; align-items: center; gap: 8px; }
 .ca-solve-first-blood { margin-inline-start: 6px; }
 
