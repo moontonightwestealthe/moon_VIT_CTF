@@ -1,130 +1,113 @@
 {% extends "base.html" %}
+{% from 'admin/_macros.html' import page_header, tag, empty_state %}
 
-{% block title %}Manage Challenges - Admin - {{ ctf_name }}{% endblock %}
+{% block title %}Challenges - Admin - {{ ctf_name }}{% endblock %}
 
 {% block content %}
-<div class="row">
-    <div class="col-md-3">
-        {% include 'admin/_sidebar.html' %}
-    </div>
-    
-    <div class="col-md-9">
-        <div class="d-flex justify-content-between align-items-center mb-4">
-            <h2 class="mb-0">
-                <i class="bi bi-puzzle"></i> Challenges
-            </h2>
-            <div class="d-flex align-items-center gap-2">
-                <form id="sortForm" method="get" class="d-flex align-items-center gap-2">
-                    <label for="sortSelect" class="visually-hidden">Sort</label>
-                    <select id="sortSelect" name="sort" class="form-select form-select-sm">
-                        <option value="name" {% if current_sort == 'name' %}selected{% endif %}>Name</option>
-                        <option value="act" {% if current_sort == 'act' %}selected{% endif %}>ACT</option>
-                    </select>
-                    <input type="hidden" name="order" id="orderInput" value="{{ current_order or 'asc' }}">
-                    <button type="button" class="btn btn-outline-secondary btn-sm" id="toggleOrderBtn" title="Toggle order">
-                        <i class="bi bi-arrow-down-up" id="orderIcon"></i>
-                    </button>
-                </form>
-                <a href="{{ url_for('admin.create_challenge') }}" class="btn btn-primary">
-                <i class="bi bi-plus-circle"></i> Create Challenge
-            </a>
-            </div>
+{% set upload_path = '/admin/docker/uploads/new' %}
+<div class="ca-shell">
+    {% include 'admin/_sidebar.html' %}
+    <div class="ca-dashboard">
+        {% call page_header('Challenges') %}
+        <div class="btn-group">
+            <a href="{{ url_for('admin.create_challenge') }}" class="ca-btn ca-btn--primary">New challenge</a>
+            {% if request.url_rule.map.bind_to_environ(request.environ).test(upload_path, method='GET') %}
+            <button type="button" class="ca-btn ca-btn--outline dropdown-toggle dropdown-toggle-split"
+                    data-bs-toggle="dropdown" aria-label="More challenge actions" aria-expanded="false"></button>
+            <ul class="dropdown-menu">
+                <li><a class="dropdown-item" href="{{ upload_path }}">Upload Docker challenge</a></li>
+            </ul>
+            {% endif %}
         </div>
-        
-        {% if challenges %}
-        <div class="card">
-            <div class="card-body">
-                <div class="table-responsive">
-                    <table class="table table-hover">
-                        <thead>
-                            <tr>
-                                <th>Name</th>
-                                <th>ACT</th>
-                                <th>Category</th>
-                                <th>Points</th>
-                                <th>Solves</th>
-                                <th>Status</th>
-                                <th>Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for challenge in challenges %}
-                            <tr id="challenge-{{ challenge.id }}">
-                                <td>
-                                    <strong>{{ challenge.name }}</strong>
-                                    {% include 'components/challenge_type.html' %}
-                                </td>
-                                <td>
-                                    <span class="badge bg-light text-dark">{{ challenge.act }}</span>
-                                </td>
-                                <td>
-                                    <span class="badge bg-secondary">{{ challenge.category }}</span>
-                                </td>
-                                <td>
-                                    {{ challenge.get_current_points() }}
-                                    {% if challenge.is_dynamic %}
-                                    <small class="text-muted">
-                                        ({{ challenge.initial_points }}-{{ challenge.minimum_points }})
-                                    </small>
-                                    {% endif %}
-                                </td>
-                                <td>{{ challenge.solve_count }}</td>
-                                <td>
-                                    <div class="status-badges">
-                                        {% if not challenge.is_enabled %}
-                                        <span class="badge bg-danger" id="enabled-badge-{{ challenge.id }}">
-                                            Disabled
-                                        </span>
-                                        {% else %}
-                                        <span class="badge bg-success" id="enabled-badge-{{ challenge.id }}">
-                                            Enabled
-                                        </span>
-                                        {% endif %}
-                                        
-                                        {% if not challenge.is_visible %}
-                                        <span class="badge bg-warning">
-                                            <i class="bi bi-eye-slash"></i> Hidden
-                                        </span>
-                                        {% endif %}
-                                    </div>
-                                </td>
-                                <td>
-                                    <div class="btn-group btn-group-sm" role="group">
-                                        <a href="{{ url_for('admin.edit_challenge', challenge_id=challenge.id) }}" 
-                                           class="btn btn-outline-primary" title="Edit">
-                                            <i class="bi bi-pencil"></i>
-                                        </a>
-                                        <button type="button" 
-                                                class="btn btn-outline-{% if challenge.is_enabled %}warning{% else %}success{% endif %}" 
-                                                onclick="toggleEnabled({{ challenge.id }}, {{ 'true' if challenge.is_enabled else 'false' }})" 
-                                                id="toggle-btn-{{ challenge.id }}"
-                                                title="{% if challenge.is_enabled %}Disable{% else %}Enable{% endif %}">
-                                            <i class="bi bi-{% if challenge.is_enabled %}eye-slash{% else %}eye{% endif %}" 
-                                               id="toggle-icon-{{ challenge.id }}"></i>
-                                        </button>
-                                        <button type="button" class="btn btn-outline-danger" 
-                                                onclick="deleteChallenge({{ challenge.id }}, '{{ challenge.name }}')" 
-                                                title="Delete">
-                                            <i class="bi bi-trash"></i>
-                                        </button>
-                                    </div>
-                                </td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
+        {% endcall %}
+
+        <div class="ca-card">
+            <form id="sortForm" method="get" class="ca-form ca-toolbar mb-3">
+                <div>
+                    <label for="challengeSearch">Search</label>
+                    <input type="search" id="challengeSearch">
                 </div>
+                <div>
+                    <label for="categoryFilter">Category</label>
+                    <select id="categoryFilter">
+                        <option value="">All categories</option>
+                        {% for category in challenges|map(attribute='category')|unique|sort %}
+                        <option value="{{ category }}">{{ category }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label for="sortSelect">Sort by</label>
+                    <select id="sortSelect" name="sort">
+                        <option value="name" {% if current_sort == 'name' %}selected{% endif %}>Name</option>
+                        <option value="act" {% if current_sort == 'act' %}selected{% endif %}>Act</option>
+                    </select>
+                </div>
+                <input type="hidden" name="order" id="orderInput" value="{{ current_order or 'asc' }}">
+                <button type="button" class="ca-btn ca-btn--outline align-self-end" id="toggleOrderBtn">
+                    <span id="orderIcon">{{ 'Descending' if current_order == 'desc' else 'Ascending' }}</span>
+                </button>
+            </form>
+
+            <div class="table-responsive" id="challengeTable" {% if not challenges %}hidden{% endif %}>
+                <table class="ca-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Name</th>
+                            <th scope="col">Category</th>
+                            <th scope="col">Act</th>
+                            <th scope="col">Points (current / initial)</th>
+                            <th scope="col">Solves</th>
+                            <th scope="col">Enabled</th>
+                            <th scope="col">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for challenge in challenges %}
+                        <tr id="challenge-{{ challenge.id }}" data-category="{{ challenge.category }}" data-name="{{ challenge.name }}">
+                            <td>
+                                <strong>{{ challenge.name }}</strong>
+                                {% if challenge.docker_enabled %}{{ tag('Docker', 'primary') }}{% endif %}
+                                {% if not challenge.is_visible %}{{ tag('Hidden') }}{% endif %}
+                            </td>
+                            <td>{{ tag(challenge.category) }}</td>
+                            <td>{{ challenge.act or '—' }}</td>
+                            <td>{{ challenge.get_current_points() }} / {{ challenge.initial_points }}</td>
+                            <td>{{ challenge.solve_count }}</td>
+                            <td>
+                                <div class="ca-toolbar">
+                                    <span class="ca-status{{ ' ca-status--active' if challenge.is_enabled else '' }}"
+                                          id="enabled-badge-{{ challenge.id }}">{{ 'Enabled' if challenge.is_enabled else 'Disabled' }}</span>
+                                    <button type="button" class="ca-btn ca-btn--outline" id="toggle-btn-{{ challenge.id }}"
+                                            onclick="toggleEnabled({{ challenge.id }}, this.dataset.enabled === 'true')"
+                                            data-enabled="{{ 'true' if challenge.is_enabled else 'false' }}">
+                                        <span id="toggle-icon-{{ challenge.id }}">{{ 'Disable' if challenge.is_enabled else 'Enable' }}</span>
+                                    </button>
+                                </div>
+                            </td>
+                            <td>
+                                <div class="ca-toolbar">
+                                    <a href="{{ url_for('admin.edit_challenge', challenge_id=challenge.id) }}" class="ca-btn ca-btn--ghost">Edit</a>
+                                    <button type="button" class="ca-btn ca-btn--outline"
+                                            onclick='deleteChallenge({{ challenge.id }}, {{ challenge.name|tojson }})'>Delete challenge</button>
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
             </div>
+            {% if not challenges %}
+            {{ empty_state('No challenges yet') }}
+            {% else %}
+            <div id="challengeResultsEmpty" hidden>{{ empty_state('No matching challenges') }}</div>
+            {% endif %}
         </div>
-        {% else %}
-        <div class="alert alert-info">
-            <i class="bi bi-info-circle"></i> No challenges created yet. 
-            <a href="{{ url_for('admin.create_challenge') }}">Create your first challenge</a>
-        </div>
-        {% endif %}
     </div>
 </div>
+{% endblock %}
 
+{% block extra_js %}
 <script>
 function toggleEnabled(id, currentlyEnabled) {
     fetchWithCSRF(`/admin/challenges/${id}/toggle-enabled`, {
@@ -138,29 +121,12 @@ function toggleEnabled(id, currentlyEnabled) {
         if (data.success) {
             const newState = data.is_enabled;
             
-            // Update badge
             const badge = document.getElementById(`enabled-badge-${id}`);
-            if (newState) {
-                badge.className = 'badge bg-success';
-                badge.innerHTML = 'Enabled';
-            } else {
-                badge.className = 'badge bg-danger';
-                badge.innerHTML = 'Disabled';
-            }
-            
-            // Update button
-            const button = document.getElementById(`toggle-btn-${id}`);
-            const icon = document.getElementById(`toggle-icon-${id}`);
-            if (newState) {
-                button.className = 'btn btn-outline-warning btn-sm';
-                button.title = 'Disable';
-                icon.className = 'bi bi-eye-slash';
-            } else {
-                button.className = 'btn btn-outline-success btn-sm';
-                button.title = 'Enable';
-                icon.className = 'bi bi-eye';
-            }
-            
+            badge.classList.toggle('ca-status--active', newState);
+            badge.textContent = newState ? 'Enabled' : 'Disabled';
+            document.getElementById(`toggle-btn-${id}`).dataset.enabled = newState;
+            document.getElementById(`toggle-icon-${id}`).textContent = newState ? 'Disable' : 'Enable';
+
             showFlash(`Challenge ${newState ? 'enabled' : 'disabled'} successfully`, 'success');
         } else {
             showFlash(data.message || 'Error toggling challenge', 'danger');
@@ -187,6 +153,7 @@ function deleteChallenge(id, name) {
     .then(data => {
         if (data.success) {
             document.getElementById(`challenge-${id}`).remove();
+            filterChallenges();
             showFlash('Challenge deleted successfully', 'success');
         } else {
             showFlash(data.message || 'Error deleting challenge', 'danger');
@@ -199,48 +166,55 @@ function deleteChallenge(id, name) {
 }
 
 function showFlash(message, type) {
-    const flashContainer = document.querySelector('.container');
+    const flashContainer = document.querySelector('.ca-dashboard');
     const alert = document.createElement('div');
-    alert.className = `alert alert-${type} alert-dismissible fade show mt-3`;
-    alert.innerHTML = `
-        ${message}
-        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-    `;
-    flashContainer.insertBefore(alert, flashContainer.firstChild);
+    alert.className = 'ca-banner alert fade show';
+    alert.setAttribute('role', type === 'danger' ? 'alert' : 'status');
+    alert.innerHTML = '<div></div><button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Dismiss"></button>';
+    alert.firstElementChild.textContent = type === 'danger' ? 'Error: ' + message : message;
+    flashContainer.prepend(alert);
     setTimeout(() => alert.remove(), 5000);
 }
 
-// Sorting controls
-document.addEventListener('DOMContentLoaded', function() {
-    const sortSelect = document.getElementById('sortSelect');
-    const sortForm = document.getElementById('sortForm');
-    const orderInput = document.getElementById('orderInput');
-    const toggleOrderBtn = document.getElementById('toggleOrderBtn');
-    const orderIcon = document.getElementById('orderIcon');
+const sortForm = document.getElementById('sortForm');
+const sortSelect = document.getElementById('sortSelect');
+const orderInput = document.getElementById('orderInput');
+const search = document.getElementById('challengeSearch');
+const category = document.getElementById('categoryFilter');
+const filterState = new URLSearchParams(window.location.hash.slice(1));
+search.value = filterState.get('search') || '';
+category.value = filterState.get('category') || '';
 
-    if (sortSelect) {
-        sortSelect.addEventListener('change', () => sortForm.submit());
+function filterChallenges() {
+    const term = search.value.trim().toLowerCase();
+    let matches = 0;
+    for (const row of document.querySelectorAll('#challengeTable tbody tr')) {
+        row.hidden = !row.dataset.name.toLowerCase().includes(term) ||
+            (category.value !== '' && row.dataset.category !== category.value);
+        if (!row.hidden) matches++;
     }
+    document.getElementById('challengeTable').hidden = matches === 0;
+    const empty = document.getElementById('challengeResultsEmpty');
+    if (empty) empty.hidden = matches !== 0;
+}
 
-    if (toggleOrderBtn) {
-        toggleOrderBtn.addEventListener('click', () => {
-            const current = orderInput.value === 'desc' ? 'desc' : 'asc';
-            const next = current === 'asc' ? 'desc' : 'asc';
-            orderInput.value = next;
-            // update icon orientation
-            if (next === 'desc') {
-                orderIcon.className = 'bi bi-arrow-down';
-            } else {
-                orderIcon.className = 'bi bi-arrow-up';
-            }
-            sortForm.submit();
-        });
-    }
-    // initialize icon based on current order
-    try {
-        const currentOrder = '{{ current_order or "asc" }}';
-        if (currentOrder === 'desc') orderIcon.className = 'bi bi-arrow-down'; else orderIcon.className = 'bi bi-arrow-up';
-    } catch (e) {}
+function updateChallengeFilters() {
+    const filters = new URLSearchParams();
+    if (search.value) filters.set('search', search.value);
+    if (category.value) filters.set('category', category.value);
+    const fragment = filters.size ? '#' + filters.toString() : '';
+    history.replaceState(history.state, '', location.pathname + location.search + fragment);
+    sortForm.action = location.pathname + fragment;
+    filterChallenges();
+}
+
+search.addEventListener('input', updateChallengeFilters);
+category.addEventListener('change', updateChallengeFilters);
+sortSelect.addEventListener('change', () => sortForm.submit());
+document.getElementById('toggleOrderBtn').addEventListener('click', () => {
+    orderInput.value = orderInput.value === 'desc' ? 'asc' : 'desc';
+    sortForm.submit();
 });
+updateChallengeFilters();
 </script>
 {% endblock %}

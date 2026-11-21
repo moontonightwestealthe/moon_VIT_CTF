@@ -1,295 +1,202 @@
 {% extends "base.html" %}
+{% from 'admin/_macros.html' import page_header, tag %}
 
-{% block title %}Challenge Branching - Admin{% endblock %}
+{% block title %}Challenge configs - Admin - {{ ctf_name }}{% endblock %}
 
 {% block content %}
-<div class="container-fluid mt-4">
-    <div class="row">
-        <!-- Sidebar -->
-        <div class="col-md-2">
-            {% include 'admin/_sidebar.html' %}
-        </div>
-        
-        <!-- Main Content -->
-        <div class="col-md-10">
-            <div class="d-flex justify-content-between align-items-center mb-4">
-                <h2><i class="bi bi-diagram-3"></i> Challenge Branching & Prerequisites</h2>
+<div class="ca-shell">
+    {% include 'admin/_sidebar.html' %}
+    <div class="ca-dashboard">
+        {{ page_header('Challenge configs') }}
+        <nav class="ca-toolbar" aria-label="Challenge config sections">
+            <button type="button" class="ca-btn ca-btn--ghost" id="unlock-modes-tab"
+                    data-bs-toggle="tab" data-bs-target="#unlock-modes">Unlock modes</button>
+            <button type="button" class="ca-btn ca-btn--ghost" id="prerequisites-tab"
+                    data-bs-toggle="tab" data-bs-target="#prerequisites">Prerequisites</button>
+            <button type="button" class="ca-btn ca-btn--ghost" id="flags-tab"
+                    data-bs-toggle="tab" data-bs-target="#flags">Flag-based unlocks</button>
+            <button type="button" class="ca-btn ca-btn--ghost" id="simple-branching-tab"
+                    data-bs-toggle="tab" data-bs-target="#simple-branching">Create branching connection</button>
+        </nav>
+
+        <section class="ca-card ca-form" id="unlock-modes">
+            <h2>Unlock modes</h2>
+            <div class="table-responsive">
+                <table class="ca-table">
+                    <thead>
+                        <tr>
+                            <th>Challenge</th>
+                            <th>Category</th>
+                            <th>Unlock Mode</th>
+                            <th>Hidden</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="unlockModesList">
+                        {% for challenge in challenges %}
+                        <tr data-challenge-id="{{ challenge.id }}">
+                            <td><strong>{{ challenge.name }}</strong></td>
+                            <td>{{ tag(challenge.category) }}</td>
+                            <td>
+                                <select class="form-select form-select-sm unlock-mode-select" aria-label="Unlock mode for {{ challenge.name }}" data-challenge-id="{{ challenge.id }}">
+                                    <option value="none" {% if challenge.unlock_mode == 'none' %}selected{% endif %}>None (Always Visible)</option>
+                                    <option value="prerequisite" {% if challenge.unlock_mode == 'prerequisite' %}selected{% endif %}>Prerequisite</option>
+                                    <option value="flag_unlock" {% if challenge.unlock_mode == 'flag_unlock' %}selected{% endif %}>Flag Unlock</option>
+                                </select>
+                            </td>
+                            <td>
+                                <div class="form-check form-switch">
+                                    <input class="form-check-input is-hidden-toggle" type="checkbox" aria-label="Hide {{ challenge.name }} until unlocked" data-challenge-id="{{ challenge.id }}" {% if challenge.is_hidden %}checked{% endif %}>
+                                </div>
+                            </td>
+                            <td>
+                                <button type="button" class="ca-btn ca-btn--outline update-unlock-btn" data-challenge-id="{{ challenge.id }}">
+                                     Save unlock mode
+                                </button>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="ca-card ca-form" id="prerequisites">
+            <h2>Prerequisites</h2>
+            <form id="addPrerequisiteForm" class="mb-3">
+                <div class="row">
+                    <div class="col-md-5 mb-3">
+                        <label for="prerequisite-challenge_id" class="form-label">Challenge</label>
+                        <select id="prerequisite-challenge_id" class="form-select" name="challenge_id" required>
+                            <option value="">Select challenge...</option>
+                            {% for challenge in challenges %}
+                            <option value="{{ challenge.id }}">{{ challenge.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-5 mb-3">
+                        <label for="prerequisite-prerequisite_challenge_id" class="form-label">Required challenge</label>
+                        <select id="prerequisite-prerequisite_challenge_id" class="form-select" name="prerequisite_challenge_id" required>
+                            <option value="">Select prerequisite...</option>
+                            {% for challenge in challenges %}
+                            <option value="{{ challenge.id }}">{{ challenge.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-2 mb-3 align-self-end">
+
+                        <button type="submit" class="ca-btn ca-btn--primary w-100">Add prerequisite</button>
+                    </div>
+                </div>
+            </form>
+            <div id="prerequisitesList"></div>
+        </section>
+
+        <section class="ca-card ca-form" id="flags">
+            <h2>Flag-based unlocks</h2>
+            <h3>Add flag</h3>
+            <form id="addFlagForm" class="mb-3">
+                <div class="row">
+                    <div class="col-md-4 mb-3">
+                        <label for="new-flag-challenge_id" class="form-label">Challenge</label>
+                        <select id="new-flag-challenge_id" class="form-select" name="challenge_id" required>
+                            <option value="">Select challenge...</option>
+                            {% for challenge in challenges %}
+                            <option value="{{ challenge.id }}">{{ challenge.name }} ({{ challenge.category }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-4 mb-3">
+                        <label for="new-flag-flag_value" class="form-label">Flag value</label>
+                        <input id="new-flag-flag_value" type="text" class="form-control flag-input" name="flag_value" placeholder="flag{example} or regex pattern" required>
+                        <small class="form-text text-muted">Static flag or regex (e.g., flag\{[A-Za-z0-9]{8,16}\})</small>
+                    </div>
+                    <div class="col-md-4 mb-3">
+                        <label for="new-flag-flag_label" class="form-label">Flag label</label>
+                        <input id="new-flag-flag_label" type="text" class="form-control" name="flag_label" placeholder="Path A, Secret Route, etc.">
+                    </div>
+                </div>
+                <div class="row">
+                    <div class="col-md-4 mb-3">
+                        <label for="new-flag-unlocks_challenge_id" class="form-label">Unlocks →</label>
+                        <select id="new-flag-unlocks_challenge_id" class="form-select" name="unlocks_challenge_id">
+                            <option value="">None</option>
+                            {% for challenge in challenges %}
+                            <option value="{{ challenge.id }}">{{ challenge.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-2 mb-3">
+                        <label for="new-flag-points_override" class="form-label">Points override</label>
+                        <input id="new-flag-points_override" type="number" class="form-control" name="points_override" placeholder="Optional">
+                    </div>
+                    <div class="col-md-2 mb-3">
+                        <label for="new-flag-is_regex" class="form-label">Regular expression</label>
+                        <select id="new-flag-is_regex" class="form-select" name="is_regex">
+                            <option value="0">No (Static)</option>
+                            <option value="1">Yes (Pattern)</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2 mb-3">
+                        <label for="new-flag-is_case_sensitive" class="form-label">Case sensitive</label>
+                        <select id="new-flag-is_case_sensitive" class="form-select" name="is_case_sensitive">
+                            <option value="1">Yes</option>
+                            <option value="0">No</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2 mb-3">
+
+                        <button type="submit" class="ca-btn ca-btn--primary w-100">Add flag</button>
+                    </div>
+                </div>
+            </form>
+            <div class="table-responsive mb-4" id="flagsList"></div>
+
+            <div id="simple-branching" class="mb-4">
+                <h3>Create branching connection</h3>
+                <form id="quickBranchingForm">
+                    <div class="row">
+                        <div class="col-md-4 mb-3">
+                            <label for="parent_challenge" class="form-label">Parent challenge</label>
+                            <select class="form-select" id="parent_challenge" required>
+                                <option value="">Select parent challenge...</option>
+                                {% for challenge in challenges %}
+                                <option value="{{ challenge.id }}">{{ challenge.name }} ({{ challenge.category }})</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label for="parent_flag" class="form-label">Flag</label>
+                            <select class="form-select" id="parent_flag" required disabled>
+                                <option value="">Select parent first...</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label for="child_challenge" class="form-label">Unlocks →</label>
+                            <select class="form-select" id="child_challenge" required>
+                                <option value="">Select child challenge...</option>
+                                {% for challenge in challenges %}
+                                <option value="{{ challenge.id }}">{{ challenge.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                    <div class="ca-toolbar">
+                        <button type="submit" class="ca-btn ca-btn--primary justify-self-start">
+                             Create branching connection
+                        </button>
+                    </div>
+                </form>
             </div>
 
-            <!-- Info Alert -->
-            <div class="alert alert-info">
-                <h5>Challenge Branching System</h5>
-                <p><strong>Multiple Flags:</strong> Each challenge can have multiple flags. Each flag can unlock different hidden challenges.</p>
-                <p><strong>Prerequisites:</strong> Challenges can require other challenges to be solved before they become visible.</p>
-                <p><strong>Unlock Modes:</strong></p>
-                <ul>
-                    <li><strong>None:</strong> Challenge is always visible</li>
-                    <li><strong>Prerequisite:</strong> Challenge becomes visible after prerequisites are solved</li>
-                    <li><strong>Flag Unlock:</strong> Challenge is hidden until unlocked by a specific flag from another challenge</li>
-                </ul>
-            </div>
-
-            <!-- Tabs -->
-            <ul class="nav nav-tabs mb-4" role="tablist">
-                <li class="nav-item" role="presentation">
-                    <button class="nav-link active" id="simple-branching-tab" data-bs-toggle="tab" data-bs-target="#simple-branching" type="button">
-                        <i class="bi bi-diagram-3"></i> Configure Branching
-                    </button>
-                </li>
-                <li class="nav-item" role="presentation">
-                    <button class="nav-link" id="flags-tab" data-bs-toggle="tab" data-bs-target="#flags" type="button">
-                        <i class="bi bi-flag"></i> Manage Flags
-                    </button>
-                </li>
-                <li class="nav-item" role="presentation">
-                    <button class="nav-link" id="prerequisites-tab" data-bs-toggle="tab" data-bs-target="#prerequisites" type="button">
-                        <i class="bi bi-diagram-2"></i> Prerequisites
-                    </button>
-                </li>
-                <li class="nav-item" role="presentation">
-                    <button class="nav-link" id="unlock-modes-tab" data-bs-toggle="tab" data-bs-target="#unlock-modes" type="button">
-                        <i class="bi bi-lock"></i> Advanced Settings
-                    </button>
-                </li>
-            </ul>
-
-            <!-- Tab Content -->
-            <div class="tab-content">
-                <!-- Simple Branching Tab -->
-                <div class="tab-pane fade show active" id="simple-branching" role="tabpanel">
-                    <div class="card">
-                        <div class="card-header bg-primary text-white">
-                            <h5><i class="bi bi-diagram-3"></i> Quick Branching Setup</h5>
-                        </div>
-                        <div class="card-body">
-                            <p class="text-muted">
-                                Select a parent challenge, choose one of its flags, and select which challenge it should unlock.
-                            </p>
-                            
-                            <form id="quickBranchingForm">
-                                <div class="row">
-                                    <div class="col-md-4 mb-3">
-                                        <label class="form-label"><strong>1. Parent Challenge</strong></label>
-                                        <select class="form-select" id="parent_challenge" required>
-                                            <option value="">Select parent challenge...</option>
-                                            {% for challenge in challenges %}
-                                            <option value="{{ challenge.id }}">{{ challenge.name }} ({{ challenge.category }})</option>
-                                            {% endfor %}
-                                        </select>
-                                    </div>
-                                    <div class="col-md-4 mb-3">
-                                        <label class="form-label"><strong>2. Select Flag</strong></label>
-                                        <select class="form-select" id="parent_flag" required disabled>
-                                            <option value="">Select parent first...</option>
-                                        </select>
-                                    </div>
-                                    <div class="col-md-4 mb-3">
-                                        <label class="form-label"><strong>3. Unlocks Challenge</strong></label>
-                                        <select class="form-select" id="child_challenge" required>
-                                            <option value="">Select child challenge...</option>
-                                            {% for challenge in challenges %}
-                                            <option value="{{ challenge.id }}">{{ challenge.name }}</option>
-                                            {% endfor %}
-                                        </select>
-                                    </div>
-                                </div>
-                                <div class="d-grid">
-                                    <button type="submit" class="btn btn-primary btn-lg">
-                                        <i class="bi bi-link"></i> Create Branching Connection
-                                    </button>
-                                </div>
-                            </form>
-                            
-                            <hr class="my-4">
-                            
-                            <h6>Current Branching Connections</h6>
-                            <div id="branchingConnections" class="mt-3">
-                                <!-- Will be populated via AJAX -->
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Flags Tab -->
-                <div class="tab-pane fade" id="flags" role="tabpanel">
-                    <div class="card mb-4">
-                        <div class="card-header">
-                            <h5><i class="bi bi-plus-circle"></i> Add Flag to Challenge</h5>
-                        </div>
-                        <div class="card-body">
-                            <form id="addFlagForm">
-                                <div class="row">
-                                    <div class="col-md-4 mb-3">
-                                        <label class="form-label">Challenge</label>
-                                        <select class="form-select" name="challenge_id" required>
-                                            <option value="">Select challenge...</option>
-                                            {% for challenge in challenges %}
-                                            <option value="{{ challenge.id }}">{{ challenge.name }} ({{ challenge.category }})</option>
-                                            {% endfor %}
-                                        </select>
-                                    </div>
-                                    <div class="col-md-4 mb-3">
-                                        <label class="form-label">Flag Value</label>
-                                        <input type="text" class="form-control" name="flag_value" placeholder="flag{example} or regex pattern" required>
-                                        <small class="form-text text-muted">Static flag or regex (e.g., flag\{[A-Za-z0-9]{8,16}\})</small>
-                                    </div>
-                                    <div class="col-md-4 mb-3">
-                                        <label class="form-label">Flag Label (Optional)</label>
-                                        <input type="text" class="form-control" name="flag_label" placeholder="Path A, Secret Route, etc.">
-                                    </div>
-                                </div>
-                                <div class="row">
-                                    <div class="col-md-4 mb-3">
-                                        <label class="form-label">Unlocks Challenge (Optional)</label>
-                                        <select class="form-select" name="unlocks_challenge_id">
-                                            <option value="">None - doesn't unlock anything</option>
-                                            {% for challenge in challenges %}
-                                            <option value="{{ challenge.id }}">{{ challenge.name }}</option>
-                                            {% endfor %}
-                                        </select>
-                                    </div>
-                                    <div class="col-md-2 mb-3">
-                                        <label class="form-label">Points Override</label>
-                                        <input type="number" class="form-control" name="points_override" placeholder="Optional">
-                                    </div>
-                                    <div class="col-md-2 mb-3">
-                                        <label class="form-label">Is Regex</label>
-                                        <select class="form-select" name="is_regex">
-                                            <option value="0">No (Static)</option>
-                                            <option value="1">Yes (Pattern)</option>
-                                        </select>
-                                    </div>
-                                    <div class="col-md-2 mb-3">
-                                        <label class="form-label">Case Sensitive</label>
-                                        <select class="form-select" name="is_case_sensitive">
-                                            <option value="1">Yes</option>
-                                            <option value="0">No</option>
-                                        </select>
-                                    </div>
-                                    <div class="col-md-2 mb-3">
-                                        <label class="form-label">&nbsp;</label>
-                                        <button type="submit" class="btn btn-primary w-100">Add Flag</button>
-                                    </div>
-                                </div>
-                            </form>
-                        </div>
-                    </div>
-
-                    <!-- Existing Flags -->
-                    <div class="card">
-                        <div class="card-header">
-                            <h5><i class="bi bi-list"></i> Existing Flags</h5>
-                        </div>
-                        <div class="card-body">
-                            <div id="flagsList">
-                                <!-- Will be populated via AJAX -->
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Prerequisites Tab -->
-                <div class="tab-pane fade" id="prerequisites" role="tabpanel">
-                    <div class="card mb-4">
-                        <div class="card-header">
-                            <h5><i class="bi bi-plus-circle"></i> Add Prerequisite</h5>
-                        </div>
-                        <div class="card-body">
-                            <form id="addPrerequisiteForm">
-                                <div class="row">
-                                    <div class="col-md-5 mb-3">
-                                        <label class="form-label">Challenge (requires...)</label>
-                                        <select class="form-select" name="challenge_id" required>
-                                            <option value="">Select challenge...</option>
-                                            {% for challenge in challenges %}
-                                            <option value="{{ challenge.id }}">{{ challenge.name }}</option>
-                                            {% endfor %}
-                                        </select>
-                                    </div>
-                                    <div class="col-md-5 mb-3">
-                                        <label class="form-label">Prerequisite Challenge (must solve first)</label>
-                                        <select class="form-select" name="prerequisite_challenge_id" required>
-                                            <option value="">Select prerequisite...</option>
-                                            {% for challenge in challenges %}
-                                            <option value="{{ challenge.id }}">{{ challenge.name }}</option>
-                                            {% endfor %}
-                                        </select>
-                                    </div>
-                                    <div class="col-md-2 mb-3">
-                                        <label class="form-label">&nbsp;</label>
-                                        <button type="submit" class="btn btn-primary w-100">Add</button>
-                                    </div>
-                                </div>
-                            </form>
-                        </div>
-                    </div>
-
-                    <!-- Existing Prerequisites -->
-                    <div class="card">
-                        <div class="card-header">
-                            <h5><i class="bi bi-list"></i> Existing Prerequisites</h5>
-                        </div>
-                        <div class="card-body">
-                            <div id="prerequisitesList">
-                                <!-- Will be populated via AJAX -->
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Unlock Modes Tab -->
-                <div class="tab-pane fade" id="unlock-modes" role="tabpanel">
-                    <div class="card">
-                        <div class="card-header">
-                            <h5><i class="bi bi-gear"></i> Challenge Unlock Configuration</h5>
-                        </div>
-                        <div class="card-body">
-                            <div class="table-responsive">
-                                <table class="table table-hover">
-                                    <thead>
-                                        <tr>
-                                            <th>Challenge</th>
-                                            <th>Category</th>
-                                            <th>Unlock Mode</th>
-                                            <th>Hidden</th>
-                                            <th>Actions</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="unlockModesList">
-                                        {% for challenge in challenges %}
-                                        <tr data-challenge-id="{{ challenge.id }}">
-                                            <td><strong>{{ challenge.name }}</strong></td>
-                                            <td><span class="badge bg-secondary">{{ challenge.category }}</span></td>
-                                            <td>
-                                                <select class="form-select form-select-sm unlock-mode-select" data-challenge-id="{{ challenge.id }}">
-                                                    <option value="none" {% if challenge.unlock_mode == 'none' %}selected{% endif %}>None (Always Visible)</option>
-                                                    <option value="prerequisite" {% if challenge.unlock_mode == 'prerequisite' %}selected{% endif %}>Prerequisite</option>
-                                                    <option value="flag_unlock" {% if challenge.unlock_mode == 'flag_unlock' %}selected{% endif %}>Flag Unlock</option>
-                                                </select>
-                                            </td>
-                                            <td>
-                                                <div class="form-check form-switch">
-                                                    <input class="form-check-input is-hidden-toggle" type="checkbox" data-challenge-id="{{ challenge.id }}" {% if challenge.is_hidden %}checked{% endif %}>
-                                                </div>
-                                            </td>
-                                            <td>
-                                                <button class="btn btn-sm btn-success update-unlock-btn" data-challenge-id="{{ challenge.id }}">
-                                                     Update
-                                                </button>
-                                            </td>
-                                        </tr>
-                                        {% endfor %}
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
+            <h3>Flag-based dependencies</h3>
+            <div id="branchingConnections" role="status"></div>
+        </section>
     </div>
 </div>
+{% endblock %}
 
+{% block extra_js %}
 <script>
 // Load flags and prerequisites on page load
 document.addEventListener('DOMContentLoaded', function() {
@@ -303,6 +210,8 @@ document.getElementById('parent_challenge')?.addEventListener('change', async fu
     const challengeId = this.value;
     const flagSelect = document.getElementById('parent_flag');
     
+    flagSelect.disabled = true;
+    flagSelect.innerHTML = '<option value="">Loading flags</option>';
     if (!challengeId) {
         flagSelect.disabled = true;
         flagSelect.innerHTML = '<option value="">Select parent first...</option>';
@@ -313,6 +222,7 @@ document.getElementById('parent_challenge')?.addEventListener('change', async fu
         const response = await fetchWithCSRF(`/admin/branching/challenges/${challengeId}/flags`);
         const data = await response.json();
         
+        if (this.value !== challengeId) return;
         flagSelect.innerHTML = '<option value="">Select a flag...</option>';
         
         if (data.flags && data.flags.length > 0) {
@@ -328,116 +238,178 @@ document.getElementById('parent_challenge')?.addEventListener('change', async fu
             flagSelect.disabled = true;
         }
     } catch (error) {
+        if (this.value !== challengeId) return;
         console.error('Error loading flags:', error);
         flagSelect.innerHTML = '<option value="">Error loading flags</option>';
     }
 });
 
-// Quick Branching Form
-document.getElementById('quickBranchingForm')?.addEventListener('submit', async function(e) {
-    e.preventDefault();
-    
-    const flagId = document.getElementById('parent_flag').value;
-    const childChallengeId = document.getElementById('child_challenge').value;
-    
-    if (!flagId || !childChallengeId) {
-        alert('Please select all fields');
-        return;
-    }
-    
-    try {
-        const response = await fetchWithCSRF(`/admin/branching/flags/${flagId}/unlock`, {
-            method: 'PUT',
-            headers: {
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({
-                unlocks_challenge_id: childChallengeId
-            })
-        });
-        
-        const data = await response.json();
-        
-        if (data.success) {
-            alert('Branching connection created! The child challenge will be hidden until the flag is submitted.');
-            this.reset();
-            document.getElementById('parent_flag').disabled = true;
-            loadBranchingConnections();
-            loadFlags();
-        } else {
-            alert('Error: ' + data.message);
-        }
-    } catch (error) {
-        alert('Error creating branching: ' + error.message);
+
+document.getElementById('quickBranchingForm').addEventListener('submit', async function(event) {
+    event.preventDefault();
+    const flag = document.getElementById('parent_flag');
+    const child = document.getElementById('child_challenge');
+    if (flag.value && child.value && await updateFlagUnlock(flag.value, child.value)) {
+        this.reset();
+        flag.disabled = true;
+        flag.replaceChildren(new Option('Select a parent challenge first', ''));
     }
 });
 
-// Load branching connections
+function renderEmpty(container, message) {
+    const empty = document.createElement('p');
+    empty.className = 'ca-empty';
+    empty.textContent = message;
+    container.replaceChildren(empty);
+}
+
 async function loadBranchingConnections() {
+    const container = document.getElementById('branchingConnections');
     try {
         const response = await fetchWithCSRF('/admin/branching/connections');
         const data = await response.json();
-        
-        const container = document.getElementById('branchingConnections');
-        
-        if (data.connections && data.connections.length > 0) {
-            let html = '<div class="list-group">';
-            
-            data.connections.forEach(conn => {
-                html += `
-                    <div class="list-group-item">
-                        <div class="d-flex justify-content-between align-items-start">
-                            <div>
-                                <strong>${conn.parent_challenge}</strong>
-                                <i class="bi bi-arrow-right mx-2"></i>
-                                <code>${conn.flag_value}</code>
-                                <i class="bi bi-arrow-right mx-2"></i>
-                                <span class="badge bg-success">Unlocks: ${conn.child_challenge}</span>
-                            </div>
-                            <button class="btn btn-sm btn-danger" onclick="removeBranching(${conn.flag_id})">
-                                <i class="bi bi-trash"></i>
-                            </button>
-                        </div>
-                    </div>
-                `;
-            });
-            
-            html += '</div>';
-            container.innerHTML = html;
-        } else {
-            container.innerHTML = '<p class="text-muted">No branching connections configured yet.</p>';
+        if (!data.success) throw new Error('Could not load dependencies.');
+        if (!data.connections.length) {
+            renderEmpty(container, 'No flag-based dependencies.');
+            return;
         }
+        const list = document.createElement('ul');
+        list.className = 'mb-0';
+        for (const connection of data.connections) {
+            const item = document.createElement('li');
+            item.textContent = connection.parent_challenge + ' → ' + connection.child_challenge;
+            list.append(item);
+        }
+        container.replaceChildren(list);
     } catch (error) {
-        console.error('Error loading connections:', error);
+        renderEmpty(container, 'Could not load dependencies.');
     }
 }
 
-// Remove branching connection
-async function removeBranching(flagId) {
-    if (!confirm('Remove this branching connection?')) return;
-    
+const challengeNames = Array.from(document.getElementById('child_challenge').options)
+    .filter(option => option.value)
+    .map(option => [option.value, option.textContent]);
+
+async function loadFlags() {
+    const flagsList = document.getElementById('flagsList');
+    try {
+        const response = await fetchWithCSRF('/admin/branching/flags');
+        const data = await response.json();
+        if (!data.flags) throw new Error('Could not load flags.');
+        if (!data.flags.length) {
+            renderEmpty(flagsList, 'No flags defined yet.');
+            return;
+        }
+
+        const table = document.createElement('table');
+        table.className = 'ca-table';
+        table.innerHTML = '<thead><tr><th scope="col">Challenge</th><th scope="col">Flag</th><th scope="col">Options</th><th scope="col">Unlocks →</th><th scope="col">Actions</th></tr></thead>';
+        const body = table.createTBody();
+        for (const flag of data.flags) {
+            const row = body.insertRow();
+            row.insertCell().textContent = flag.challenge_name;
+            const value = document.createElement('code');
+            value.textContent = flag.flag_value;
+            row.insertCell().append(value);
+            row.insertCell().textContent = [
+                flag.label,
+                flag.is_regex ? 'Regular expression' : 'Static',
+                flag.is_case_sensitive ? 'Case sensitive' : 'Case insensitive',
+                flag.points_override == null ? '' : flag.points_override + ' points'
+            ].filter(Boolean).join(' · ');
+
+            const unlock = document.createElement('select');
+            unlock.className = 'form-select';
+            unlock.setAttribute('aria-label', 'Unlocks challenge for ' + flag.challenge_name + ' flag ' + flag.id);
+            unlock.add(new Option('None', ''));
+            for (const [id, name] of challengeNames) unlock.add(new Option(name, id));
+            unlock.value = flag.unlocks_challenge_id ?? '';
+            unlock.addEventListener('change', async () => {
+                const target = unlock.value;
+                unlock.value = flag.unlocks_challenge_id ?? '';
+                if (target) {
+                    await updateFlagUnlock(flag.id, target);
+                } else {
+                    await removeBranching(flag.id);
+                }
+            });
+            row.insertCell().append(unlock);
+
+            const remove = document.createElement('button');
+            remove.type = 'button';
+            remove.className = 'ca-btn ca-btn--outline';
+            remove.textContent = 'Delete flag';
+            remove.addEventListener('click', () => deleteFlag(flag.id));
+            row.insertCell().append(remove);
+        }
+        flagsList.replaceChildren(table);
+    } catch (error) {
+        renderEmpty(flagsList, 'Could not load flags.');
+    }
+}
+
+async function loadPrerequisites() {
+    const container = document.getElementById('prerequisitesList');
+    try {
+        const response = await fetchWithCSRF('/admin/branching/prerequisites');
+        const data = await response.json();
+        if (!data.prerequisites) throw new Error('Could not load prerequisites.');
+        if (!data.prerequisites.length) {
+            renderEmpty(container, 'No prerequisites defined yet.');
+            return;
+        }
+        const list = document.createElement('ul');
+        list.className = 'list-group';
+        for (const prereq of data.prerequisites) {
+            const item = document.createElement('li');
+            item.className = 'list-group-item d-flex justify-content-between align-items-center gap-2';
+            const description = document.createElement('span');
+            description.textContent = prereq.challenge_name + ' requires ' + prereq.prerequisite_name;
+            const remove = document.createElement('button');
+            remove.type = 'button';
+            remove.className = 'ca-btn ca-btn--outline';
+            remove.textContent = 'Remove prerequisite';
+            remove.addEventListener('click', () => deletePrerequisite(prereq.id));
+            item.append(description, remove);
+            list.append(item);
+        }
+        container.replaceChildren(list);
+    } catch (error) {
+        renderEmpty(container, 'Could not load prerequisites.');
+    }
+}
+
+async function updateFlagUnlock(flagId, challengeId) {
     try {
         const response = await fetchWithCSRF(`/admin/branching/flags/${flagId}/unlock`, {
             method: 'PUT',
-            headers: {
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({
-                unlocks_challenge_id: null
-            })
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ unlocks_challenge_id: challengeId })
         });
-        
         const data = await response.json();
-        
-        if (data.success) {
-            loadBranchingConnections();
-            loadFlags();
-        } else {
+        if (!data.success) {
             alert('Error: ' + data.message);
+            return false;
         }
+        loadBranchingConnections();
+        loadFlags();
+        if (challengeId) {
+            const row = document.querySelector(`tr[data-challenge-id="${challengeId}"]`);
+            const mode = row?.querySelector('.unlock-mode-select');
+            if (mode && mode.value !== 'flag_unlock') {
+                mode.value = 'flag_unlock';
+                row.querySelector('.is-hidden-toggle').checked = true;
+            }
+        }
+        return true;
     } catch (error) {
-        alert('Error removing branching: ' + error.message);
+        alert('Error updating flag unlock: ' + error.message);
+        return false;
     }
+}
+
+async function removeBranching(flagId) {
+    if (confirm('Remove this branching connection?')) await updateFlagUnlock(flagId, null);
 }
 
 // Add Flag Form
@@ -454,7 +426,7 @@ document.getElementById('addFlagForm').addEventListener('submit', async function
         const data = await response.json();
         
         if (data.success) {
-            alert('Flag added successfully!');
+            loadBranchingConnections();
             this.reset();
             loadFlags();
         } else {
@@ -472,7 +444,7 @@ document.getElementById('addPrerequisiteForm').addEventListener('submit', async 
     
     // Check if same challenge
     if (formData.get('challenge_id') === formData.get('prerequisite_challenge_id')) {
-        alert('A challenge cannot be a prerequisite of itself!');
+        alert('A challenge cannot be a prerequisite of itself.');
         return;
     }
     
@@ -485,7 +457,7 @@ document.getElementById('addPrerequisiteForm').addEventListener('submit', async 
         const data = await response.json();
         
         if (data.success) {
-            alert('Prerequisite added successfully!');
+            
             this.reset();
             loadPrerequisites();
         } else {
@@ -496,86 +468,6 @@ document.getElementById('addPrerequisiteForm').addEventListener('submit', async 
     }
 });
 
-// Load Flags
-async function loadFlags() {
-    try {
-        const response = await fetchWithCSRF('/admin/branching/flags');
-        const data = await response.json();
-        
-        const flagsList = document.getElementById('flagsList');
-        
-        if (data.flags && data.flags.length > 0) {
-            let html = '<div class="list-group">';
-            
-            data.flags.forEach(flag => {
-                html += `
-                    <div class="list-group-item">
-                        <div class="d-flex justify-content-between align-items-start">
-                            <div>
-                                <h6 class="mb-1">${flag.challenge_name}</h6>
-                                <p class="mb-1">
-                                    <code>${flag.flag_value}</code>
-                                    ${flag.is_regex ? '<span class="badge bg-warning text-dark ms-2"><i class="bi bi-regex"></i> Regex</span>' : ''}
-                                    ${!flag.is_case_sensitive ? '<span class="badge bg-secondary ms-2">Case Insensitive</span>' : ''}
-                                </p>
-                                ${flag.label ? `<span class="badge bg-info">${flag.label}</span>` : ''}
-                                ${flag.unlocks_challenge_name ? `<span class="badge bg-success">Unlocks: ${flag.unlocks_challenge_name}</span>` : ''}
-                                ${flag.points_override ? `<span class="badge bg-warning">${flag.points_override} points</span>` : ''}
-                            </div>
-                            <button class="btn btn-sm btn-danger" onclick="deleteFlag(${flag.id})">
-                                <i class="bi bi-trash"></i>
-                            </button>
-                        </div>
-                    </div>
-                `;
-            });
-            
-            html += '</div>';
-            flagsList.innerHTML = html;
-        } else {
-            flagsList.innerHTML = '<p class="text-muted">No flags defined yet.</p>';
-        }
-    } catch (error) {
-        console.error('Error loading flags:', error);
-    }
-}
-
-// Load Prerequisites
-async function loadPrerequisites() {
-    try {
-        const response = await fetchWithCSRF('/admin/branching/prerequisites');
-        const data = await response.json();
-        
-        const prerequisitesList = document.getElementById('prerequisitesList');
-        
-        if (data.prerequisites && data.prerequisites.length > 0) {
-            let html = '<div class="list-group">';
-            
-            data.prerequisites.forEach(prereq => {
-                html += `
-                    <div class="list-group-item">
-                        <div class="d-flex justify-content-between align-items-center">
-                            <div>
-                                <strong>${prereq.challenge_name}</strong> requires 
-                                <span class="badge bg-primary">${prereq.prerequisite_name}</span>
-                            </div>
-                            <button class="btn btn-sm btn-danger" onclick="deletePrerequisite(${prereq.id})">
-                                <i class="bi bi-trash"></i>
-                            </button>
-                        </div>
-                    </div>
-                `;
-            });
-            
-            html += '</div>';
-            prerequisitesList.innerHTML = html;
-        } else {
-            prerequisitesList.innerHTML = '<p class="text-muted">No prerequisites defined yet.</p>';
-        }
-    } catch (error) {
-        console.error('Error loading prerequisites:', error);
-    }
-}
 
 // Delete Flag
 async function deleteFlag(flagId) {
@@ -590,6 +482,7 @@ async function deleteFlag(flagId) {
         
         if (data.success) {
             loadFlags();
+            loadBranchingConnections();
         } else {
             alert('Error: ' + data.message);
         }
@@ -642,7 +535,7 @@ document.querySelectorAll('.update-unlock-btn').forEach(btn => {
             const data = await response.json();
             
             if (data.success) {
-                alert('Unlock mode updated!');
+                alert('Unlock mode saved.');
             } else {
                 alert('Error: ' + data.message);
             }
@@ -651,5 +544,11 @@ document.querySelectorAll('.update-unlock-btn').forEach(btn => {
         }
     });
 });
+
+for (const jump of document.querySelectorAll('button[data-bs-toggle="tab"]')) {
+    jump.addEventListener('click', () => {
+        document.querySelector(jump.dataset.bsTarget).scrollIntoView({ block: 'start' });
+    });
+}
 </script>
 {% endblock %}

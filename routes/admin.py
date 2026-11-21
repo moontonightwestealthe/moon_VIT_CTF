@@ -120,6 +120,10 @@ def create_challenge():
         # Only set ACT fields if ACT system is enabled
         act_value = data.get('act', 'ACT I') if act_system_enabled else None
         unlocks_act_value = (data.get('unlocks_act') if data.get('unlocks_act') else None) if act_system_enabled else None
+        docker_enabled = data.get('docker_enabled') == 'true'
+        docker_image = data.get('docker_image')
+        if not docker_image or docker_image == 'custom':
+            docker_image = data.get('docker_image_manual')
         
         challenge = Challenge(
             name=data.get('name'),
@@ -139,9 +143,10 @@ def create_challenge():
             difficulty=data.get('difficulty'),
             unlocks_act=unlocks_act_value,
             # Docker fields
-            docker_enabled=data.get('docker_enabled') == 'true',
-            docker_image=data.get('docker_image') if data.get('docker_enabled') == 'true' else None,
-            docker_connection_info=data.get('docker_connection_info') if data.get('docker_enabled') == 'true' else None
+            docker_enabled=docker_enabled,
+            docker_image=docker_image if docker_enabled else None,
+            docker_connection_info=data.get('docker_connection_info') if docker_enabled else None,
+            docker_flag_path=data.get('docker_flag_path') if docker_enabled else None
         )
         
         db.session.add(challenge)
@@ -286,7 +291,12 @@ def create_challenge():
         
         return redirect(url_for('admin.manage_challenges'))
     
-    return render_template('admin/create_challenge.html', act_system_enabled=act_system_enabled)
+    return render_template('admin/create_challenge.html', act_system_enabled=act_system_enabled,
+                           categories=_challenge_categories())
+
+
+def _challenge_categories():
+    return [category for (category,) in db.session.query(Challenge.category).distinct() if category]
 
 @admin_bp.route('/challenges/<int:challenge_id>/edit', methods=['GET', 'POST'])
 @login_required
@@ -560,6 +570,7 @@ def edit_challenge(challenge_id):
                           existing_hints=existing_hints,
                           primary_flag=primary_flag,
                           additional_flags=additional_flags,
+                          categories=_challenge_categories(),
                           act_system_enabled=act_system_enabled)
 
 
