@@ -1,4 +1,6 @@
 .ca-landing {
+  display: flex;
+  flex-direction: column;
   min-block-size: 100vh;
   background: var(--ca-scanlines) var(--ca-bg);
 }
@@ -79,5 +81,63 @@
 @media (max-width: 47.99rem) {
   .ca-landing-features {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.ca-credits {
+  margin-block-start: auto;
+  overflow: hidden;
+  border-block-start: 1px solid var(--ca-border);
+  background: var(--ca-surface);
+  color: var(--ca-muted);
+  font-size: 14px;
+}
+
+.ca-credits-marquee {
+  display: flex;
+  inline-size: max-content;
+  animation: ca-credits-scroll 32s linear infinite;
+}
+
+.ca-credits:hover .ca-credits-marquee {
+  animation-play-state: paused;
+}
+
+.ca-credits-track {
+  display: flex;
+  flex-shrink: 0;
+  margin: 0;
+  padding: 0.75rem 0;
+  list-style: none;
+  white-space: nowrap;
+}
+
+.ca-credits-track li::after {
+  content: "2";
+  margin-inline: 1.25rem;
+  color: var(--ca-primary);
+}
+
+@keyframes ca-credits-scroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ca-credits-marquee {
+    flex-wrap: wrap;
+    justify-content: center;
+    inline-size: auto;
+    animation: none;
+  }
+
+  .ca-credits-track[aria-hidden="true"] {
+    display: none;
+  }
+
+  .ca-credits-track {
+    flex-wrap: wrap;
+    justify-content: center;
+    white-space: normal;
   }
 }

@@ -30,6 +30,16 @@ const features = [
   },
 ];
 
+const credits = ['PC Guhan', 'Anirudh Reddy', 'Akshith Mahesh', 'Kishore Kumar', 'Made with assistance from Claude Opus 5.5'];
+
+function CreditsTrack({ hidden }) {
+  return (
+    <ul className="ca-credits-track" aria-hidden={hidden || undefined}>
+      {credits.map(name => <li key={name}>{name}</li>)}
+    </ul>
+  );
+}
+
 export default function Landing() {
   const { user, session } = useAuth();
   const event = session?.event;
@@ -66,6 +76,14 @@ export default function Landing() {
           </section>
         ))}
       </div>
+
+      <footer className="ca-credits" aria-label="Credits">
+        {/* Two identical tracks scroll as one loop; the copy is hidden from screen readers. */}
+        <div className="ca-credits-marquee">
+          <CreditsTrack />
+          <CreditsTrack hidden />
+        </div>
+      </footer>
     </main>
   );
 }
