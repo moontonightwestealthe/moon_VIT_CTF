@@ -3,7 +3,7 @@ WORKDIR /build/arena
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 COPY frontend/ ./
-COPY static/css/terminal.css /build/static/css/terminal.css
+COPY static/css/terminal.css static/css/account-menu.css /build/static/css/
 RUN npm run build
 
 FROM python:3.11-slim-bookworm AS build
