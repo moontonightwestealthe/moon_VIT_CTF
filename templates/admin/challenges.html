@@ -70,7 +70,7 @@
                             </td>
                             <td>{{ tag(challenge.category) }}</td>
                             <td>{{ challenge.get_current_points() }} / {{ challenge.initial_points }}</td>
-                            <td>{{ challenge.solve_count }}</td>
+                            <td>{{ solve_counts.get(challenge.id, 0) }}</td>
                             <td>
                                 <button type="button" class="ca-btn ca-btn--{{ 'primary' if challenge.is_enabled else 'outline' }} ca-challenge-toggle"
                                         onclick="toggleEnabled(this)"

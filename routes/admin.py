@@ -97,7 +97,15 @@ def manage_challenges():
     name_order = Challenge.name.desc() if order == 'desc' else Challenge.name.asc()
 
     challenges = Challenge.query.order_by(name_order).all()
-    return render_template('admin/challenges.html', challenges=challenges, current_sort='name', current_order=order)
+    # Participant solves per challenge in one query (admin test solves do not count).
+    admin_ids = [user.id for user in User.current_admins()]
+    solve_counts = dict(
+        db.session.query(Solve.challenge_id, db.func.count(Solve.id))
+        .filter(Solve.user_id.isnot(None), Solve.user_id.not_in(admin_ids))
+        .group_by(Solve.challenge_id)
+    )
+    return render_template('admin/challenges.html', challenges=challenges, solve_counts=solve_counts,
+                           current_sort='name', current_order=order)
 
 
 def _form_int(name, default, min_value=0, *, index=None):
