@@ -1,5 +1,7 @@
 # CyberArena agent handoff
 
+For the operator and developer handoff, see `documentation.md`; keep it aligned with future deployment and behavior changes.
+
 ## User requests, in order
 
 1. Read the repository and maintain an AI-agent guide with exact file and symbol pointers. An agent editing a UI header should be able to jump directly to its component or template. Keep this file current with the full request, implementation decisions, verification, deployment status, and future work for handoff.
