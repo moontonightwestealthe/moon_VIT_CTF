@@ -640,7 +640,10 @@ class ContainerOrchestrator:
             # Extract hostname from tcp://host:port
             host = settings.hostname.replace('tcp://', '').replace('https://', '').split(':')[0]
             return host
-            
+
+        if current_app.config.get('CHALLENGE_HOST'):
+            return current_app.config['CHALLENGE_HOST']
+
         if has_request_context():
             # If in a request context, use the host the client used to access us
             return request.host.split(':')[0]

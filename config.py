@@ -83,6 +83,9 @@ class Config:
     HOST = os.getenv('HOST', '0.0.0.0')
     PORT = int(os.getenv('PORT', 5000))
     CHALLENGE_BIND_ADDRESS = os.getenv('CHALLENGE_BIND_ADDRESS', '0.0.0.0')
+    # Public host shown in challenge connection links. Empty means "the host the visitor used".
+    # Set it to the server's IP when the site's domain sends HSTS, which would force https on challenge ports.
+    CHALLENGE_HOST = os.getenv('CHALLENGE_HOST', '').strip()
     
     # File Upload
     UPLOAD_FOLDER = os.getenv('UPLOAD_FOLDER', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'uploads'))
