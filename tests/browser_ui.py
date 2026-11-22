@@ -81,11 +81,11 @@ def run():
             assert response.status == 200
             assert player.locator('#themeSelect, #adminThemeSelect').count() == 0
         player.goto(BASE + '/challenges/1')
-        player.fill('#flagInput','CYSCOM{local_preview}')
+        player.fill('#flagInput','VIT{local_preview}')
         player.click('#submitBtn')
         player.get_by_text('Points earned: 100', exact=False).wait_for()
         player.goto(BASE + '/scoreboard/')
-        player.locator('#scoreboardBody').get_by_text('preview-player',exact=True).wait_for()
+        player.locator('#scoreboardBody').get_by_text('Preview Player',exact=True).wait_for()
         assert player.locator('.score-cell').first.inner_text() == '100'
         # Confirm the original admin switch immediately removes an open participant board.
         player.wait_for_function("document.getElementById('scoreboardStatus').dataset.state === 'live'")
@@ -96,12 +96,12 @@ def run():
         assert player.locator('a[href="/scoreboard/"]').count() == 0
         assert player_context.request.get(BASE + '/scoreboard/api/data').json() == []
         admin.goto(BASE + '/scoreboard/')
-        admin.locator('#scoreboardBody').get_by_text('preview-player',exact=True).wait_for()
+        admin.locator('#scoreboardBody').get_by_text('Preview Player',exact=True).wait_for()
         admin.goto(BASE + '/admin/settings')
         admin.check('#scoreboard_visible')
         admin.locator('form[action$="/settings/event-config"] button[type="submit"]').click()
         player.goto(BASE + '/scoreboard/')
-        player.locator('#scoreboardBody').get_by_text('preview-player',exact=True).wait_for()
+        player.locator('#scoreboardBody').get_by_text('Preview Player',exact=True).wait_for()
         player.route('**/scoreboard/api/data',lambda route:route.fulfill(json=[]))
         player.click('#refreshScoreboard')
         player.get_by_text('No scores yet.',exact=False).wait_for()
@@ -112,7 +112,7 @@ def run():
         assert player.locator('#refreshScoreboard').is_enabled()
         player.unroute('**/scoreboard/api/data')
         player.click('#refreshScoreboard')
-        player.locator('#scoreboardBody').get_by_text('preview-player',exact=True).wait_for()
+        player.locator('#scoreboardBody').get_by_text('Preview Player',exact=True).wait_for()
         player.set_viewport_size({'width':390,'height':844})
         player.click('.navbar-toggler')
         player.locator('#navbarNav.show').wait_for()

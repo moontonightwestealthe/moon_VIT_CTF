@@ -16,7 +16,7 @@ const updatedTime = new Intl.DateTimeFormat('en-US', {
 });
 
 function YourStanding({ row }) {
-  const name = row.display_name ?? row.name;
+  const name = row.public_name;
   return (
     <section className="leaderboard-standing">
       <div className="leaderboard-standing-person">
@@ -25,7 +25,7 @@ function YourStanding({ row }) {
         <div>
           <h2>Your standing</h2>
           <strong>{name}</strong>
-          <small>{row.username ?? row.name}</small>
+          {row.reg_no && <small>{row.reg_no}</small>}
         </div>
       </div>
       <dl className="leaderboard-standing-stats">
@@ -53,10 +53,7 @@ function StandingsTable({ rows, userId }) {
         </thead>
         <tbody>
           {rows.map(row => {
-            const name = row.display_name ?? row.name;
-            // Older rows use name for the username, which is already the primary label.
-            const username = row.username ?? (row.display_name == null ? null : row.name);
-            const details = [username, row.reg_no].filter(Boolean).join(' · ');
+            const name = row.public_name;
             const isCurrentUser = row.id === userId;
 
             return (
@@ -70,7 +67,7 @@ function StandingsTable({ rows, userId }) {
                         <span>{name}</span>
                         {isCurrentUser && <Chip tone="primary">You</Chip>}
                       </div>
-                      {details && <small>{details}</small>}
+                      {row.reg_no && <small>{row.reg_no}</small>}
                     </div>
                   </div>
                 </th>

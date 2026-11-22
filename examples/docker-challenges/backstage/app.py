@@ -9,7 +9,7 @@ import os
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-FLAG = os.environ.get('FLAG', 'CYS{local_test_flag}')
+FLAG = os.environ.get('FLAG', 'VIT{local_test_flag}')
 HIDDEN_PATH = '/backstage-7f3a'
 
 PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><title>{title}</title>

@@ -19,7 +19,7 @@ from services.container_manager import container_orchestrator
 from services.websocket import socketio
 
 
-FLAG = 'CYSCOM{local_preview}'
+FLAG = 'VIT{local_preview}'
 
 
 class AdminParticipationTests(unittest.TestCase):
@@ -84,12 +84,12 @@ class AdminParticipationTests(unittest.TestCase):
         def ranks():
             response = self.client.get('/scoreboard/api/view')
             self.assertEqual(response.status_code, 200)
-            return [(row['name'], row['rank']) for row in response.json['rows']]
+            return [(row['id'], row['rank']) for row in response.json['rows']]
 
-        self.assertEqual(ranks(), [('preview-player', 1), ('unlinked', 2)])
+        self.assertEqual(ranks(), [(2, 1), (3, 2)])
         for granted, expected in (
-            (True, [('unlinked', 1)]),
-            (False, [('preview-player', 1), ('unlinked', 2)]),
+            (True, [(3, 1)]),
+            (False, [(2, 1), (3, 2)]),
         ):
             with app.app_context():
                 db.session.get(User, 2).admin_granted = granted
@@ -152,8 +152,8 @@ class AdminParticipationTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json['frozen_at'], '2026-01-01T00:00:00Z')
         self.assertEqual(response.json['rows'], [{
-            'id': 2, 'name': 'preview-player', 'score': 25, 'rank': 1,
-            'display_name': 'preview-player', 'reg_no': None, 'username': 'preview-player', 'avatar_url': None,
+            'id': 2, 'name': 'Preview Player', 'score': 25, 'rank': 1,
+            'public_name': 'Preview Player', 'reg_no': None, 'avatar_url': None,
         }])
         with app.app_context():
             self.assertEqual(Settings.get('scoreboard_snapshot'), snapshot)
@@ -180,5 +180,5 @@ class AdminParticipationTests(unittest.TestCase):
         self.assertEqual(response.json, {
             'is_admin': True, 'total_score': 0, 'challenges_solved': 0, 'solves': [],
             'rank': None, 'total_points_available': 100, 'first_bloods': 0,
-            'display_name': 'preview-admin', 'username': 'preview-admin', 'avatar_url': None,
+            'public_name': 'Preview Admin', 'reg_no': None, 'avatar_url': None,
         })

@@ -9,7 +9,7 @@ import struct
 import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-FLAG = os.environ.get('FLAG', 'CYS{local_test_flag}')
+FLAG = os.environ.get('FLAG', 'VIT{local_test_flag}')
 
 
 def png_chunk(kind, data):

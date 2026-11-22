@@ -1,14 +1,11 @@
 {% extends "base.html" %}
 {% block title %}Profile - {{ ctf_name }}{% endblock %}
 {% block content %}
-{% set _, reg_no = user.full_name|split_vit_name(user.username) %}
 <div class="operator-profile">
-    <header><h1>{{ user.public_name }}{% if reg_no and reg_no not in user.public_name %} {{ reg_no }}{% endif %}</h1></header>
+    <header><h1>{{ user.public_name }}</h1>{% if user.reg_no %}<small>{{ user.reg_no }}</small>{% endif %}</header>
     <section class="ca-card" aria-labelledby="operator-title">
         <h2 id="operator-title">Operator profile</h2>
         <dl class="operator-metrics">
-            <div><dt>Username</dt><dd>{{ user.username }}</dd></div>
-            <div><dt>Email</dt><dd>{{ user.email }}</dd></div>
             <div><dt>Joined</dt><dd>{{ user.created_at|format_datetime('%d/%m/%Y') if user.created_at else 'Unknown' }}</dd></div>
             <div><dt>Score</dt><dd>{{ progress.total_score }}</dd></div>
             <div><dt>Solves</dt><dd>{{ progress.solves|length }}</dd></div>

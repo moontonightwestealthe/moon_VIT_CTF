@@ -31,7 +31,7 @@
                         <select id="verify-user" name="user_id" required>
                             <option value="">Select a user</option>
                             {% for user in users %}
-                            <option value="{{ user.id }}">{{ user.username }}{{ ' (Admin)' if user.is_admin else '' }}</option>
+                            <option value="{{ user.id }}">{{ user.public_name }}{% if user.reg_no %} · {{ user.reg_no }}{% endif %}{{ ' (Admin)' if user.is_admin else '' }}</option>
                             {% endfor %}
                         </select>
                     </div>
@@ -84,7 +84,7 @@
                         <tr>
                             <td>{{ data.container.id }}</td>
                             <td>{{ data.challenge_name }}</td>
-                            <td>{{ data.username }}{% if data.is_admin %} {{ tag('Admin', 'primary') }}{% endif %}</td>
+                            <td>{{ data.user }}{% if data.is_admin %} {{ tag('Admin', 'primary') }}{% endif %}{% if data.reg_no %}<small class="d-block">{{ data.reg_no }}</small>{% endif %}</td>
                             <td>{{ status(data.container.status|capitalize, data.container.status == 'running') }}{% if data.is_expired %}<div>{{ status('Expired') }}</div>{% endif %}</td>
                             <td>
                                 {% if data.expected_flag %}

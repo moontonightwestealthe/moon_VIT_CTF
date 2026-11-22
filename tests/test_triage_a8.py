@@ -36,7 +36,7 @@ class ContainerLimits(unittest.TestCase):
             first.docker_image = self.image
             second = Challenge(
                 name='Second Docker challenge', description='Test challenge', category='Web',
-                flag='CYSCOM{example}', docker_enabled=True, docker_image=self.image,
+                flag='VIT{example}', docker_enabled=True, docker_image=self.image,
             )
             db.session.add(second)
             db.session.add(DockerSettings(

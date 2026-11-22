@@ -11,5 +11,5 @@
    ```
 
    Without `strings` (for example in Git Bash), `grep -a '^note=' sunset.png` finds the same line.
-5. That prints your personal flag, `CYS{...}`. Each participant's flag is different, so submit
+5. That prints your personal flag, `VIT{...}`. Each participant's flag is different, so submit
    the one from your own instance.

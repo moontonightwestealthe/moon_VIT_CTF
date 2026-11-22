@@ -10,7 +10,6 @@ const maxAvatarBytes = 2 * 1024 ** 2;
 export default function ProfileSettings() {
   const { updateProfile } = useAuth();
   const [settings, setSettings] = useState(null);
-  const [name, setName] = useState('');
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState(null);
   const [removeAvatar, setRemoveAvatar] = useState(false);
@@ -21,10 +20,7 @@ export default function ProfileSettings() {
   useEffect(() => {
     document.title = 'CyberArena | Profile settings';
     const controller = new AbortController();
-    apiClient.get(settingsPath, { signal: controller.signal }).then(data => {
-      setSettings(data);
-      setName(data.display_name ?? '');
-    }).catch(error => {
+    apiClient.get(settingsPath, { signal: controller.signal }).then(setSettings).catch(error => {
       if (error.name !== 'AbortError') setFeedback({ tone: 'danger', message: error.message });
     });
     return () => controller.abort();
@@ -68,7 +64,6 @@ export default function ProfileSettings() {
     setSaving(true);
     setFeedback(null);
     const form = new FormData();
-    form.set('display_name', name.trim());
     if (file) form.set('avatar', file);
     if (removeAvatar) form.set('remove_avatar', '1');
 
@@ -76,7 +71,6 @@ export default function ProfileSettings() {
       const saved = await apiClient.postForm(settingsPath, form);
       updateProfile(saved);
       setSettings(saved);
-      setName(saved.display_name ?? '');
       setFile(null);
       setPreview(null);
       setRemoveAvatar(false);
@@ -101,17 +95,8 @@ export default function ProfileSettings() {
           <form onSubmit={save} aria-busy={saving}>
             <fieldset className="profile-settings-fields" disabled={saving}>
               <div className="profile-settings-field">
-                <label htmlFor="profile-display-name">Display name</label>
-                <input id="profile-display-name" type="text" autoComplete="nickname" maxLength={40}
-                  aria-describedby="profile-display-name-help" value={name} onChange={event => setName(event.target.value)} />
-                <small id="profile-display-name-help">
-                  Use 2 to 40 characters. English letters, digits, spaces, periods, underscores and hyphens are allowed.
-                  Names must be unique regardless of case. Leave blank to use {settings.default_display_name}.
-                </small>
-              </div>
-              <div className="profile-settings-field">
                 <label htmlFor="profile-picture">Profile picture</label>
-                <Avatar name={name.trim() || settings.default_display_name} avatarUrl={pictureUrl}
+                <Avatar name={settings.public_name} avatarUrl={pictureUrl}
                   aria-label="Profile picture preview" className="profile-settings-preview" />
                 <input id="profile-picture" type="file" ref={fileInput} onChange={choosePicture}
                   accept=".png,.jpg,.jpeg,.webp" aria-describedby="profile-picture-help" />

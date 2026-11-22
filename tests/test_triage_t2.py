@@ -17,7 +17,7 @@ from services.cache import cache_service
 from services.container_manager import container_orchestrator
 
 
-FLAG = 'CYSCOM{local_preview}'
+FLAG = 'VIT{local_preview}'
 
 
 class SubmissionAndScoringChecks(unittest.TestCase):

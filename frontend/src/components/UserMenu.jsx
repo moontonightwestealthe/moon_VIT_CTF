@@ -5,8 +5,7 @@ import { Avatar } from './ui';
 export default function UserMenu({ user, logout, trigger }) {
   const id = trigger['aria-controls'];
   const open = trigger['aria-expanded'];
-  const username = user.username;
-  const name = user.display_name || user.full_name || username;
+  const name = user.public_name;
 
   return (
     <div className="ca-header-anchor ca-header-account">
@@ -14,13 +13,13 @@ export default function UserMenu({ user, logout, trigger }) {
         {...trigger}
         className="ca-header-control ca-header-user"
         type="button"
-        aria-label={username + ' account menu'}
+        aria-label={name + ' account menu'}
         aria-haspopup="dialog"
       >
         <Avatar initials={user.initials} name={name} avatarUrl={user.avatar_url} />
         <span className="ca-header-identity">
           <strong>{name}</strong>
-          <small>{username}</small>
+          {user.reg_no && <small>{user.reg_no}</small>}
         </span>
         <ChevronDown size={16} aria-hidden="true" />
       </button>

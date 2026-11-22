@@ -106,7 +106,7 @@ class Manifest(unittest.TestCase):
     def test_valid_manifest(self):
         data, warnings = builder.parse_manifest(
             'name: Roman\ncategory: Crypto\ndifficulty: EASY\npoints: "50"\nflag_mode: dynamic\n'
-            'flag_prefix: CYS\nflag_path: /flag.txt\nhints:\n  - {content: Caesar, cost: 10}\n  - Plain text hint\n')
+            'flag_prefix: VIT\nflag_path: /flag.txt\nhints:\n  - {content: Caesar, cost: 10}\n  - Plain text hint\n')
         self.assertEqual(warnings, [])
         self.assertEqual(data['difficulty'], 'easy')
         self.assertEqual(data['points'], 50)

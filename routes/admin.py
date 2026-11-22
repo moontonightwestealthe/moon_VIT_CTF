@@ -23,6 +23,7 @@ from models.notification import Notification
 from services.websocket import WebSocketService
 from security_utils import CSRFProtection
 from utils.audit import log_audit_event
+from utils.flag_hmac import DEFAULT_FLAG_PREFIX
 from werkzeug.utils import secure_filename
 
 admin_bp = Blueprint('admin', __name__, url_prefix='/admin')
@@ -143,7 +144,7 @@ def _challenge_flag_value(per_participant, current_flag=None):
     if not per_participant:
         return request.form.get('flag')
 
-    prefix = request.form.get('flag_prefix', '').strip() or 'CYS'
+    prefix = request.form.get('flag_prefix', '').strip() or DEFAULT_FLAG_PREFIX
     if '{' in prefix or len(prefix) > 205:
         flash('Flag prefix must be at most 205 characters and cannot contain an opening brace.', 'error')
         raise ValueError('flag_prefix')
@@ -479,7 +480,7 @@ def test_docker_upload(job_id):
         return jsonify(error='The image does not EXPOSE a port, so a test instance cannot be reached.'), 400
     port = job['exposed_ports'][0]
     target_port = port if '/' in port else f'{port}/tcp'
-    probe_flag = f'CYS{{{secrets.token_hex(24)}}}'
+    probe_flag = f'{DEFAULT_FLAG_PREFIX}{{{secrets.token_hex(24)}}}'
     template = request.form.get('docker_connection_info') or job['manifest'].get('connection')
     if not template:
         template = ('http://{host}:{port}' if port.split('/')[0] in {'80', '8080', '3000', '5000'}
@@ -997,7 +998,7 @@ def toggle_admin(user_id):
     return jsonify({
         'success': True,
         'is_admin': user.is_admin,
-        'message': f'User {user.username} admin status updated'
+        'message': f'User {user.public_name} admin status updated'
     })
 
 
@@ -1018,7 +1019,7 @@ def toggle_active(user_id):
     return jsonify({
         'success': True,
         'is_active': user.is_active,
-        'message': f'User {user.username} active status updated'
+        'message': f'User {user.public_name} active status updated'
     })
 
 
@@ -1069,7 +1070,7 @@ def adjust_user_points(user_id):
     return jsonify({
         'success': True,
         'new_score': user.get_score(),
-        'message': f'Adjusted {user.username} points by {points_delta:+d}. Reason: {reason}'
+        'message': f'Adjusted {user.public_name} points by {points_delta:+d}. Reason: {reason}'
     })
 
 
@@ -1188,7 +1189,7 @@ def manage_notifications():
     from models.notification_read import NotificationRead
 
     sender_ids = {notification.sent_by for notification in notifications if notification.sent_by}
-    senders = dict(db.session.query(User.id, User.username).filter(User.id.in_(sender_ids)).all())
+    senders = {user.id: user for user in User.query.filter(User.id.in_(sender_ids))}
     read_counts = dict(db.session.query(NotificationRead.notification_id, func.count())
                        .filter(NotificationRead.notification_id.in_([n.id for n in notifications]))
                        .group_by(NotificationRead.notification_id).all())
@@ -1570,7 +1571,8 @@ def hint_logs_api():
         
         logs.append({
             'id': unlock.id,
-            'user': user.username if user else 'Unknown',
+            'user': user.public_name if user else 'Unknown',
+            'reg_no': user.reg_no if user else None,
             'user_id': unlock.user_id,
             'challenge': challenge.name if challenge else 'Unknown',
             'challenge_id': challenge.id if challenge else None,
@@ -2195,7 +2197,8 @@ def docker_status():
     for c in containers:
         container_data.append({
             'id': c.id,
-            'user': c.user.username if c.user else 'Unknown',
+            'user': c.user.public_name if c.user else 'Unknown',
+            'reg_no': c.user.reg_no if c.user else None,
             'challenge': c.challenge.name if c.challenge else 'Unknown',
             'container_id': c.container_id[:12] if c.container_id else 'N/A',
             'host_port': c.host_port,
@@ -2350,7 +2353,8 @@ def dynamic_flags_monitor():
                 'user_id': container.user_id,
             },
             'challenge_name': container.challenge.name if container.challenge else 'Unknown',
-            'username': container.user.username if container.user else 'Unknown',
+            'user': container.user.public_name if container.user else 'Unknown',
+            'reg_no': container.user.reg_no if container.user else None,
             'is_admin': bool(container.user and container.user.is_admin),
             'expected_flag': expected_flag,
             'flag_in_db': container.dynamic_flag,
@@ -2432,7 +2436,8 @@ def verify_dynamic_flag():
         result['container'] = {
             'id': container.id,
             'challenge_name': challenge.name,
-            'username': user.username,
+            'user': user.public_name,
+            'reg_no': user.reg_no,
             'status': container.status,
             'is_expired': container.is_expired()
         }
@@ -2463,7 +2468,8 @@ def check_flag_uniqueness():
                 'challenge_id': container.challenge_id,
                 'challenge_name': container.challenge.name if container.challenge else 'Unknown',
                 'user_id': container.user_id,
-                'username': container.user.username if container.user else 'Unknown',
+                'user': container.user.public_name if container.user else 'Unknown',
+                'reg_no': container.user.reg_no if container.user else None,
                 'created_at': container.created_at.isoformat()
             })
     

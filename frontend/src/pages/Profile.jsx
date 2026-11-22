@@ -19,10 +19,7 @@ function ProfileTime({ value, showTime = false }) {
 export default function Profile() {
   const { user } = useAuth();
   const { points, solves, firstBloods, loading, error } = useProgress();
-  const displayName = user.display_name || user.full_name || user.username;
   const details = [
-    ['Username', user.username],
-    ['Email', user.email],
     ['Joined', <ProfileTime value={user.created_at} />],
     ['Score', loading ? '…' : points],
     ['Solves', loading ? '…' : solves.length],
@@ -36,7 +33,8 @@ export default function Profile() {
   return (
     <main className="ca-profile operator-profile">
       <header className="ca-profile-heading">
-        <h1>{displayName}{user.reg_no && !displayName.includes(user.reg_no) && ' ' + user.reg_no}</h1>
+        <h1>{user.public_name}</h1>
+        {user.reg_no && <small>{user.reg_no}</small>}
       </header>
 
       <Card title="Operator profile">

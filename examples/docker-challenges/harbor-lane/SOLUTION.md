@@ -12,5 +12,5 @@ All people, handles and sites are fictional and served by the challenge containe
    ```
    curl -s "http://HOST:PORT/portal?user=mira&answer=biscuit"
    ```
-5. The page prints your personal flag, `CYS{...}`. Each participant's flag is different, so submit
+5. The page prints your personal flag, `VIT{...}`. Each participant's flag is different, so submit
    the one from your own instance.

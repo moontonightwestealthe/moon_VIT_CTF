@@ -19,7 +19,7 @@ from utils.identity import first_name, initials, split_vit_name
 
 FULL_NAME = 'ANIRUDH REDDY B 24BYB1004'
 DISPLAY_NAME = 'Anirudh Reddy B'
-FLAG = 'CYSCOM{local_preview}'
+FLAG = 'VIT{local_preview}'
 BRANCH_FLAG = 'flag{private_branch_answer}'
 
 
@@ -29,10 +29,11 @@ class IdentityTests(unittest.TestCase):
             (FULL_NAME, DISPLAY_NAME, '24BYB1004', 'Anirudh', 'AR'),
             ('anirudh reddy b (24byb1004)', DISPLAY_NAME, '24BYB1004', 'Anirudh', 'AR'),
             ('Jane Doe', 'Jane Doe', None, 'Jane', 'JD'),
-            (None, 'vit.student', None, 'vit.student', 'V'),
-            ('', 'vit.student', None, 'vit.student', 'V'),
+            (None, 'Participant', None, 'Participant', 'P'),
+            ('', 'Participant', None, 'Participant', 'P'),
+            ('VIT.STUDENT', 'Participant', None, 'Participant', 'P'),
             ('  aNiRuDh   reddy  b \t 24byb1004 ', DISPLAY_NAME, '24BYB1004', 'Anirudh', 'AR'),
-            ('(24byb1004)', 'vit.student', '24BYB1004', 'vit.student', 'V'),
+            ('(24byb1004)', 'Participant', '24BYB1004', 'Participant', 'P'),
         ]
         for full_name, display_name, reg_no, first, letters in cases:
             with self.subTest(full_name=full_name):
@@ -77,7 +78,7 @@ class BackendFieldTests(unittest.TestCase):
         session = self.get_json('/api/session')
         user = session['user']
         self.assertEqual(user['full_name'], FULL_NAME)
-        self.assertEqual(user['display_name'], DISPLAY_NAME)
+        self.assertEqual(user['public_name'], DISPLAY_NAME)
         self.assertEqual(user['reg_no'], '24BYB1004')
         self.assertEqual(user['first_name'], 'Anirudh')
         self.assertEqual(user['initials'], 'AR')
@@ -119,9 +120,8 @@ class BackendFieldTests(unittest.TestCase):
         self.assertIn(me, scoreboard['nearby'])
         self.assertEqual(me['rank'], 101)
         self.assertEqual(me['id'], 2)
-        self.assertEqual(me['name'], 'preview-player')
-        self.assertEqual(me['affiliation'], FULL_NAME)
-        self.assertEqual(me['display_name'], DISPLAY_NAME)
+        self.assertEqual(me['name'], DISPLAY_NAME)
+        self.assertEqual(me['public_name'], DISPLAY_NAME)
         self.assertEqual(me['reg_no'], '24BYB1004')
         self.assertEqual(self.get_json('/api/profile')['rank'], 101)
 
@@ -134,13 +134,14 @@ class BackendFieldTests(unittest.TestCase):
         self.assertEqual(progress['first_bloods'], 0)
 
     def test_legacy_frozen_and_cached_rows_gain_identity(self):
-        old_row = {'id': 2, 'name': 'preview-player', 'affiliation': FULL_NAME, 'rank': 1, 'score': 25}
+        old_row = {'id': 2, 'name': 'preview-player', 'affiliation': FULL_NAME, 'rank': 1, 'score': 25,
+                   'display_name': 'Legacy alias', 'reg_no': 'stale', 'username': 'preview-player', 'avatar_url': None}
         snapshot = json.dumps({'at': '2026-11-21T00:00:00Z', 'rows': [old_row]})
         self.login()
         with app.app_context():
             cache_service.set('scoreboard:individual', {'admin_ids': [1], 'rows': [old_row]}, ttl=60)
-        expected = dict(old_row, display_name=DISPLAY_NAME, reg_no='24BYB1004',
-                        username='preview-player', avatar_url=None)
+        expected = {'id': 2, 'name': DISPLAY_NAME, 'public_name': DISPLAY_NAME, 'rank': 1, 'score': 25,
+                    'reg_no': '24BYB1004', 'avatar_url': None}
         self.assertEqual(self.get_json('/scoreboard/api/view')['me'], expected)
         with app.app_context():
             Settings.set('scoreboard_snapshot', snapshot)
@@ -208,7 +209,7 @@ class BackendFieldTests(unittest.TestCase):
         self.assertIsNone(detail['first_blood'])
         self.assertIs(detail['has_files'], False)
         self.assertIs(detail['flag_case_sensitive'], True)
-        self.assertEqual(detail['flag_prefix'], 'CYSCOM')
+        self.assertEqual(detail['flag_prefix'], 'VIT')
         self.assertIs(self.get_json('/challenges/api/catalog')['challenges'][0]['has_files'], False)
 
         with app.app_context():
@@ -229,7 +230,7 @@ class BackendFieldTests(unittest.TestCase):
             db.session.commit()
 
         detail = self.get_json('/challenges/1/api')['challenge']
-        self.assertEqual(detail['first_blood'], {'name': DISPLAY_NAME})
+        self.assertEqual(detail['first_blood'], {'name': DISPLAY_NAME, 'reg_no': '24BYB1004'})
         self.assertIs(detail['has_files'], True)
         self.assertIs(detail['flag_case_sensitive'], False)
 
@@ -267,7 +268,7 @@ class BackendFieldTests(unittest.TestCase):
             challenge.flag = FLAG
             challenge.docker_enabled = True
             db.session.commit()
-        self.assertEqual(self.get_json('/challenges/1/api')['challenge']['flag_prefix'], 'CYSCOM')
+        self.assertEqual(self.get_json('/challenges/1/api')['challenge']['flag_prefix'], 'VIT')
         with patch('services.container_manager.dynamic_flag_prefix', return_value='DockerPrefix') as prefix:
             self.assertEqual(self.get_json('/challenges/1/api')['challenge']['flag_prefix'], 'DockerPrefix')
             prefix.assert_called_once()
@@ -292,7 +293,7 @@ class FlagPrefixHint(unittest.TestCase):
         return self.client.get('/challenges/1/api').json['challenge']['flag_prefix']
 
     def test_only_conventional_prefixes_are_exposed(self):
-        self.assertEqual(self.prefix_for('CYSCOM{x}'), 'CYSCOM')
+        self.assertEqual(self.prefix_for('VIT{x}'), 'VIT')
         self.assertEqual(self.prefix_for(r'^CTF\{[a-z]+\}$'), 'flag')
         self.assertEqual(self.prefix_for('the_answer_is_hidden_here{x}'), 'flag')
         self.assertEqual(self.prefix_for('no-braces-at-all'), 'flag')

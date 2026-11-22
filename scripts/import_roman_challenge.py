@@ -11,6 +11,7 @@ from models import db
 from models.challenge import Challenge
 from models.settings import DockerSettings
 from services.container_manager import container_orchestrator
+from utils.flag_hmac import DEFAULT_FLAG_PREFIX
 
 
 NAME = 'Roman Challenge'
@@ -39,13 +40,12 @@ def import_roman_challenge():
         category='Crypto',
         difficulty='easy',
         author='CyberArena',
-        act='ACT I',
         initial_points=50,
         is_dynamic=False,
         docker_enabled=True,
         docker_image=IMAGE,
         docker_connection_info='http://{host}:{port}',
-        flag=f'CYS{{{secrets.token_hex(24)}}}',
+        flag=f'{DEFAULT_FLAG_PREFIX}{{{secrets.token_hex(24)}}}',
         is_enabled=True,
         is_visible=True,
     )

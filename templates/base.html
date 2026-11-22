@@ -76,9 +76,9 @@
                 <span class="ca-header-points">{{ current_user.get_score() }} pts</span>
                 {% endif %}
                 <div class="dropdown ca-account">
-                    <button class="ca-btn ca-btn--ghost ca-account-button" id="userDropdown" type="button" aria-label="{{ current_user.username }} account menu" aria-expanded="false" data-bs-toggle="dropdown" data-bs-auto-close="outside">
-                        {{ avatar((current_user.full_name|split_vit_name(current_user.username))[0]) }}
-                        <span class="ca-account-name">{{ current_user.username }}</span>
+                    <button class="ca-btn ca-btn--ghost ca-account-button" id="userDropdown" type="button" aria-label="{{ current_user.public_name }} account menu" aria-expanded="false" data-bs-toggle="dropdown" data-bs-auto-close="outside">
+                        {{ avatar(current_user.public_name) }}
+                        <span class="ca-account-name">{{ current_user.public_name }}{% if current_user.reg_no %}<small class="d-block">{{ current_user.reg_no }}</small>{% endif %}</span>
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
                     </button>
                     <div class="dropdown-menu dropdown-menu-end" aria-labelledby="userDropdown">
