@@ -16,6 +16,18 @@ const features = [
     title: 'Climb the leaderboard',
     description: 'Earn points for your solves and see where you rank.',
   },
+  {
+    title: 'Unlock hints',
+    description: 'Stuck on a challenge? Spend some of your points to reveal a hint.',
+  },
+  {
+    title: 'Claim first blood',
+    description: 'Be the first to solve a challenge and get recognised for it.',
+  },
+  {
+    title: 'Get your own flag',
+    description: 'Every live instance carries a flag made just for you, so each solve is your own.',
+  },
 ];
 
 export default function Landing() {
