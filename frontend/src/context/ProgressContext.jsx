@@ -44,7 +44,7 @@ export function ProgressProvider({ children }) {
   const solves = progress?.solves ?? [];
   const firstBloods = solves.filter(solve => solve.is_first_blood).map(solve => solve.challenge_id);
   const value = {
-    challenges: catalog?.challenges ?? [], status: catalog?.status, actSystem: catalog?.act_system,
+    challenges: catalog?.challenges ?? [], status: catalog?.status,
     start: catalog?.start, loading: !catalog && !error, error, solves,
     solvedList: solves.map(solve => solve.challenge_id),
     firstBloods,

@@ -33,25 +33,6 @@
                 <label for="author">Author</label>
                 <input type="text" id="author" name="author" value="{{ (challenge.author or '') if editing else '' }}">
             </div>
-            {% if act_system_enabled %}
-            <div class="col-md-6">
-                <label for="act">Act</label>
-                <select id="act" name="act" required>
-                    {% for act in acts %}
-                    <option value="{{ act }}" {% if editing and challenge.act == act %}selected{% endif %}>{{ act }}</option>
-                    {% endfor %}
-                </select>
-            </div>
-            <div class="col-md-6">
-                <label for="unlocks_act">Unlocks act</label>
-                <select id="unlocks_act" name="unlocks_act">
-                    <option value="">None</option>
-                    {% for act in acts[1:] %}
-                    <option value="{{ act }}" {% if editing and challenge.unlocks_act == act %}selected{% endif %}>{{ act }}</option>
-                    {% endfor %}
-                </select>
-            </div>
-            {% endif %}
             <div class="col-12">
                 <label for="description">Description</label>
                 <textarea id="description" name="description" rows="6" required>{{ challenge.description if editing else '' }}</textarea>

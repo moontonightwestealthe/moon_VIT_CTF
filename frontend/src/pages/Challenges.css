@@ -139,14 +139,6 @@ body:has(.challenges-page:not([data-custom-background])) {
   outline-offset: 2px;
 }
 
-.challenges-act-select.ca-select-label {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-inline-size: 0;
-  max-inline-size: 100%;
-}
-
 .challenges-result-count {
   margin-block: -0.875rem -0.5rem;
   color: var(--ca-muted);

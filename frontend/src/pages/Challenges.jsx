@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import ChallengeCard from '../components/ChallengeCard';
-import { Banner, Button, Card, EmptyState, ProgressBar, SearchInput, Select } from '../components/ui';
+import { Banner, Button, Card, EmptyState, ProgressBar, SearchInput } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { useInstances } from '../context/InstancesContext';
 import { useProgress } from '../context/ProgressContext';
@@ -11,10 +11,6 @@ const eventMessages = {
   paused: 'The event is paused.',
   ended: 'The event has ended.',
 };
-
-function actLabel(act) {
-  return act.replace(/^ACT\b/i, 'Act');
-}
 
 function ProgressSummary({ solved, total, points, pointsAvailable, rank }) {
   const pct = total ? Math.round(solved / total * 100) : 0;
@@ -49,11 +45,10 @@ export default function Challenges() {
   const { session, user } = useAuth();
   const { instances, stop } = useInstances();
   const {
-    challenges, actSystem, points, rank, totalPointsAvailable, isAdmin, loading, error, status, start,
+    challenges, points, rank, totalPointsAvailable, isAdmin, loading, error, status, start,
   } = useProgress();
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState(null);
-  const [act, setAct] = useState('');
   const [unsolvedOnly, setUnsolvedOnly] = useState(false);
   const [bulkProcessing, setBulkProcessing] = useState(false);
   const [actionError, setActionError] = useState('');
@@ -67,31 +62,27 @@ export default function Challenges() {
   const fullName = user?.display_name?.trim() || user?.full_name?.trim();
   const firstName = user?.first_name?.trim() || fullName?.split(/\s+/)[0] || user?.username;
   const query = search.trim().toLowerCase();
-  const selectedAct = actSystem ? act : '';
-  const filtersActive = search !== '' || category !== null || selectedAct !== '' || unsolvedOnly;
+  const filtersActive = search !== '' || category !== null || unsolvedOnly;
   const eventMessage = isAdmin ? null : eventMessages[status];
   const showResults = !loading && !eventMessage;
   const announceResults = showResults && !error;
 
   const categories = new Map();
-  const acts = new Set();
   const groups = new Map();
   let solvedCount = 0;
   let catalogPoints = 0;
   let resultCount = 0;
   for (const challenge of challenges) {
     categories.set(challenge.category, (categories.get(challenge.category) ?? 0) + 1);
-    if (challenge.act) acts.add(challenge.act);
     catalogPoints += challenge.points;
     if (challenge.solved) solvedCount += 1;
 
     if (category !== null && challenge.category !== category) continue;
-    if (selectedAct && challenge.act !== selectedAct) continue;
     if (unsolvedOnly && challenge.solved) continue;
     if (query && !challenge.name.toLowerCase().includes(query)
       && !challenge.description?.toLowerCase().includes(query)) continue;
 
-    const groupName = actSystem ? (challenge.act || 'Uncategorized') : 'Challenges';
+    const groupName = 'Challenges';
     if (!groups.has(groupName)) groups.set(groupName, { items: [], availablePoints: 0 });
     const group = groups.get(groupName);
     group.items.push(challenge);
@@ -102,7 +93,6 @@ export default function Challenges() {
   function clearFilters() {
     setSearch('');
     setCategory(null);
-    setAct('');
     setUnsolvedOnly(false);
     searchRef.current?.focus();
   }
@@ -196,18 +186,6 @@ export default function Challenges() {
           />
           Unsolved only
         </label>
-        {actSystem && (
-          <Select
-            className="challenges-act-select"
-            label="Act"
-            aria-label="Act"
-            value={selectedAct}
-            onChange={event => setAct(event.target.value)}
-          >
-            <option value="">All acts</option>
-            {[...acts].map(name => <option key={name} value={name}>{actLabel(name)}</option>)}
-          </Select>
-        )}
         {filtersActive && clearFiltersButton}
       </Card>
 

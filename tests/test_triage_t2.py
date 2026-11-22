@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from tests.ui_fixture import app, seed
 from models import db
-from models.branching import ChallengeFlag, ChallengeUnlock
+from models.branching import ChallengeFlag
 from models.challenge import Challenge
 from models.hint import Hint, HintUnlock
 from models.settings import Settings
@@ -167,64 +167,24 @@ class SubmissionAndScoringChecks(unittest.TestCase):
             self.assertEqual(Solve.query.one().user_id, 2)
             self.assertEqual(Submission.query.count(), 1)
 
-    def add_branching_flags(self):
+    def test_alternate_flags_solve_once_and_every_challenge_is_open(self):
         with app.app_context():
-            targets = [
-                self.add_challenge(f'Path {name}', flag='path', is_hidden=True, unlock_mode='flag_unlock')
-                for name in ('one', 'two')
-            ]
+            other = self.add_challenge('Other', flag='other')
             db.session.add_all([
                 ChallengeFlag(challenge_id=1, flag_value=FLAG, flag_label='Primary Flag'),
-                ChallengeFlag(challenge_id=1, flag_value='path-one', unlocks_challenge_id=targets[0]),
-                ChallengeFlag(challenge_id=1, flag_value='path-two', unlocks_challenge_id=targets[1]),
+                ChallengeFlag(challenge_id=1, flag_value='alt-one'),
+                ChallengeFlag(challenge_id=1, flag_value='alt-two'),
             ])
             db.session.commit()
-            return targets
-
-    def test_additional_flag_unlocks_first_path_and_explore_unlocks_second(self):
-        first, second = self.add_branching_flags()
-        self.assertEqual(self.player.get(f'/challenges/{first}/api').status_code, 404)
-        response = self.submit('path-one')
+        self.assertEqual(self.player.get(f'/challenges/{other}/api').status_code, 200)
+        response = self.submit('alt-one')
         self.assertEqual(response.status_code, 200, response.json)
-        self.assertEqual([target['id'] for target in response.json['unlocked_challenges']], [first])
-        self.assertEqual(self.player.get(f'/challenges/{first}/api').status_code, 200)
-        self.assertEqual(self.player.get(f'/challenges/{second}/api').status_code, 404)
-        score = self.scoreboard()[0]['score']
-
-        self.assertEqual(self.submit('path-two').status_code, 400)
-        admin_test = self.submit('path-two', client=self.admin, action='explore')
-        self.assertTrue(admin_test.json['test'])
-        self.assertEqual(self.player.get(f'/challenges/{second}/api').status_code, 404)
-        response = self.submit('path-two', action='explore')
-        self.assertEqual(response.status_code, 200, response.json)
-        self.assertEqual([target['id'] for target in response.json['unlocked_challenges']], [second])
-        self.assertEqual(self.player.get(f'/challenges/{second}/api').status_code, 200)
-        repeat = self.submit('path-two', action='explore')
+        self.assertNotIn('unlocked_challenges', response.json)
+        repeat = self.submit('alt-two')
         self.assertEqual(repeat.status_code, 400)
-        self.assertIn('already unlocked', repeat.json['message'])
-        self.assertEqual(self.scoreboard()[0]['score'], score)
+        self.assertEqual(repeat.json['message'], 'This challenge has already been solved')
         with app.app_context():
             self.assertEqual(Solve.query.count(), 1)
-            self.assertEqual(ChallengeUnlock.query.count(), 2)
-
-    def test_first_solve_records_points_when_branch_target_was_already_unlocked(self):
-        first, _ = self.add_branching_flags()
-        with app.app_context():
-            source = self.add_challenge('Earlier source', flag='earlier', is_dynamic=False, initial_points=50)
-            flag = ChallengeFlag(challenge_id=source, flag_value='earlier', unlocks_challenge_id=first)
-            db.session.add(flag)
-            db.session.commit()
-            original_flag_id = flag.id
-        self.assertEqual(self.submit('earlier', challenge=source).status_code, 200)
-        response = self.submit('path-one')
-        self.assertEqual(response.status_code, 200, response.json)
-        self.assertEqual(response.json['points'], 100)
-        self.assertNotIn('unlocked_challenges', response.json)
-        self.assertEqual(self.scoreboard()[0]['score'], 150)
-        with app.app_context():
-            self.assertTrue(Submission.query.filter_by(challenge_id=1).one().is_correct)
-            self.assertEqual(Solve.query.filter_by(challenge_id=1).one().points_earned, 100)
-            self.assertEqual(ChallengeUnlock.query.one().unlocked_by_flag_id, original_flag_id)
 
     def test_static_and_dynamic_points_after_one_two_and_many_solves(self):
         with app.app_context():

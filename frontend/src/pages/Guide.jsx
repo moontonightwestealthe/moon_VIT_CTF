@@ -286,7 +286,6 @@ export default function Guide() {
             <GuideSection index={0}>
               <p>Each challenge gives you a problem to investigate. Your goal is to find a flag and submit it on the challenge page.</p>
               <p>Some challenges include downloadable files. Others provide a website, network service, or an isolated container. Read the challenge brief for connection details and any limits.</p>
-              {event?.act_system && <p>Story progression is enabled for this event. Complete the required challenges to unlock the next act.</p>}
               <GuideLink to="/challenges/">Explore the challenges</GuideLink>
             </GuideSection>
             <GuideSection index={1}>

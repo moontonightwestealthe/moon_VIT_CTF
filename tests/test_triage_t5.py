@@ -11,7 +11,7 @@ from unittest.mock import Mock, call, patch
 
 from tests.ui_fixture import app, seed
 from models import db
-from models.branching import ChallengeFlag, ChallengePrerequisite, ChallengeUnlock
+from models.branching import ChallengeFlag
 from models.challenge import Challenge
 from models.container import ContainerInstance
 from models.file import ChallengeFile
@@ -191,66 +191,10 @@ class AdminFunctionsTriage(unittest.TestCase):
             self.assertIsNone(HintUnlock.query.filter_by(hint_id=hint_id).first())
         self.assertEqual(self.client.get('/scoreboard/api/data').json[0]['score'], 0)
 
-    def test_branching_prerequisites_and_unlock_mode(self):
-        self.mutate('/admin/challenges/create', status=302, data=self.challenge_form,
-                    invalidates={'invalidate_all_challenges': [()], 'invalidate_stats': [()]})
-        with app.app_context():
-            target = Challenge.query.filter_by(name=self.challenge_form['name']).one().id
-        self.assertEqual(self.client.get('/scoreboard/api/stats').json['total_challenges'], 2)
-        response = self.mutate('/admin/branching/prerequisites', data={
-            'challenge_id': target, 'prerequisite_challenge_id': 1,
-        }, invalidates={'invalidate_challenge': [(str(target),)], 'invalidate_stats': [()]})
-        prereq_id = response.json['prerequisite']['id']
-        with app.app_context():
-            row = db.session.get(ChallengePrerequisite, prereq_id)
-            self.assertEqual((row.challenge_id, row.prerequisite_challenge_id), (target, 1))
-            self.assertEqual(row.challenge.unlock_mode, 'prerequisite')
-            self.assertTrue(row.challenge.is_hidden)
-            self.assertFalse(row.challenge.is_visible)
-        self.assertEqual(self.client.get('/scoreboard/api/stats').json['total_challenges'], 1)
-        self.mutate(f'/admin/branching/prerequisites/{prereq_id}', method='DELETE',
-                    invalidates={'invalidate_challenge': [(target,)]})
-        self.assertEqual(self.client.get('/admin/branching/prerequisites').json['prerequisites'], [])
-        self.mutate(f'/admin/branching/unlock-mode/{target}', method='PUT',
-                    json={'unlock_mode': 'none', 'is_hidden': False},
-                    invalidates={'invalidate_challenge': [(target,)], 'invalidate_stats': [()]})
-        with app.app_context():
-            challenge = db.session.get(Challenge, target)
-            self.assertEqual((challenge.unlock_mode, challenge.is_hidden, challenge.is_visible),
-                             ('none', False, True))
-        self.assertEqual(self.client.get('/scoreboard/api/stats').json['total_challenges'], 2)
-
-    def test_branching_flag_add_configure_and_delete(self):
-        self.mutate('/admin/challenges/create', status=302, data=self.challenge_form,
-                    invalidates={'invalidate_all_challenges': [()], 'invalidate_stats': [()]})
-        with app.app_context():
-            target = Challenge.query.filter_by(name=self.challenge_form['name']).one().id
-        response = self.mutate('/admin/branching/flags', data={
-            'challenge_id': 1, 'flag_value': 'CYS{branch}', 'flag_label': 'Path',
-        }, invalidates={'invalidate_challenge': [('1',)]})
-        flag_id = response.json['flag']['id']
-        with app.app_context():
-            flag = db.session.get(ChallengeFlag, flag_id)
-            self.assertEqual((flag.challenge_id, flag.flag_value), (1, 'CYS{branch}'))
-
-        self.assertEqual(self.client.get('/scoreboard/api/stats').json['total_challenges'], 2)
-        self.mutate(f'/admin/branching/flags/{flag_id}/unlock', method='PUT',
-                    json={'unlocks_challenge_id': target},
-                    invalidates={'invalidate_challenge': [(1,), (target,)], 'invalidate_stats': [()]})
-        with app.app_context():
-            flag = db.session.get(ChallengeFlag, flag_id)
-            self.assertEqual(flag.unlocks_challenge_id, target)
-            self.assertEqual(flag.unlocks_challenge.unlock_mode, 'flag_unlock')
-            self.assertFalse(flag.unlocks_challenge.is_visible)
-            db.session.add(ChallengeUnlock(user_id=2, challenge_id=target, unlocked_by_flag_id=flag_id))
-            db.session.commit()
-        self.assertEqual(self.client.get('/scoreboard/api/stats').json['total_challenges'], 1)
-
-        self.mutate(f'/admin/branching/flags/{flag_id}', method='DELETE',
-                    invalidates={'invalidate_challenge': [(1,), (target,)]})
-        with app.app_context():
-            self.assertIsNone(db.session.get(ChallengeFlag, flag_id))
-            self.assertIsNone(ChallengeUnlock.query.filter_by(unlocked_by_flag_id=flag_id).first())
+    def test_branching_admin_routes_are_gone(self):
+        for path in ('/admin/branching', '/admin/branching/flags', '/admin/branching/prerequisites'):
+            with self.subTest(path=path):
+                self.assertEqual(self.client.get(path).status_code, 404)
 
     def test_toggle_challenge_enabled(self):
         for enabled in (False, True):

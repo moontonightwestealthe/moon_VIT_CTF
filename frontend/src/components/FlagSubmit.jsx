@@ -1,15 +1,15 @@
 import { useId, useState } from 'react';
 import { Banner, Button, Card } from './ui';
 
-export default function FlagSubmit({ challenge, isAdmin, explore, onSubmit }) {
+export default function FlagSubmit({ challenge, isAdmin, onSubmit }) {
   const inputId = useId();
   const helpId = useId();
   const [flag, setFlag] = useState('');
   const [pending, setPending] = useState(false);
   const [result, setResult] = useState(null);
   const [attemptsRemaining, setAttemptsRemaining] = useState(challenge.max_attempts);
-  const title = isAdmin ? 'Test a flag (not scored)' : explore ? 'Explore another path' : 'Submit your flag';
-  const hasAttemptLimit = !isAdmin && !explore && challenge.max_attempts > 0;
+  const title = isAdmin ? 'Test a flag (not scored)' : 'Submit your flag';
+  const hasAttemptLimit = !isAdmin && challenge.max_attempts > 0;
 
   async function submit(event) {
     event.preventDefault();

@@ -60,7 +60,7 @@ class UIFlows(unittest.TestCase):
 
     def test_admin_pages(self):
         self.login(admin=True)
-        endpoints = ['admin.dashboard', 'admin.manage_challenges', 'admin.create_challenge', 'admin.manage_branching', 'admin.manage_users', 'admin.manage_notifications', 'admin.hint_logs', 'admin.dynamic_flags_monitor', 'admin.docker_settings', 'admin.docker_status', 'admin.backups', 'admin.settings', 'admin.ctf_control', 'admin.submissions']
+        endpoints = ['admin.dashboard', 'admin.manage_challenges', 'admin.create_challenge', 'admin.manage_users', 'admin.manage_notifications', 'admin.hint_logs', 'admin.dynamic_flags_monitor', 'admin.docker_settings', 'admin.docker_status', 'admin.backups', 'admin.settings', 'admin.ctf_control', 'admin.submissions']
         with app.test_request_context():
             paths = [url_for(endpoint) for endpoint in endpoints] + [
                 url_for('admin.edit_challenge', challenge_id=1),

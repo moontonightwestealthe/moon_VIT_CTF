@@ -155,9 +155,7 @@ def create_app(config_name=None):
         page = arena_page()
         if page is not None:
             return page
-        from models.settings import Settings
-        act_system_enabled = Settings.get('act_system_enabled', default=False, type='bool')
-        return render_template('about.html', act_system_enabled=act_system_enabled)
+        return render_template('about.html')
     
     @app.route('/uploads/<path:filename>')
     def serve_logo(filename):

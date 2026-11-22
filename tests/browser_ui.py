@@ -118,7 +118,7 @@ def run():
         player.locator('#navbarNav.show').wait_for()
         assert player.evaluate('document.documentElement.scrollWidth <= innerWidth')
         player.screenshot(path=str(screenshots / 'leaderboard-mobile.png'), full_page=True)
-        for path in ['/admin/','/admin/challenges','/admin/challenges/create','/admin/challenges/1/edit','/admin/users','/admin/branching','/admin/settings','/admin/notifications','/admin/hint-logs','/admin/backups','/admin/docker/status','/admin/docker/settings','/admin/dynamic-flags']:
+        for path in ['/admin/','/admin/challenges','/admin/challenges/create','/admin/challenges/1/edit','/admin/users','/admin/settings','/admin/notifications','/admin/hint-logs','/admin/backups','/admin/docker/status','/admin/docker/settings','/admin/dynamic-flags']:
             response = admin.goto(BASE + path)
             assert response.status == 200, f'{path}: {response.status}'
             admin.wait_for_timeout(100)

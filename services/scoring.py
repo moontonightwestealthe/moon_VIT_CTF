@@ -178,13 +178,13 @@ class ScoringService:
         user = db.session.get(User, user_id)
         if not user:
             return None
-        entries, _, _ = catalog_challenges_for(user, Settings.get_ctf_status())
+        challenges = catalog_challenges_for(user, Settings.get_ctf_status())
         progress = {
             'total_score': 0,
             'challenges_solved': 0,
             'solves': [],
             'rank': None,
-            'total_points_available': sum(challenge.get_current_points() for challenge, _, _ in entries),
+            'total_points_available': sum(challenge.get_current_points() for challenge in challenges),
             'first_bloods': 0,
         }
         if user.is_admin:

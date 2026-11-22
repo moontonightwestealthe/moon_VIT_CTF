@@ -31,9 +31,9 @@ export default function Landing() {
       <header className="ca-landing-hero">
         <div className="ca-landing-mode"><ColorModeToggle compact /></div>
         <div className="ca-landing-intro">
-          <Logo height={48} />
+          {/* The wordmark already reads "CyberArena", so it is the page heading. */}
+          <h1><Logo height={48} /></h1>
           {event?.subtitle && <p className="ca-landing-subtitle">{event.subtitle}</p>}
-          <h1>{event?.name || 'Capture the flag at VIT'}</h1>
           <p>{event?.description || 'Solve individual capture-the-flag challenges and track your progress on the leaderboard.'}</p>
           <div className="ca-landing-actions">
             <Button to={user ? '/challenges/' : '/login'}>

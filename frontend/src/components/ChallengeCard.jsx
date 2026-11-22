@@ -1,23 +1,10 @@
-import { Check, Lock } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { Button, Card, Chip, StatusDot } from './ui';
 import './ChallengeCard.css';
 
 function ChallengeStatus({ challenge, running }) {
   if (challenge.solved) {
     return <StatusDot tone="primary"><Check size={16} strokeWidth={1.5} aria-hidden="true" /> Solved</StatusDot>;
-  }
-
-  if (challenge.locked) {
-    const missing = challenge.missing_prerequisites?.join(', ');
-    const requirement = missing ? `Missing prerequisites: ${missing}` : undefined;
-
-    return (
-      <StatusDot title={requirement}>
-        <Lock size={16} strokeWidth={1.5} aria-hidden="true" />
-        Locked
-        {requirement && <span className="sr-only">. {requirement}</span>}
-      </StatusDot>
-    );
   }
 
   if (running) return <StatusDot tone="primary">Running</StatusDot>;

@@ -70,7 +70,7 @@ def dashboard():
     stats = {
         'participants': User.query.count() - len(admin_ids),
         'challenges': Challenge.query.count(),
-        'visible_challenges': Challenge.query.filter_by(is_visible=True, is_enabled=True, is_hidden=False).count(),
+        'visible_challenges': Challenge.query.filter_by(is_visible=True, is_enabled=True).count(),
         'submissions': Submission.query.count(),
         'solves': Solve.query.filter(
             Solve.challenge_id.isnot(None), Solve.user_id.isnot(None), Solve.user_id.notin_(admin_ids or [-1])
@@ -91,25 +91,12 @@ def dashboard():
 @admin_required
 def manage_challenges():
     """Manage challenges page"""
-    # Support sorting by query parameter e.g. ?sort=act&order=asc
-    sort = request.args.get('sort', 'name')
+    # Sort by name; ?order=desc reverses it.
     order = request.args.get('order', 'asc')
+    name_order = Challenge.name.desc() if order == 'desc' else Challenge.name.asc()
 
-    query = Challenge.query
-    if sort == 'act':
-        if order == 'desc':
-            query = query.order_by(Challenge.act.desc(), Challenge.name.asc())
-        else:
-            query = query.order_by(Challenge.act.asc(), Challenge.name.asc())
-    else:
-        # Default: sort by name
-        if order == 'desc':
-            query = query.order_by(Challenge.name.desc())
-        else:
-            query = query.order_by(Challenge.name.asc())
-
-    challenges = query.all()
-    return render_template('admin/challenges.html', challenges=challenges, current_sort=sort, current_order=order)
+    challenges = Challenge.query.order_by(name_order).all()
+    return render_template('admin/challenges.html', challenges=challenges, current_sort='name', current_order=order)
 
 
 def _form_int(name, default, min_value=0, *, index=None):
@@ -168,7 +155,6 @@ def _challenge_flag_value(per_participant, current_flag=None):
 
 def _create_challenge_from_form(data, files):
     """Create a challenge from form data. Raises ValueError after flashing a validation error."""
-    act_system_enabled = Settings.get('act_system_enabled', default=False, type='bool')
     from models.branching import ChallengeFlag
 
     docker_enabled = data.get('docker_enabled') == 'true'
@@ -177,9 +163,6 @@ def _create_challenge_from_form(data, files):
     new_hints = _new_hint_fields()
     flag_value = _challenge_flag_value(per_participant)
     
-    # Only set ACT fields if ACT system is enabled
-    act_value = data.get('act', 'ACT I') if act_system_enabled else None
-    unlocks_act_value = (data.get('unlocks_act') if data.get('unlocks_act') else None) if act_system_enabled else None
     docker_image = data.get('docker_image')
     if not docker_image or docker_image == 'custom':
         docker_image = data.get('docker_image_manual')
@@ -188,7 +171,6 @@ def _create_challenge_from_form(data, files):
         name=data.get('name'),
         description=data.get('description'),
         category=data.get('category'),
-        act=act_value,
         flag=flag_value,
         flag_case_sensitive=data.get('flag_case_sensitive') == 'true',
         connection_info=data.get('connection_info'),
@@ -197,7 +179,6 @@ def _create_challenge_from_form(data, files):
         is_dynamic=data.get('is_dynamic') == 'true',
         author=data.get('author'),
         difficulty=data.get('difficulty'),
-        unlocks_act=unlocks_act_value,
         # Docker fields
         docker_enabled=docker_enabled,
         docker_image=docker_image if docker_enabled else None,
@@ -333,17 +314,16 @@ def _create_challenge_from_form(data, files):
 @admin_required
 def create_challenge():
     """Create a new challenge"""
-    act_system_enabled = Settings.get('act_system_enabled', default=False, type='bool')
     if request.method == 'POST':
         try:
             challenge = _create_challenge_from_form(request.form, request.files)
         except ValueError:
-            return render_template('admin/create_challenge.html', act_system_enabled=act_system_enabled,
+            return render_template('admin/create_challenge.html',
                                    categories=_challenge_categories())
         flash(f'Challenge "{challenge.name}" created successfully!', 'success')
         return redirect(url_for('admin.manage_challenges'))
 
-    return render_template('admin/create_challenge.html', act_system_enabled=act_system_enabled,
+    return render_template('admin/create_challenge.html',
                            categories=_challenge_categories())
 
 
@@ -367,7 +347,6 @@ def docker_upload():
         'admin/docker_upload.html',
         target=target,
         upload_max_mb=current_app.config['DOCKER_UPLOAD_MAX_MB'],
-        act_system_enabled=Settings.get('act_system_enabled', default=False, type='bool'),
     )
 
 
@@ -540,10 +519,7 @@ def test_docker_upload(job_id):
 def edit_challenge(challenge_id):
     """Edit a challenge"""
     challenge = Challenge.query.get_or_404(challenge_id)
-    
-    # Check if ACT system is enabled
-    act_system_enabled = Settings.get('act_system_enabled', default=False, type='bool')
-    
+
     if request.method == 'POST':
         from models.branching import ChallengeFlag
         data = request.form
@@ -565,13 +541,11 @@ def edit_challenge(challenge_id):
                 for hint in existing_hints if f'existing_hint_content_{hint.id}' in data
             ]
         except ValueError:
-            return _render_edit_challenge(challenge, act_system_enabled)
+            return _render_edit_challenge(challenge)
         
         challenge.name = data.get('name')
         challenge.description = data.get('description')
         challenge.category = data.get('category')
-        # Only set ACT fields if ACT system is enabled
-        challenge.act = data.get('act', 'ACT I') if act_system_enabled else None
         challenge.flag = flag_value
         challenge.flag_case_sensitive = data.get('flag_case_sensitive') == 'true'
         challenge.connection_info = data.get('connection_info')
@@ -581,7 +555,6 @@ def edit_challenge(challenge_id):
         challenge.is_dynamic = data.get('is_dynamic') == 'true'
         challenge.author = data.get('author')
         challenge.difficulty = data.get('difficulty')
-        challenge.unlocks_act = (data.get('unlocks_act') if data.get('unlocks_act') else None) if act_system_enabled else None
         
         # Handle Docker container settings
         challenge.docker_enabled = docker_enabled
@@ -629,7 +602,7 @@ def edit_challenge(challenge_id):
             ))
                 
         # Handle existing additional flags updates
-        # Keep historical flag rows for solves and unlocks. Generated flags bypass them.
+        # Keep historical flag rows for solves. Generated flags bypass them.
         existing_flags = [] if per_participant else _additional_challenge_flags(challenge_id)
         for flag in existing_flags:
             val_key = f'existing_flag_value_{flag.id}'
@@ -756,7 +729,7 @@ def edit_challenge(challenge_id):
         flash(f'Challenge "{challenge.name}" updated successfully!', 'success')
         return redirect(url_for('admin.manage_challenges'))
     
-    return _render_edit_challenge(challenge, act_system_enabled)
+    return _render_edit_challenge(challenge)
 
 
 def _additional_challenge_flags(challenge_id):
@@ -768,7 +741,7 @@ def _additional_challenge_flags(challenge_id):
     ).all()
 
 
-def _render_edit_challenge(challenge, act_system_enabled):
+def _render_edit_challenge(challenge):
     challenge_id = challenge.id
     existing_files = ChallengeFile.query.filter_by(challenge_id=challenge_id, is_image=False).all()
     existing_images = ChallengeFile.query.filter_by(challenge_id=challenge_id, is_image=True).all()
@@ -798,8 +771,7 @@ def _render_edit_challenge(challenge, act_system_enabled):
                           additional_flags=additional_flags,
                           categories=_challenge_categories(),
                           per_participant=per_participant,
-                          flag_prefix=dynamic_flag_prefix(challenge),
-                          act_system_enabled=act_system_enabled)
+                          flag_prefix=dynamic_flag_prefix(challenge))
 
 
 @admin_bp.route('/challenges/<int:challenge_id>/delete', methods=['POST'])
@@ -810,7 +782,7 @@ def delete_challenge(challenge_id):
     challenge = Challenge.query.get_or_404(challenge_id)
     
     # Delete associated data in correct order (respecting foreign key constraints)
-    from models.branching import ChallengeFlag, ChallengePrerequisite, ChallengeUnlock
+    from models.branching import ChallengeFlag
     from models.hint import HintUnlock
     
     # Step 1: Delete solves (references challenge_flags.id)
@@ -824,23 +796,7 @@ def delete_challenge(challenge_id):
     HintUnlock.query.filter(HintUnlock.hint_id.in_(hint_ids)).delete(synchronize_session=False)
     Hint.query.filter_by(challenge_id=challenge_id).delete()
     
-    # Step 4: Delete unlock records
-    ChallengeUnlock.query.filter_by(challenge_id=challenge_id).delete()
-    
-    # Step 5: Delete prerequisites where this challenge is required or is the dependent
-    ChallengePrerequisite.query.filter(
-        db.or_(
-            ChallengePrerequisite.challenge_id == challenge_id,
-            ChallengePrerequisite.prerequisite_challenge_id == challenge_id
-        )
-    ).delete()
-    
-    # Step 6: Delete flags that unlock this challenge (set to NULL)
-    ChallengeFlag.query.filter_by(unlocks_challenge_id=challenge_id).update(
-        {'unlocks_challenge_id': None}
-    )
-    
-    # Step 7: Delete all flags for this challenge
+    # Step 4: Delete all flags for this challenge
     ChallengeFlag.query.filter_by(challenge_id=challenge_id).delete()
 
     # Step 7a: Delete container instances and related events for this challenge
@@ -958,15 +914,10 @@ def delete_challenge_image(image_id):
 
 
 def _delete_flag_and_references(flag):
-    from models.branching import ChallengeUnlock
-
-    ChallengeUnlock.query.filter_by(unlocked_by_flag_id=flag.id).delete()
     Solve.query.filter_by(flag_id=flag.id).update({'flag_id': None})
     db.session.delete(flag)
     db.session.commit()
     cache_service.invalidate_challenge(flag.challenge_id)
-    if flag.unlocks_challenge_id and flag.unlocks_challenge_id != flag.challenge_id:
-        cache_service.invalidate_challenge(flag.unlocks_challenge_id)
 
 
 @admin_bp.route('/challenges/flags/<int:flag_id>/delete', methods=['POST'])
@@ -1544,320 +1495,6 @@ def delete_hint(hint_id):
         'success': True,
         'message': 'Hint deleted successfully'
     })
-
-
-# Challenge Branching Management
-@admin_bp.route('/branching')
-@login_required
-@admin_required
-def manage_branching():
-    """Manage challenge branching and prerequisites"""
-    challenges = Challenge.query.order_by(Challenge.name).all()
-    return render_template('admin/branching.html', challenges=challenges)
-
-
-@admin_bp.route('/branching/flags', methods=['GET'])
-@login_required
-@admin_required
-def get_flags():
-    """Get all challenge flags"""
-    from models.branching import ChallengeFlag
-    
-    flags = ChallengeFlag.query.all()
-    flags_data = []
-    
-    for flag in flags:
-        flag_dict = flag.to_dict(include_value=True)
-        flag_dict['challenge_name'] = flag.challenge.name if flag.challenge else None
-        flag_dict['unlocks_challenge_name'] = flag.unlocks_challenge.name if flag.unlocks_challenge else None
-        flags_data.append(flag_dict)
-    
-    return jsonify({'success': True, 'flags': flags_data})
-
-
-@admin_bp.route('/branching/flags', methods=['POST'])
-@login_required
-@admin_required
-def add_flag():
-    """Add a new flag to a challenge"""
-    from models.branching import ChallengeFlag
-    import re
-    
-    challenge_id = request.form.get('challenge_id')
-    flag_value = request.form.get('flag_value', '').strip()
-    flag_label = request.form.get('flag_label', '').strip()
-    unlocks_challenge_id = request.form.get('unlocks_challenge_id')
-    points_override = request.form.get('points_override')
-    is_case_sensitive = request.form.get('is_case_sensitive', '1') == '1'
-    is_regex = request.form.get('is_regex', '0') == '1'
-    
-    if not challenge_id or not flag_value:
-        return jsonify({'success': False, 'message': 'Challenge and flag value are required'}), 400
-    
-    # Validate challenge exists
-    challenge = Challenge.query.get(challenge_id)
-    if not challenge:
-        return jsonify({'success': False, 'message': 'Challenge not found'}), 404
-    
-    # For regex flags, validate the pattern
-    if is_regex:
-        try:
-            re.compile(flag_value)
-        except re.error as e:
-            return jsonify({'success': False, 'message': f'Invalid regex pattern: {str(e)}'}), 400
-    
-    # Validate unlocks_challenge exists if provided
-    if unlocks_challenge_id:
-        unlocks_challenge = Challenge.query.get(unlocks_challenge_id)
-        if not unlocks_challenge:
-            return jsonify({'success': False, 'message': 'Unlocks challenge not found'}), 404
-    else:
-        unlocks_challenge_id = None
-    
-    # Convert points_override
-    if points_override and points_override.strip():
-        try:
-            points_override = int(points_override)
-        except ValueError:
-            return jsonify({'success': False, 'message': 'Invalid points override'}), 400
-    else:
-        points_override = None
-    
-    # Create flag
-    new_flag = ChallengeFlag(
-        challenge_id=challenge_id,
-        flag_value=flag_value,
-        flag_label=flag_label if flag_label else None,
-        unlocks_challenge_id=unlocks_challenge_id,
-        points_override=points_override,
-        is_case_sensitive=is_case_sensitive,
-        is_regex=is_regex
-    )
-    
-    db.session.add(new_flag)
-    db.session.commit()
-    
-    cache_service.invalidate_challenge(challenge_id)
-    
-    return jsonify({'success': True, 'message': 'Flag added successfully', 'flag': new_flag.to_dict(include_value=True)})
-
-
-@admin_bp.route('/branching/flags/<int:flag_id>', methods=['DELETE'])
-@login_required
-@admin_required
-def delete_flag(flag_id):
-    """Delete a challenge flag"""
-    from models.branching import ChallengeFlag
-    
-    flag = ChallengeFlag.query.get_or_404(flag_id)
-    _delete_flag_and_references(flag)
-    
-    return jsonify({'success': True, 'message': 'Flag deleted successfully'})
-
-
-@admin_bp.route('/branching/prerequisites', methods=['GET'])
-@login_required
-@admin_required
-def get_prerequisites():
-    """Get all challenge prerequisites"""
-    from models.branching import ChallengePrerequisite
-    
-    prerequisites = ChallengePrerequisite.query.all()
-    prereqs_data = []
-    
-    for prereq in prerequisites:
-        prereq_dict = prereq.to_dict()
-        prereq_dict['challenge_name'] = prereq.challenge.name if prereq.challenge else None
-        prereq_dict['prerequisite_name'] = prereq.prerequisite_challenge.name if prereq.prerequisite_challenge else None
-        prereqs_data.append(prereq_dict)
-    
-    return jsonify({'success': True, 'prerequisites': prereqs_data})
-
-
-@admin_bp.route('/branching/prerequisites', methods=['POST'])
-@login_required
-@admin_required
-def add_prerequisite():
-    """Add a prerequisite to a challenge"""
-    from models.branching import ChallengePrerequisite
-    
-    challenge_id = request.form.get('challenge_id')
-    prerequisite_challenge_id = request.form.get('prerequisite_challenge_id')
-    
-    if not challenge_id or not prerequisite_challenge_id:
-        return jsonify({'success': False, 'message': 'Both challenge and prerequisite are required'}), 400
-    
-    # Check if same challenge
-    if challenge_id == prerequisite_challenge_id:
-        return jsonify({'success': False, 'message': 'A challenge cannot be a prerequisite of itself'}), 400
-    
-    # Validate both challenges exist
-    challenge = Challenge.query.get(challenge_id)
-    prereq_challenge = Challenge.query.get(prerequisite_challenge_id)
-    
-    if not challenge or not prereq_challenge:
-        return jsonify({'success': False, 'message': 'Challenge(s) not found'}), 404
-    
-    # Check if prerequisite already exists
-    existing = ChallengePrerequisite.query.filter_by(
-        challenge_id=challenge_id,
-        prerequisite_challenge_id=prerequisite_challenge_id
-    ).first()
-    
-    if existing:
-        return jsonify({'success': False, 'message': 'This prerequisite already exists'}), 400
-    
-    # TODO: Check for circular dependencies
-    
-    # Create prerequisite
-    new_prereq = ChallengePrerequisite(
-        challenge_id=challenge_id,
-        prerequisite_challenge_id=prerequisite_challenge_id
-    )
-    
-    db.session.add(new_prereq)
-    
-    # Automatically set unlock_mode to 'prerequisite' and hide the challenge
-    if challenge.unlock_mode != 'prerequisite':
-        challenge.unlock_mode = 'prerequisite'
-        challenge.is_hidden = True
-        # When a challenge is hidden due to prerequisites, also mark it not visible
-        # so normal users won't see it in the public challenges list.
-        challenge.is_visible = False
-    
-    db.session.commit()
-    
-    cache_service.invalidate_challenge(challenge_id)
-    cache_service.invalidate_stats()
-    
-    return jsonify({
-        'success': True, 
-        'message': 'Prerequisite added successfully. Challenge is now hidden until prerequisite is solved.',
-        'prerequisite': new_prereq.to_dict()
-    })
-
-
-@admin_bp.route('/branching/prerequisites/<int:prereq_id>', methods=['DELETE'])
-@login_required
-@admin_required
-def delete_prerequisite(prereq_id):
-    """Delete a challenge prerequisite"""
-    from models.branching import ChallengePrerequisite
-    
-    prereq = ChallengePrerequisite.query.get_or_404(prereq_id)
-    challenge_id = prereq.challenge_id
-    
-    db.session.delete(prereq)
-    db.session.commit()
-    
-    cache_service.invalidate_challenge(challenge_id)
-    
-    return jsonify({'success': True, 'message': 'Prerequisite deleted successfully'})
-
-
-@admin_bp.route('/branching/unlock-mode/<int:challenge_id>', methods=['PUT'])
-@login_required
-@admin_required
-def update_unlock_mode(challenge_id):
-    """Update challenge unlock mode and hidden status"""
-    challenge = Challenge.query.get_or_404(challenge_id)
-    
-    data = request.get_json()
-    unlock_mode = data.get('unlock_mode')
-    is_hidden = data.get('is_hidden', False)
-    
-    if unlock_mode not in ['none', 'prerequisite', 'flag_unlock']:
-        return jsonify({'success': False, 'message': 'Invalid unlock mode'}), 400
-    
-    challenge.unlock_mode = unlock_mode
-    # Persist hidden state and ensure visibility matches hidden flag
-    challenge.is_hidden = bool(is_hidden)
-    # If admin marks challenge as hidden, it should not be visible to regular users.
-    # Conversely, un-hiding should make it visible again by default.
-    challenge.is_visible = not bool(is_hidden)
-    
-    db.session.commit()
-    
-    cache_service.invalidate_challenge(challenge_id)
-    cache_service.invalidate_stats()
-    
-    return jsonify({'success': True, 'message': 'Unlock mode updated successfully'})
-
-
-@admin_bp.route('/branching/challenges/<int:challenge_id>/flags', methods=['GET'])
-@login_required
-@admin_required
-def get_challenge_flags(challenge_id):
-    """Get all flags for a specific challenge"""
-    from models.branching import ChallengeFlag
-    
-    flags = ChallengeFlag.query.filter_by(challenge_id=challenge_id).all()
-    flags_data = [flag.to_dict(include_value=True) for flag in flags]
-    
-    return jsonify({'success': True, 'flags': flags_data})
-
-
-@admin_bp.route('/branching/flags/<int:flag_id>/unlock', methods=['PUT'])
-@login_required
-@admin_required
-def update_flag_unlock(flag_id):
-    """Update which challenge a flag unlocks"""
-    from models.branching import ChallengeFlag
-    
-    flag = ChallengeFlag.query.get_or_404(flag_id)
-    data = request.get_json()
-    unlocks_challenge_id = data.get('unlocks_challenge_id')
-    
-    # Validate unlocks_challenge exists if provided
-    if unlocks_challenge_id:
-        unlocks_challenge = Challenge.query.get(unlocks_challenge_id)
-        if not unlocks_challenge:
-            return jsonify({'success': False, 'message': 'Target challenge not found'}), 404
-        
-        # Auto-configure the target challenge for flag unlocking
-        if unlocks_challenge.unlock_mode != 'flag_unlock':
-            unlocks_challenge.unlock_mode = 'flag_unlock'
-            unlocks_challenge.is_hidden = True
-            # Hide the target challenge from public view until unlocked
-            unlocks_challenge.is_visible = False
-    
-    flag.unlocks_challenge_id = unlocks_challenge_id
-    db.session.commit()
-    
-    cache_service.invalidate_challenge(flag.challenge_id)
-    if unlocks_challenge_id:
-        cache_service.invalidate_challenge(unlocks_challenge_id)
-        cache_service.invalidate_stats()
-    
-    message = 'Branching configured successfully'
-    if unlocks_challenge_id:
-        message += '. Target challenge is now hidden until this flag is submitted.'
-    
-    return jsonify({'success': True, 'message': message})
-
-
-@admin_bp.route('/branching/connections', methods=['GET'])
-@login_required
-@admin_required
-def get_branching_connections():
-    """Get all branching connections (flags that unlock challenges)"""
-    from models.branching import ChallengeFlag
-    
-    flags = ChallengeFlag.query.filter(ChallengeFlag.unlocks_challenge_id.isnot(None)).all()
-    connections = []
-    
-    for flag in flags:
-        connections.append({
-            'flag_id': flag.id,
-            'parent_challenge': flag.challenge.name if flag.challenge else 'Unknown',
-            'parent_challenge_id': flag.challenge_id,
-            'flag_value': flag.flag_value,
-            'flag_label': flag.flag_label,
-            'child_challenge': flag.unlocks_challenge.name if flag.unlocks_challenge else 'Unknown',
-            'child_challenge_id': flag.unlocks_challenge_id
-        })
-    
-    return jsonify({'success': True, 'connections': connections})
 
 
 @admin_bp.route('/hint-logs')

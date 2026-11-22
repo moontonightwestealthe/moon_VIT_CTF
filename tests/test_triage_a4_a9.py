@@ -63,27 +63,12 @@ class ChallengeAndAdminCorrectness(unittest.TestCase):
                 self.assertEqual(response.status_code, 400)
                 self.assertEqual(response.json['message'], 'Incorrect flag')
 
-    def test_act_unlock_message_has_word_spacing(self):
-        with app.app_context():
-            Settings.set('act_system_enabled', True, 'bool')
-            db.session.get(Challenge, 1).unlocks_act = 'ACT II'
-            db.session.commit()
-
+    def test_solve_message_mentions_no_unlocks(self):
         self.login(admin=False)
         response = self.post('/challenges/1/submit', data={'flag': 'CYSCOM{local_preview}'})
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json['message'], 'Correct flag! Challenge solved! ACT II has been unlocked!')
-
-    def test_player_cannot_explore_disabled_challenge(self):
-        with app.app_context():
-            db.session.get(Challenge, 1).is_enabled = False
-            db.session.add(Solve(user_id=2, challenge_id=1, points_earned=100))
-            db.session.commit()
-
-        self.login(admin=False)
-        response = self.post('/challenges/1/explore', data={'flag': 'CYSCOM{local_preview}'})
-        self.assertEqual(response.status_code, 403)
-        self.assertIn('temporarily disabled', response.json['message'])
+        self.assertEqual(response.json['message'], 'Correct flag! Challenge solved!')
+        self.assertNotIn('unlocked_challenges', response.json)
 
     def test_points_adjustment_requires_integer_and_records_reason(self):
         path = '/admin/users/2/adjust-points'

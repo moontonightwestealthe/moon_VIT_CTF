@@ -7,7 +7,7 @@ from sqlalchemy import event
 
 from tests.ui_fixture import app, seed
 from models import db
-from models.branching import ChallengeFlag, ChallengePrerequisite
+from models.branching import ChallengeFlag
 from models.challenge import Challenge
 from models.file import ChallengeFile
 from models.settings import Settings
@@ -68,12 +68,11 @@ class BackendFieldTests(unittest.TestCase):
         self.assertIsNone(session['user'])
         self.assertEqual(session['event']['subtitle'], '')
         self.assertEqual(session['event']['first_blood_bonus'], 0)
-        self.assertIs(session['event']['act_system'], False)
+        self.assertNotIn('act_system', session['event'])
 
         with app.app_context():
             Settings.set('event_subtitle', 'Fall Semester')
             Settings.set('first_blood_bonus', '25')
-            Settings.set('act_system_enabled', 'true')
         self.login()
         session = self.get_json('/api/session')
         user = session['user']
@@ -84,7 +83,6 @@ class BackendFieldTests(unittest.TestCase):
         self.assertEqual(user['initials'], 'AR')
         self.assertEqual(session['event']['subtitle'], 'Fall Semester')
         self.assertEqual(session['event']['first_blood_bonus'], 25)
-        self.assertIs(session['event']['act_system'], True)
 
     def test_admin_subtitle_save_and_clear(self):
         self.login(admin=True)
@@ -156,18 +154,15 @@ class BackendFieldTests(unittest.TestCase):
 
     def test_profile_catalog_points_and_scoreboard_visibility(self):
         with app.app_context():
-            Settings.set('act_system_enabled', True, 'bool')
             Settings.set('first_blood_bonus', 25, 'int')
             main = db.session.get(Challenge, 1)
             main.is_dynamic = True
             main.decay_solves = 2
             other = User(username='other', email='other@vitstudent.ac.in')
             challenges = [
-                Challenge(name='Locked ACT', act='ACT II', is_enabled=True),
+                Challenge(name='Second', is_enabled=True),
                 Challenge(name='Disabled', is_enabled=False),
                 Challenge(name='Invisible', is_visible=False),
-                Challenge(name='Hidden and locked', is_visible=False, is_hidden=True),
-                Challenge(name='Hidden and unlocked', is_visible=False, is_hidden=True, unlock_mode='prerequisite'),
             ]
             for challenge in challenges:
                 challenge.category = 'Web'
@@ -180,13 +175,12 @@ class BackendFieldTests(unittest.TestCase):
                 Solve(user_id=2, challenge_id=1, points_earned=125, is_first_blood=True),
                 Solve(user=other, challenge_id=1, points_earned=100),
                 Solve(user_id=2, points_earned=5, is_first_blood=True),
-                ChallengePrerequisite(challenge=challenges[-1], prerequisite_challenge=main),
             ])
             db.session.commit()
 
         self.login()
         catalog = self.get_json('/challenges/api/catalog')['challenges']
-        self.assertEqual({item['name'] for item in catalog}, {'Inspect the request', 'Hidden and unlocked'})
+        self.assertEqual({item['name'] for item in catalog}, {'Inspect the request', 'Second'})
         points = sum(item['points'] for item in catalog)
         self.assertLess(points, 140)
         progress = self.get_json('/api/profile')
