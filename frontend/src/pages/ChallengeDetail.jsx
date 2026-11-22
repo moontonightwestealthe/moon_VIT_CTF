@@ -65,7 +65,7 @@ function ChallengeHeader({ challenge, files, images }) {
 }
 
 function ChallengeStats({ challenge }) {
-  const firstBlood = challenge.first_blood?.name;
+  const firstBlood = challenge.first_blood;
 
   return (
     <Card title="At a glance" className="challenge-stats-card" accent>
@@ -80,7 +80,10 @@ function ChallengeStats({ challenge }) {
         </div>
         <div className="challenge-first-blood">
           <dt>First blood</dt>
-          <dd>{firstBlood || <em>Unclaimed — be the first</em>}</dd>
+          <dd>
+            {firstBlood ? <>{firstBlood.name}{firstBlood.reg_no && <> <small>{firstBlood.reg_no}</small></>}</>
+              : <em>Unclaimed — be the first</em>}
+          </dd>
         </div>
       </dl>
     </Card>
@@ -160,7 +163,7 @@ function ChallengeDetailContent({ id }) {
   const firstBlood = solve?.is_first_blood || solveResult?.first_blood;
 
   return (
-    <main className="challenge-detail" data-custom-background={session.event?.background_css ? '' : undefined}>
+    <main className="challenge-detail">
       <Breadcrumbs items={breadcrumbs} />
       {loadError ? (
         <Banner tone="danger" icon={TriangleAlert} title="Could not load challenge">{loadError}</Banner>
@@ -195,7 +198,9 @@ function ChallengeDetailContent({ id }) {
             {challenge.solvers?.length > 0 && (
               <Card title={`Solvers (${challenge.solver_count ?? challenge.solvers.length})`}>
                 <ul className="challenge-list">
-                  {challenge.solvers.map(solver => <li key={solver.name}>{solver.name}</li>)}
+                  {challenge.solvers.map(solver => (
+                    <li key={solver.id}>{solver.name}{solver.reg_no && <> <small>{solver.reg_no}</small></>}</li>
+                  ))}
                 </ul>
               </Card>
             )}

@@ -8,7 +8,7 @@ import html
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-FLAG = os.environ.get('FLAG', 'CYS{local_test_flag}')
+FLAG = os.environ.get('FLAG', 'VIT{local_test_flag}')
 SHIFT = 7
 
 

@@ -2,7 +2,6 @@
 [data-mode] {
     --ca-navy: var(--ca-primary-fill);
     --ca-navy-hover: var(--ca-primary-hover);
-    --ca-font: "Inter", "Times New Roman", Times, "Liberation Serif", Georgia, serif;
     --ca-font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
     --ca-radius: 0;
     --ca-ease: ease;
@@ -59,7 +58,7 @@
     --bs-focus-ring-color: var(--ca-primary);
 }
 
-[data-mode="dark"] { --bs-body-bg-rgb: 5, 8, 10; }
+[data-mode="light"], [data-mode="dark"] { --bs-body-bg-rgb: var(--ca-bg-rgb); }
 
 body { background-image: var(--ca-scanlines); }
 h1, h2, h3, h4, h5, h6 { font-weight: 700; }
@@ -144,6 +143,7 @@ a, button, input, select, textarea { transition: var(--ca-interaction); }
 }
 
 .form-check-input[type="checkbox"], .form-control::file-selector-button { border-radius: 0; }
+.admin-page .form-switch .form-check-input[type="checkbox"] { border-radius: 999px; }
 
 .text-primary, .text-success, .text-info { color: var(--ca-link) !important; }
 .text-danger { color: var(--ca-danger) !important; }
@@ -281,7 +281,6 @@ a, button, input, select, textarea { transition: var(--ca-interaction); }
 .ca-stat dt, .ca-table thead th, .table thead th, .form-label { color: var(--ca-amber); }
 .card-header { --bs-card-cap-color: var(--ca-primary); --bs-card-cap-bg: var(--ca-surface); }
 .card { --bs-card-border-color: var(--ca-frame); }
-[data-mode="light"] { --bs-body-bg-rgb: 243, 246, 243; }
 
 .ca-btn {
     display: inline-flex;
@@ -319,6 +318,8 @@ a, button, input, select, textarea { transition: var(--ca-interaction); }
 
 .ca-btn--ghost:hover { color: var(--ca-text); text-decoration: underline; }
 .ca-btn--icon { position: relative; width: 40px; padding: 0; }
+.ca-challenge-toggle { min-inline-size: calc(8ch + 3.25rem); }
+.ca-challenge-toggle[aria-disabled="true"] { opacity: .7; cursor: wait; }
 
 .ca-tag {
     display: inline-block;
@@ -339,8 +340,11 @@ a, button, input, select, textarea { transition: var(--ca-interaction); }
 }
 .ca-table th { background: var(--ca-bg); white-space: nowrap; }
 .ca-table tbody tr:hover, .ca-table .ca-table-own { background: var(--ca-primary-soft); }
+.ca-user-directory td { vertical-align: middle; }
+.ca-user-directory .ca-status { vertical-align: middle; white-space: nowrap; }
 
 .ca-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.ca-challenge-actions { gap: 4px; flex-wrap: nowrap; }
 
 .ca-stat dd { margin: 0; }
 .ca-stat .ca-stat-value { font-size: 34px; font-weight: 700; line-height: 1.2; margin-block: 8px; }
@@ -416,6 +420,10 @@ code, pre, kbd, samp, input[name="flag"], .flag-input, .ca-code { font-family: v
 }
 
 .ca-header > .ca-header-inner { min-height: 64px; gap: 8px 24px; justify-content: flex-start; }
+.ca-header > .ca-header-inner, .ca-main.container {
+    max-inline-size: none;
+    padding-inline: var(--ca-page-gutter);
+}
 .ca-header-brand { flex: none; }
 .ca-header-brand img { display: block; height: 30px; width: auto; }
 .ca-header-brand .ca-wordmark-dark, [data-mode="dark"] .ca-wordmark-light { display: none; }
@@ -435,11 +443,6 @@ code, pre, kbd, samp, input[name="flag"], .flag-input, .ca-code { font-family: v
 
 .ca-header-actions { display: flex; align-items: center; gap: 8px; min-width: 0; margin-inline-start: auto; }
 .ca-header-points { color: var(--ca-muted); font-size: 14px; white-space: nowrap; }
-.ca-account { min-width: 0; }
-.ca-account-button { padding-inline: 4px; max-width: 100%; }
-.ca-account-button .ca-avatar { width: 28px; height: 28px; }
-.ca-account-button svg { flex: none; }
-.ca-account-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .ca-mode-picker {
     padding: 8px 16px;
@@ -481,6 +484,7 @@ code, pre, kbd, samp, input[name="flag"], .flag-input, .ca-code { font-family: v
 }
 .skip-link:not(:focus) { clip-path: inset(50%); }
 .ca-main { padding-block: 24px 40px; animation: ca-slide-in 180ms ease-out; }
+.ca-main .operator-profile { inline-size: 100%; }
 #main-content { scroll-margin-top: 70px; }
 .ca-dashboard-stats {
     display: grid;
@@ -527,10 +531,15 @@ code, pre, kbd, samp, input[name="flag"], .flag-input, .ca-code { font-family: v
     .ca-header .navbar-toggler { display: inline-flex; }
     .ca-header-links { order: 1; }
     .ca-header-links .nav-link { min-height: 40px; width: fit-content; }
-    .ca-header-points, .ca-account-name { display: none; }
+    .ca-header-points { display: none; }
     .ca-notifications { position: static; }
     .ca-card { padding: 16px; }
     .ca-dashboard-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (width < 450px) {
+    .ca-header-actions { flex-basis: 100%; }
+    .ca-header-account { margin-inline-start: auto; }
 }
 
 @media (prefers-reduced-motion: reduce) {

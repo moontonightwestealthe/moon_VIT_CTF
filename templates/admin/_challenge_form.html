@@ -300,7 +300,7 @@
                 <div id="flag-prefix-field" class="mt-2" {% if not pp_checked %}hidden{% endif %}>
                     <label for="flag_prefix">Flag prefix</label>
                     <input type="text" class="ca-code" id="flag_prefix" name="flag_prefix" maxlength="205"
-                           value="{{ flag_prefix if editing and challenge.docker_enabled else '' }}" placeholder="CYS">
+                           value="{{ flag_prefix if editing and challenge.docker_enabled else '' }}" placeholder="VIT">
                     <div class="form-text">Each participant gets a unique flag of the form <code>PREFIX{...}</code>. The secret is never shown.</div>
                 </div>
             </fieldset>

@@ -1,12 +1,16 @@
 """Upgrade databases created before the individual OAuth competition."""
 
 import json
+import re
 from datetime import datetime
 
-from sqlalchemy import inspect, text
+from sqlalchemy import inspect, select, text
 
 from models import db
+from models.branching import ChallengeFlag
+from models.challenge import Challenge
 from models.settings import Settings
+from utils.flag_hmac import DEFAULT_FLAG_PREFIX
 
 
 GATING_TABLES = ('challenge_unlocks', 'challenge_prerequisites', 'act_unlocks', 'act_releases')
@@ -45,6 +49,33 @@ def _drop_challenge_gating(connection):
         connection.execute(settings.delete().where(settings.c.key == 'act_system_enabled'))
 
 
+def _upgrade_dynamic_flag_prefix(connection):
+    schema = inspect(connection)
+    if not schema.has_table('challenges'):
+        return
+
+    challenges = Challenge.__table__
+    candidates = select(challenges.c.id, challenges.c.flag).where(
+        challenges.c.docker_enabled.is_(True), challenges.c.flag.like('CYS{%')
+    )
+    if schema.has_table('challenge_flags'):
+        flags = ChallengeFlag.__table__
+        static_primary = select(flags.c.id).where(
+            flags.c.challenge_id == challenges.c.id,
+            flags.c.flag_label == 'Primary Flag',
+            flags.c.flag_value == challenges.c.flag,
+        ).exists()
+        candidates = candidates.where(~static_primary)
+
+    for challenge_id, flag in connection.execute(candidates).all():
+        # Generated seeds contain 48 lowercase hex digits. Match the prefix case exactly.
+        if re.fullmatch(r'CYS\{[0-9a-f]{48}\}', flag):
+            connection.execute(text(
+                'UPDATE challenges SET flag = :new_flag '
+                'WHERE id = :challenge_id AND docker_enabled = TRUE AND flag = :old_flag'
+            ), {'new_flag': DEFAULT_FLAG_PREFIX + flag[3:], 'challenge_id': challenge_id, 'old_flag': flag})
+
+
 def ensure_individual_schema():
     with db.engine.begin() as connection:
         columns = {column['name'] for column in inspect(connection).get_columns('users')}
@@ -63,6 +94,7 @@ def ensure_individual_schema():
             connection.execute(text('DROP TABLE flag_abuse_attempts'))
 
         _drop_challenge_gating(connection)
+        _upgrade_dynamic_flag_prefix(connection)
 
     snapshot = Settings.get('scoreboard_snapshot')
     if snapshot:

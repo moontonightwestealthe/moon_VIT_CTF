@@ -39,7 +39,7 @@ class ContainerTriage(unittest.TestCase):
             first.docker_image = 'triage/challenge:latest'
             second = Challenge(
                 name='Second container challenge', description='Test challenge', category='Web',
-                flag='CYSCOM{fixture}', docker_enabled=True, docker_image=first.docker_image,
+                flag='VIT{fixture}', docker_enabled=True, docker_image=first.docker_image,
             )
             db.session.add(second)
             db.session.add(DockerSettings(port_range_start=30000, port_range_end=30001))
@@ -278,7 +278,7 @@ class ContainerTriage(unittest.TestCase):
     def test_flag_environment_value_is_accepted_without_a_flag_file(self):
         instance = self.start()
         flag = self.docker.containers.run.call_args.kwargs['environment']['FLAG']
-        self.assertRegex(flag, r'^CYSCOM\{[0-9a-f]{64}\}$')
+        self.assertRegex(flag, r'^VIT\{[0-9a-f]{64}\}$')
         self.get_docker_container(instance['container_id']).put_archive.assert_not_called()
         response = self.submit(flag)
         self.assertEqual(response.status_code, 200, response.json)

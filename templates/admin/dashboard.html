@@ -42,9 +42,9 @@
                     </thead>
                     <tbody>
                         {% for solve in recent_solves %}
-                        {% set user_name = (solve.user.full_name|split_vit_name(solve.user.username))[0] if solve.user else 'Unknown user' %}
+                        {% set user_name = solve.user.public_name if solve.user else 'Unknown user' %}
                         <tr>
-                            <td><span class="ca-solve-user">{{ avatar(user_name) }} {{ user_name }}</span></td>
+                            <td><span class="ca-solve-user">{{ avatar(user_name) }} <span>{{ user_name }}{% if solve.user and solve.user.reg_no %}<small class="d-block">{{ solve.user.reg_no }}</small>{% endif %}</span></span></td>
                             <td>
                                 {{ solve.challenge.name if solve.challenge else 'Unknown challenge' }}
                                 {% if solve.is_first_blood %}

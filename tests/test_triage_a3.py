@@ -68,9 +68,9 @@ class DynamicDockerFlagSubmissions(unittest.TestCase):
         self.assertEqual(response.json['points'], 125)
         self.assertEqual(self.client.get('/scoreboard/api/data').json[0]['score'], 125)
 
-    def test_cys_prefix_without_redis_mapping(self):
-        cid = self.create_docker_challenge('CYS{placeholder}')
-        response = self.submit(cid, generate_hmac_flag(cid, None, 2, 'CYS'))
+    def test_vit_prefix_without_redis_mapping(self):
+        cid = self.create_docker_challenge('VIT{placeholder}')
+        response = self.submit(cid, generate_hmac_flag(cid, None, 2))
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.json['success'], response.json)
 
@@ -86,7 +86,7 @@ class DynamicDockerFlagSubmissions(unittest.TestCase):
     def test_only_pre_hmac_flags_can_match_cached_values(self):
         cid = self.create_docker_challenge('flag{placeholder}')
         mapping_key = f'dynamic_flag_mapping:{cid}:user_2'
-        old_prefix_flag = generate_hmac_flag(cid, None, 2, 'CYS')
+        old_prefix_flag = generate_hmac_flag(cid, None, 2, 'VIT')
         cache_service.set(mapping_key, old_prefix_flag)
         response = self.submit(cid, old_prefix_flag)
         self.assertEqual(response.status_code, 400)

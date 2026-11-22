@@ -59,8 +59,7 @@ export default function Challenges() {
   }, []);
 
   const subtitle = session?.event?.subtitle?.trim();
-  const fullName = user?.display_name?.trim() || user?.full_name?.trim();
-  const firstName = user?.first_name?.trim() || fullName?.split(/\s+/)[0] || user?.username;
+  const firstName = user?.first_name;
   const query = search.trim().toLowerCase();
   const filtersActive = search !== '' || category !== null || unsolvedOnly;
   const eventMessage = isAdmin ? null : eventMessages[status];
@@ -124,7 +123,7 @@ export default function Challenges() {
   );
 
   return (
-    <main className="challenges-page" data-custom-background={session?.event?.background_css ? '' : undefined}>
+    <main className="challenges-page">
       <div className="challenges-hero">
         <header className="challenges-intro">
           {subtitle && <p className="challenges-eyebrow">{subtitle.toUpperCase()}</p>}

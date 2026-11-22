@@ -9,6 +9,7 @@ from sqlalchemy import inspect, text
 
 from tests.ui_fixture import app, seed
 from models import db
+from models.user import User
 from scripts.db_schema import ensure_user_profile_schema
 from services.cache import cache_service
 from services.standings import set_frozen
@@ -42,27 +43,19 @@ class ProfileSettingsTests(unittest.TestCase):
         response.request.input_stream.close()
         return response
 
-    def test_name_validation_and_clear(self):
-        self.assertIsNone(self.client.get(SETTINGS).json['display_name'])
-        for name in ('X', 'X' * 41, 'A&B', 'A\tB'):
-            with self.subTest(name=name):
-                self.assertEqual(self.save(display_name=name).status_code, 400)
-        response = self.save(display_name='  Player 2._-  ')
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json['display_name'], 'Player 2._-')
-        cleared = self.save(display_name='   ')
-        self.assertEqual(cleared.status_code, 200)
-        self.assertIsNone(cleared.json['display_name'])
-        self.assertEqual(cleared.json['public_name'], 'preview-player')
+    def test_saved_and_submitted_display_names_are_ignored(self):
+        with app.app_context():
+            db.session.execute(text("UPDATE users SET display_name = 'Legacy alias' WHERE id = 2"))
+            db.session.commit()
 
-    def test_unique_name_across_accounts_including_admins(self):
-        self.assertEqual(self.save(display_name='Shared Name').status_code, 200)
-        self.assertEqual(self.save(display_name='SHARED NAME').status_code, 200)
-        self.token = self.login(admin=True)
-        blocked = self.save(display_name='shared name', avatar=(io.BytesIO(PNG), 'picture.png'))
-        self.assertEqual(blocked.status_code, 409)
-        self.assertEqual(list(self.folder.iterdir()), [])
-        self.assertEqual(self.save(display_name='Event Admin').status_code, 200)
+        expected = {'public_name': 'Preview Player', 'avatar_url': None}
+        self.assertEqual(self.client.get(SETTINGS).json, expected)
+        response = self.save(display_name='New alias')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json, expected)
+        with app.app_context():
+            self.assertEqual(db.session.execute(text('SELECT display_name FROM users WHERE id = 2')).scalar(),
+                             'Legacy alias')
 
     def test_avatar_rejects_wrong_magic_and_oversize_file(self):
         fake = self.save(avatar=(io.BytesIO(b'plain text'), 'fake.png', 'image/png'))
@@ -82,7 +75,7 @@ class ProfileSettingsTests(unittest.TestCase):
             self.assertEqual(picture.status_code, 200)
             self.assertEqual(picture.mimetype, 'image/png')
             self.assertEqual(picture.headers['X-Content-Type-Options'], 'nosniff')
-            self.assertEqual(picture.data, PNG)
+            self.assertTrue(picture.data.startswith(b'\x89PNG\r\n\x1a\n'))  # re-encoded, not the raw upload
 
         replaced = self.save(avatar=(io.BytesIO(PNG), 'picture.png'))
         self.assertEqual(replaced.status_code, 200)
@@ -94,9 +87,14 @@ class ProfileSettingsTests(unittest.TestCase):
         self.assertEqual(list(self.folder.iterdir()), [])
 
     def test_profile_and_live_and_frozen_leaderboard_use_current_identity(self):
+        with app.app_context():
+            player = db.session.get(User, 2)
+            player.username = 'anirudhreddy.b2024'
+            player.full_name = 'ANIRUDH REDDY B 24BYB1004'
+            db.session.commit()
         initial = self.client.get(STANDINGS).json['me']
         cache_service.set_user_score(2, 123)
-        updated = self.save(display_name='Player One', avatar=(io.BytesIO(PNG), 'picture.png'))
+        updated = self.save(avatar=(io.BytesIO(PNG), 'picture.png'))
         self.assertEqual(updated.status_code, 200)
         self.assertIsNone(cache_service.get_user_score(2))
         self.assertIsNone(cache_service.get('scoreboard:individual'))
@@ -104,24 +102,26 @@ class ProfileSettingsTests(unittest.TestCase):
         standings = self.client.get(STANDINGS).json
         for profile in (self.client.get('/api/session').json['user'], self.client.get('/api/profile').json,
                         standings['rows'][0], standings['me']):
-            self.assertEqual(profile['display_name'], 'Player One')
-            self.assertEqual(profile['username'], 'preview-player')
+            self.assertEqual(profile['public_name'], 'Anirudh Reddy B')
+            self.assertEqual(profile['reg_no'], '24BYB1004')
             self.assertEqual(profile['avatar_url'], avatar_url)
+        self.assertNotIn('username', standings['me'])
 
         with app.app_context():
             set_frozen(True)
-        self.assertEqual(self.save(display_name='').status_code, 200)
+        self.assertEqual(self.save(remove_avatar='1').status_code, 200)
         frozen = self.client.get(STANDINGS).json['me']
-        self.assertEqual(frozen['display_name'], 'preview-player')
-        self.assertEqual(frozen['avatar_url'], avatar_url)
+        self.assertEqual(frozen['public_name'], 'Anirudh Reddy B')
+        self.assertEqual(frozen['reg_no'], '24BYB1004')
+        self.assertIsNone(frozen['avatar_url'])
         self.assertEqual(frozen['rank'], initial['rank'])
         self.assertEqual(frozen['score'], initial['score'])
 
     def test_profile_post_requires_csrf_token(self):
-        response = self.client.post(SETTINGS, data={'display_name': 'Blocked'},
+        response = self.client.post(SETTINGS, data={'remove_avatar': '1'},
                                     content_type='multipart/form-data')
         self.assertEqual(response.status_code, 403)
-        self.assertIsNone(self.client.get(SETTINGS).json['display_name'])
+        self.assertIsNone(self.client.get(SETTINGS).json['avatar_url'])
 
     def test_schema_upgrade_is_idempotent_on_existing_sqlite_table(self):
         with app.app_context():

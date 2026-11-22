@@ -8,16 +8,17 @@ from services.scoring import ScoringService
 from utils.identity import split_vit_name
 
 
-def _with_identity(row):
-    if all(key in row for key in ('display_name', 'reg_no', 'username', 'avatar_url')):
+def _with_identity(row, profile=None):
+    if profile is None and 'public_name' in row:
         return row
-    display_name, reg_no = split_vit_name(row.get('affiliation'), row['name'])
     row = dict(row)
-    row.setdefault('display_name', display_name)
-    row.setdefault('reg_no', reg_no)
-    row.setdefault('username', row['name'])
-    row.setdefault('avatar_url', None)
-    return row
+    affiliation = row.pop('affiliation', None)
+    username = row.pop('username', row.get('name'))
+    row.pop('display_name', None)
+    if profile is None:
+        name, reg_no = split_vit_name(affiliation, username)
+        profile = {'public_name': name, 'reg_no': reg_no, 'avatar_url': row.get('avatar_url')}
+    return {**row, **profile, 'name': profile['public_name']}
 
 
 def frozen_snapshot():
@@ -49,11 +50,11 @@ def standings_for(user):
         profiles = {
             user.id: user.public_profile()
             for user in User.query.options(load_only(
-                User.id, User.username, User.full_name, User.display_name, User.avatar_filename,
+                User.id, User.username, User.full_name, User.avatar_filename,
             )).filter(User.id.in_([row['id'] for row in participants]))
         }
         return [
-            {**_with_identity(row), **profiles.get(row['id'], {}), 'rank': rank}
+            {**_with_identity(row, profiles.get(row['id'])), 'rank': rank}
             for rank, row in enumerate(participants, 1)
         ]
     from services.cache import cache_service

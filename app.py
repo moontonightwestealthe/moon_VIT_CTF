@@ -276,7 +276,11 @@ def create_app(config_name=None):
             'ctf_logo': ctf_logo,
             'scoreboard_visible': scoreboard_visible,
             'competition_state': Settings.get_ctf_status(),
-            'settings': Settings
+            'settings': Settings,
+            'site_palette': Settings.site_palette(),
+            'site_font': Settings.site_font(),
+            'site_palettes': Settings.SITE_PALETTES,
+            'site_fonts': Settings.SITE_FONTS,
         }
     
     @app.template_filter('format_datetime')

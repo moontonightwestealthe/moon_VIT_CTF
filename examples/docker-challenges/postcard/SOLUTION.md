@@ -11,5 +11,5 @@
    ```
    curl -s http://HOST:PORT/postcard.txt | base64 -d | tr 'H-ZA-Gh-za-g' 'A-Za-z'
    ```
-3. That prints your personal flag, `CYS{...}`. Each participant's flag is different, so submit
+3. That prints your personal flag, `VIT{...}`. Each participant's flag is different, so submit
    the one from your own instance.

@@ -7,7 +7,7 @@ description: >-
   Look at the file, not the picture.
 points: 100
 flag_mode: dynamic
-flag_prefix: CYS
+flag_prefix: VIT
 connection: http://{host}:{port}
 hints:
   - content: Image viewers stop reading at the end-of-image marker. Tools like strings or a hex editor do not.

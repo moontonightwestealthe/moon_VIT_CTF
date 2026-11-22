@@ -1,0 +1,115 @@
+.ca-header-control:hover,
+.ca-header-control[aria-expanded="true"] {
+  background: var(--ca-faint);
+}
+
+.ca-header-anchor { position: relative; }
+.ca-header-account { min-inline-size: 0; }
+
+.ca-header-control {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  block-size: 40px;
+  font: inherit;
+  border: 1px solid var(--ca-control-border);
+  border-radius: var(--ca-radius);
+  background: transparent;
+  color: var(--ca-text);
+  cursor: pointer;
+}
+
+.ca-header-user {
+  gap: 0.5rem;
+  max-inline-size: 100%;
+  padding-inline: 0.25rem 0.5rem;
+  font-size: var(--ca-font-size-small, 0.875rem);
+}
+
+.ca-header-user > svg { flex: none; }
+
+.ca-header-user .ca-avatar {
+  inline-size: 26px;
+  block-size: 26px;
+  position: relative;
+  line-height: 1;
+  font-size: 0.75rem;
+}
+
+.ca-header-user .ca-avatar img {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  background: var(--ca-primary-soft);
+}
+
+.ca-header-identity {
+  min-inline-size: 0;
+  max-inline-size: 10rem;
+  text-align: start;
+  line-height: 1.1;
+}
+
+.ca-header-identity > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ca-header-identity small {
+  color: var(--ca-muted);
+  font-size: 0.75rem;
+}
+
+.ca-header-panel {
+  position: absolute;
+  inset-block-start: calc(100% + 0.625rem);
+  inset-inline-end: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--ca-border);
+  border-radius: var(--ca-radius);
+  background: var(--ca-surface);
+  color: var(--ca-text);
+}
+
+.ca-header-panel[hidden] { display: none; }
+.ca-header-panel:not([hidden]) { animation: ca-fade-in 120ms ease-out; }
+
+.ca-header-panel :focus-visible {
+  outline: 2px solid var(--ca-primary);
+  outline-offset: 2px;
+}
+
+.ca-header-menu {
+  inline-size: max-content;
+  max-inline-size: calc(100vw - var(--ca-page-gutter) * 2);
+}
+
+.ca-header-menu-item {
+  display: block;
+  inline-size: 100%;
+  padding: 0.5rem;
+  border: 0;
+  border-radius: var(--ca-radius);
+  background: transparent;
+  color: var(--ca-text);
+  font: inherit;
+  font-size: var(--ca-font-size-small, 0.875rem);
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.ca-header-menu-item:hover { background: var(--ca-faint); }
+
+@media (width < 768px) {
+  .ca-header-user { gap: 0.25rem; padding-inline-end: 0.25rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ca-header-panel:not([hidden]) { animation: none; }
+}

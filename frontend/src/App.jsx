@@ -29,10 +29,12 @@ function ProtectedRoute({ children }) {
 function EventAppearance() {
   const { session } = useAuth();
   const event = session?.event;
-  const palette = event?.theme || 'default';
+  const palette = event?.theme === 'neon' ? 'neon' : 'navy';
+  const font = event?.font || 'inter';
   useEffect(() => {
-    document.documentElement.dataset.theme = palette;
-  }, [palette]);
+    document.documentElement.dataset.palette = palette;
+    document.documentElement.dataset.font = font;
+  }, [palette, font]);
   return null;
 }
 

@@ -57,10 +57,10 @@ export function AuthProvider({ children }) {
     form.submit();
   }
 
-  function updateProfile({ public_name, avatar_url, first_name, initials }) {
+  function updateProfile({ avatar_url }) {
     setSession(previous => ({
       ...previous,
-      user: { ...previous.user, display_name: public_name, avatar_url, first_name, initials },
+      user: { ...previous.user, avatar_url },
     }));
   }
 

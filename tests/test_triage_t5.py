@@ -28,13 +28,21 @@ from services.websocket import socketio
 from utils.flag_hmac import generate_hmac_flag
 
 
+
+def _png():
+    from io import BytesIO
+    from PIL import Image
+    out = BytesIO()
+    Image.new('RGB', (8, 8), (10, 20, 30)).save(out, 'PNG')
+    return out.getvalue()
+
 class AdminFunctionsTriage(unittest.TestCase):
     challenge_form = {
         'name': 'Triage challenge',
         'category': 'Crypto',
         'description': 'A local fixture.',
         'difficulty': 'easy',
-        'flag': 'CYS{triage}',
+        'flag': 'VIT{triage}',
         'is_visible': 'true',
     }
 
@@ -146,10 +154,10 @@ class AdminFunctionsTriage(unittest.TestCase):
                         self.assertEqual(self.player.get(url).status_code, 404)
 
     def test_add_and_delete_additional_flag_preserves_solve(self):
-        self.edit(**{'additional_flags[]': 'CYS{bonus}', 'flag_labels[]': 'Bonus'})
+        self.edit(**{'additional_flags[]': 'VIT{bonus}', 'flag_labels[]': 'Bonus'})
         with app.app_context():
             flag = ChallengeFlag.query.filter_by(flag_label='Bonus').one()
-            self.assertEqual((flag.challenge_id, flag.flag_value), (1, 'CYS{bonus}'))
+            self.assertEqual((flag.challenge_id, flag.flag_value), (1, 'VIT{bonus}'))
             flag_id = flag.id
             solve = Solve(user_id=2, challenge_id=1, flag_id=flag_id, points_earned=100)
             db.session.add(solve)
@@ -342,10 +350,10 @@ class AdminFunctionsTriage(unittest.TestCase):
         with app.app_context():
             challenge = db.session.get(Challenge, 1)
             challenge.docker_enabled = True
-            challenge.flag = 'CYS{seed}'
-            flag = generate_hmac_flag(1, None, 2, 'CYS')
+            challenge.flag = 'VIT{seed}'
+            flag = generate_hmac_flag(1, None, 2, 'VIT')
             instance_id = self.create_container('triage-flag', dynamic_flag=flag)
-        for submitted, valid in ((flag, True), ('CYS{wrong}', False)):
+        for submitted, valid in ((flag, True), ('VIT{wrong}', False)):
             with self.subTest(valid=valid):
                 response = self.mutate('/admin/dynamic-flags/verify', json={
                     'container_id': instance_id, 'submitted_flag': submitted,
@@ -421,21 +429,18 @@ class AdminFunctionsTriage(unittest.TestCase):
                 'decay_function': 'parabolic',
             }
             self.setting_form('/admin/settings/event-config', {
-                **expected, 'config_section': 'event', 'ctf_logo': (BytesIO(b'logo fixture'), 'logo.png'),
+                **expected, 'config_section': 'event', 'ctf_logo': (BytesIO(_png()), 'logo.png'),
             }, expected, keys=[*expected, 'ctf_logo'], scoreboard=True)
             with app.app_context():
                 logo = Settings.get('ctf_logo')
             with self.client.get(f'/uploads/{logo}') as response:
-                self.assertEqual((response.status_code, response.data), (200, b'logo fixture'))
+                self.assertEqual(response.status_code, 200)
+                self.assertTrue(response.data[1:4] == b'PNG')
 
     def test_appearance_and_system_settings(self):
-        self.setting_form('/admin/settings/background-theme', {
-            'site_theme': 'paper', 'custom_background_enabled': 'on',
-            'custom_background_css': 'body { background-color: white; }',
-        }, {
-            'site_theme': 'paper', 'custom_background_enabled': True,
-            'custom_background_css': 'body { background-color: white; }',
-        })
+        self.setting_form('/admin/settings/appearance', {
+            'site_theme': 'neon', 'site_font': 'georgia',
+        }, {'site_theme': 'neon', 'site_font': 'georgia'})
         with patch('services.backup_scheduler.backup_scheduler') as scheduler:
             self.setting_form('/admin/update-system-settings', {
                 'timezone': 'Asia/Kolkata', 'backup_frequency': 'daily',

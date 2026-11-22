@@ -8,7 +8,7 @@ description: >-
   here are fictional and live inside your instance.)
 points: 100
 flag_mode: dynamic
-flag_prefix: CYS
+flag_prefix: VIT
 connection: http://{host}:{port}
 hints:
   - content: The team page tells you the username format and where the staff post online.

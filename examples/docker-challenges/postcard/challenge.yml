@@ -7,10 +7,10 @@ description: >-
   written twice over. Read it anyway.
 points: 100
 flag_mode: dynamic
-flag_prefix: CYS
+flag_prefix: VIT
 connection: http://{host}:{port}
 hints:
   - content: The code ends with = signs. That padding belongs to a very common encoding.
     cost: 10
-  - content: After decoding, the first three letters should spell CYS. Count how far each one moved.
+  - content: After decoding, the first three letters should spell VIT. Count how far each one moved.
     cost: 20

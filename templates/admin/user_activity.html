@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% from 'admin/_macros.html' import page_header, stat, tag, status, avatar, empty_state %}
 
-{% set name, reg_no = user.full_name|split_vit_name(user.username) %}
-{% block title %}{{ user.username }} activity - Admin - {{ ctf_name }}{% endblock %}
+{% set name = user.public_name %}
+{% block title %}{{ name }} activity - Admin - {{ ctf_name }}{% endblock %}
 
 {% block content %}
 <div class="ca-shell">
@@ -16,8 +16,7 @@
                 {{ avatar(name) }}
                 <div>
                     <h2 class="mb-1">{{ name }}</h2>
-                    <div>{{ user.username }}{% if reg_no %} · {{ reg_no }}{% endif %}</div>
-                    <div>{{ user.email }}</div>
+                    {% if user.reg_no %}<div>{{ user.reg_no }}</div>{% endif %}
                 </div>
             </div>
             <div class="ca-toolbar mt-3">

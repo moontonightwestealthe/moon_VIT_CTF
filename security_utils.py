@@ -39,7 +39,8 @@ class SecurityHeaders:
             "connect-src 'self' ws: wss: https://cdn.jsdelivr.net https://cdn.socket.io; "
             "frame-ancestors 'none';"
         )
-        response.headers['Content-Security-Policy'] = csp
+        # A route may set a stricter policy of its own (e.g. sandboxed user uploads).
+        response.headers.setdefault('Content-Security-Policy', csp)
         
         # HSTS
         if not current_app.debug:

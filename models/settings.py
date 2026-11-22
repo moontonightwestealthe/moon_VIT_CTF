@@ -19,6 +19,23 @@ class Settings(db.Model):
     CACHE_PREFIX = 'settings:'
     CACHE_TIMEOUT = 300 
     CACHE_ALL_KEY = 'settings:all'
+
+    SITE_PALETTES = {'navy': 'Navy', 'neon': 'Neon'}
+    SITE_FONTS = {
+        'inter': 'Inter', 'times': 'Times New Roman', 'sans': 'System sans-serif',
+        'comic': 'Comic Sans MS', 'georgia': 'Georgia', 'verdana': 'Verdana',
+        'trebuchet': 'Trebuchet MS', 'courier': 'Courier New',
+    }
+
+    @classmethod
+    def site_palette(cls):
+        palette = cls.get('site_theme', 'navy')
+        return palette if palette in cls.SITE_PALETTES else 'navy'
+
+    @classmethod
+    def site_font(cls):
+        font = cls.get('site_font', 'inter')
+        return font if font in cls.SITE_FONTS else 'inter'
     
     @staticmethod
     def _get_cache():

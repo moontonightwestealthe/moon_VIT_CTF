@@ -19,6 +19,7 @@ from models.user import GOOGLE_DOMAIN, User
 from routes.arena import arena_page
 from security_utils import CSRFProtection
 from services.cache import cache_service
+from services.image_sanitizer import InvalidImage, sanitize_image
 from utils.audit import log_audit_event
 from utils.identity import first_name, initials, split_vit_name
 
@@ -128,14 +129,13 @@ def session_info():
     messages = get_flashed_messages(with_categories=True) if request.args.get('messages') else []
     user = None
     if current_user.is_authenticated:
-        _, reg_no = split_vit_name(current_user.full_name, current_user.username)
-        display_name = current_user.public_name
+        profile = current_user.public_profile()
+        name = profile['public_name']
         user = {
-            **current_user.public_profile(), 'id': current_user.id, 'email': current_user.email,
+            **profile, 'id': current_user.id, 'email': current_user.email, 'username': current_user.username,
             'full_name': current_user.full_name, 'is_admin': current_user.is_admin,
             'created_at': current_user.created_at.isoformat() if current_user.created_at else None,
-            'first_name': first_name(display_name),
-            'reg_no': reg_no, 'initials': initials(display_name),
+            'first_name': first_name(name), 'initials': initials(name),
         }
     logo = Settings.get('ctf_logo', '')
     event = {
@@ -145,9 +145,8 @@ def session_info():
         'logo': url_for('serve_logo', filename=logo) if logo else None,
         'scoreboard_visible': Settings.get('scoreboard_visible', True, type='bool'),
         'first_blood_bonus': Settings.get('first_blood_bonus', 0, type='int'),
-        'theme': Settings.get('site_theme', 'default'),
-        'background_css': Settings.get('custom_background_css', '')
-        if Settings.get('custom_background_enabled', False, type='bool') else '',
+        'theme': Settings.site_palette(),
+        'font': Settings.site_font(),
     }
     response = jsonify(user=user, csrf_token=CSRFProtection.generate_csrf_token(),
                        google_enabled=google_login_configured(), messages=messages, event=event)
@@ -259,6 +258,11 @@ def serve_avatar(filename):
     response = send_from_directory(Path(current_app.config['AVATAR_UPLOAD_FOLDER']).resolve(),
                                    filename, mimetype=AVATAR_MIMETYPES[match[1]])
     response.headers['X-Content-Type-Options'] = 'nosniff'
+    # Even if a stored file were ever interpreted as a document, it gets no script, no
+    # same-origin access and no network.
+    response.headers['Content-Security-Policy'] = "default-src 'none'; img-src 'self'; sandbox"
+    response.headers['Content-Disposition'] = f'inline; filename="{filename}"'
+    response.headers['Cross-Origin-Resource-Policy'] = 'same-origin'
     return response
 
 
@@ -269,12 +273,6 @@ def profile_settings():
     user = current_user
     if request.method == 'POST':
         updates = {}
-        if 'display_name' in request.form:
-            name = request.form['display_name'].strip()
-            if name and not re.fullmatch(r'[A-Za-z0-9 ._\-]{2,40}', name):
-                return jsonify(message='Use 2 to 40 letters, digits, spaces, periods, underscores or hyphens.'), 400
-            updates['display_name'] = name or None
-
         upload = request.files.get('avatar')
         remove = request.form.get('remove_avatar', '').lower() in ('1', 'true', 'on')
         folder = Path(current_app.config['AVATAR_UPLOAD_FOLDER']).resolve()
@@ -293,6 +291,12 @@ def profile_settings():
             if len(data) > limit:
                 return jsonify(message='The picture must be 2 MB or smaller.'), 413
             if _avatar_extension(data) != suffix:
+                return jsonify(message='The file contents do not match the picture format.'), 400
+            try:
+                data, clean_suffix = sanitize_image(data)
+            except InvalidImage as error:
+                return jsonify(message=str(error)), 400
+            if clean_suffix != suffix:
                 return jsonify(message='The file contents do not match the picture format.'), 400
             filename = f'{uuid4().hex}.{suffix}'
             path = folder / filename
@@ -323,12 +327,10 @@ def profile_settings():
                         _delete_avatar(new_path)
                     return jsonify(message='The picture changed in another request. Reload and try again.'), 409
                 db.session.commit()
-            except SQLAlchemyError as error:
+            except SQLAlchemyError:
                 db.session.rollback()
                 if new_path:
                     _delete_avatar(new_path)
-                if isinstance(error, IntegrityError):
-                    return jsonify(message='That display name is already in use.'), 409
                 raise
 
             if previous and 'avatar_filename' in updates:
@@ -339,7 +341,4 @@ def profile_settings():
             except RedisError:
                 current_app.logger.warning('Could not invalidate profile and scoreboard caches', exc_info=True)
 
-    return jsonify(display_name=user.display_name, public_name=user.public_name,
-                   default_display_name=split_vit_name(user.full_name, user.username)[0],
-                   username=user.username, avatar_url=user.avatar_url,
-                   first_name=first_name(user.public_name), initials=initials(user.public_name))
+    return jsonify(public_name=user.public_name, avatar_url=user.avatar_url)

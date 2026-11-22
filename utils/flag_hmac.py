@@ -2,6 +2,8 @@ import hmac
 import hashlib
 import os
 
+DEFAULT_FLAG_PREFIX = 'VIT'
+
 def _master_secret() -> bytes:
     return os.environ.get("FLAG_HMAC_SECRET", "change-me-in-env").encode()
 
@@ -13,12 +15,12 @@ def _challenge_key(challenge_id: int) -> bytes:
         hashlib.sha256
     ).digest()
 
-def generate_hmac_flag(challenge_id: int, team_id: int | None, user_id: int | None, prefix: str = "CYS") -> str:
+def generate_hmac_flag(challenge_id: int, team_id: int | None, user_id: int | None, prefix: str = DEFAULT_FLAG_PREFIX) -> str:
     identifier = f"team_{team_id}" if team_id else f"user_{user_id}"
     msg = identifier.encode()
     digest = hmac.new(_challenge_key(challenge_id), msg, hashlib.sha256).hexdigest()
     return f"{prefix}{{{digest}}}"
 
-def verify_hmac_flag(submitted: str, challenge_id: int, team_id: int | None, user_id: int | None, prefix: str = "CYS") -> bool:
+def verify_hmac_flag(submitted: str, challenge_id: int, team_id: int | None, user_id: int | None, prefix: str = DEFAULT_FLAG_PREFIX) -> bool:
     expected = generate_hmac_flag(challenge_id, team_id, user_id, prefix)
     return hmac.compare_digest(expected, submitted.strip())

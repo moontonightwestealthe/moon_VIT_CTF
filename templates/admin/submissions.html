@@ -26,7 +26,7 @@
                 <option value="">All users</option>
                 {% for u in users %}
                 <option value="{{ u.id }}" {% if request.args.get('user_id')|int == u.id %}selected{% endif %}>
-                    {{ u.username }}{{ ' (Admin)' if u.is_admin else '' }}
+                    {{ u.public_name }}{% if u.reg_no %} · {{ u.reg_no }}{% endif %}{{ ' (Admin)' if u.is_admin else '' }}
                 </option>
                 {% endfor %}
             </select>
@@ -65,7 +65,7 @@
                 <tr>
                     <td class="text-muted small">{{ s.id }}</td>
                     <td class="small text-nowrap">{{ s.submitted_at|format_datetime('%Y-%m-%d %H:%M:%S') if s.submitted_at else '-' }}</td>
-                    <td>{{ s.user.username if s.user else s.user_id }}{{ ' (Admin)' if s.user and s.user.is_admin else '' }}</td>
+                    <td>{% if s.user %}{{ s.user.public_name }}{{ ' (Admin)' if s.user.is_admin else '' }}{% if s.user.reg_no %}<small class="d-block">{{ s.user.reg_no }}</small>{% endif %}{% else %}Unknown user{% endif %}</td>
                     <td>{{ s.challenge.name if s.challenge else s.challenge_id }}</td>
                     <td>{% if s.challenge %}{% with challenge=s.challenge %}{% include 'components/challenge_type.html' %}{% endwith %}{% else %}&mdash;{% endif %}</td>
                     <td>
