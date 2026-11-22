@@ -6,9 +6,9 @@
   --ca-navy: var(--ca-primary-fill);
   --ca-navy-ink: var(--ca-text);
   --ca-amber-border: var(--ca-amber);
-  --ca-on-amber: var(--ca-bg);
+  --ca-on-amber: var(--ca-surface);
   --ca-rank-silver: var(--ca-faint);
-  --ca-rank-bronze: var(--ca-amber-soft);
+  --ca-rank-bronze: var(--ca-faint);
 
   --ca-font: "Inter", "Times New Roman", Times, "Liberation Serif", Georgia, serif;
   --ca-font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
