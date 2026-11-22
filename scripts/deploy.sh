@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Deploy the committed redesign-and-triage branch to the EC2 test server.
+# Deploy the committed main branch to the EC2 test server.
 # Usage: bash scripts/deploy.sh
 # Requires the "blackbox-aws" host in ~/.ssh/config and the "aws" git remote.
 set -euo pipefail
 
-BRANCH=redesign-and-triage
+BRANCH=main
 URL=https://3-25-104-123.sslip.io
 
 if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
