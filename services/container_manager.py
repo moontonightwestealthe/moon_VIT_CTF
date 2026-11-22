@@ -19,14 +19,14 @@ from models.container import ContainerInstance, ContainerEvent
 from models.challenge import Challenge
 from models.settings import DockerSettings
 from services.cache import cache_service
-from utils.flag_hmac import generate_hmac_flag
+from utils.flag_hmac import DEFAULT_FLAG_PREFIX, generate_hmac_flag
 
 
 def dynamic_flag_prefix(challenge) -> str:
     flag = getattr(challenge, 'flag', None) or ''
     if '{' in flag:
-        return flag.split('{', 1)[0] or 'CYS'
-    return 'CYS'
+        return flag.split('{', 1)[0] or DEFAULT_FLAG_PREFIX
+    return DEFAULT_FLAG_PREFIX
 
 
 class ContainerOrchestrator:

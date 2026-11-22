@@ -99,10 +99,24 @@ class GoogleLogin(unittest.TestCase):
     def test_legacy_schema_upgrade_retains_user_and_is_idempotent(self):
         engine = create_engine('sqlite://')
         self.addCleanup(engine.dispose)
+        seed_value = 'a' * 48
+        challenge_flags = [
+            {'id': 1, 'docker': True, 'flag': f'CYS{{{seed_value}}}'},
+            {'id': 2, 'docker': False, 'flag': f'CYS{{{seed_value}}}'},
+            {'id': 3, 'docker': True, 'flag': f'CYS{{{seed_value}}}'},
+            {'id': 4, 'docker': True, 'flag': f'cys{{{seed_value}}}'},
+            {'id': 5, 'docker': True, 'flag': f'CYS_CUSTOM{{{seed_value}}}'},
+            {'id': 6, 'docker': True, 'flag': 'CYS{static_answer}'},
+        ]
         with engine.begin() as connection:
             connection.execute(text('CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT, password_hash TEXT NOT NULL)'))
             connection.execute(text("INSERT INTO users VALUES (1, 'student@vitstudent.ac.in', 'old-hash')"))
             connection.execute(text('CREATE TABLE flag_abuse_attempts (id INTEGER PRIMARY KEY)'))
+            connection.execute(text('CREATE TABLE challenges (id INTEGER PRIMARY KEY, docker_enabled BOOLEAN, flag TEXT)'))
+            connection.execute(text('CREATE TABLE challenge_flags (id INTEGER PRIMARY KEY, challenge_id INTEGER, flag_value TEXT, flag_label TEXT)'))
+            connection.execute(text('INSERT INTO challenges VALUES (:id, :docker, :flag)'), challenge_flags)
+            connection.execute(text("INSERT INTO challenge_flags VALUES (1, 3, :flag, 'Primary Flag')"),
+                               {'flag': challenge_flags[2]['flag']})
         with patch('scripts.individual_schema.db', SimpleNamespace(engine=engine)), \
                 patch('scripts.individual_schema.Settings.get', return_value=None):
             ensure_individual_schema()
@@ -115,3 +129,7 @@ class GoogleLogin(unittest.TestCase):
         with engine.connect() as connection:
             self.assertEqual(connection.execute(text('SELECT email FROM users WHERE id=1')).scalar(),
                              'student@vitstudent.ac.in')
+            self.assertEqual(connection.execute(text('SELECT flag FROM challenges ORDER BY id')).scalars().all(),
+                             [f'VIT{{{seed_value}}}', *(row['flag'] for row in challenge_flags[1:])])
+            self.assertEqual(connection.execute(text('SELECT flag_value FROM challenge_flags')).scalar(),
+                             challenge_flags[2]['flag'])

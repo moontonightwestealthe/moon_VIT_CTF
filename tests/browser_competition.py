@@ -27,7 +27,7 @@ with sync_playwright() as p:
     login(admin, 'preview-admin')
     player.goto(BASE + '/scoreboard/')
     player.select_option('#standingsView', 'nearby')
-    expect(player.locator('.own-standing')).to_contain_text('preview-player')
+    expect(player.locator('.own-standing')).to_contain_text('Preview Player')
     expect(player.locator('.first-blood')).to_contain_text('1 first blood')
     admin.goto(BASE + '/admin/settings')
     admin.check('#scoreboard_frozen')

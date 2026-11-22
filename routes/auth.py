@@ -129,14 +129,13 @@ def session_info():
     messages = get_flashed_messages(with_categories=True) if request.args.get('messages') else []
     user = None
     if current_user.is_authenticated:
-        _, reg_no = split_vit_name(current_user.full_name, current_user.username)
-        display_name = current_user.public_name
+        profile = current_user.public_profile()
+        name = profile['public_name']
         user = {
-            **current_user.public_profile(), 'id': current_user.id, 'email': current_user.email,
+            **profile, 'id': current_user.id, 'email': current_user.email, 'username': current_user.username,
             'full_name': current_user.full_name, 'is_admin': current_user.is_admin,
             'created_at': current_user.created_at.isoformat() if current_user.created_at else None,
-            'first_name': first_name(display_name),
-            'reg_no': reg_no, 'initials': initials(display_name),
+            'first_name': first_name(name), 'initials': initials(name),
         }
     logo = Settings.get('ctf_logo', '')
     event = {
@@ -274,12 +273,6 @@ def profile_settings():
     user = current_user
     if request.method == 'POST':
         updates = {}
-        if 'display_name' in request.form:
-            name = request.form['display_name'].strip()
-            if name and not re.fullmatch(r'[A-Za-z0-9 ._\-]{2,40}', name):
-                return jsonify(message='Use 2 to 40 letters, digits, spaces, periods, underscores or hyphens.'), 400
-            updates['display_name'] = name or None
-
         upload = request.files.get('avatar')
         remove = request.form.get('remove_avatar', '').lower() in ('1', 'true', 'on')
         folder = Path(current_app.config['AVATAR_UPLOAD_FOLDER']).resolve()
@@ -334,12 +327,10 @@ def profile_settings():
                         _delete_avatar(new_path)
                     return jsonify(message='The picture changed in another request. Reload and try again.'), 409
                 db.session.commit()
-            except SQLAlchemyError as error:
+            except SQLAlchemyError:
                 db.session.rollback()
                 if new_path:
                     _delete_avatar(new_path)
-                if isinstance(error, IntegrityError):
-                    return jsonify(message='That display name is already in use.'), 409
                 raise
 
             if previous and 'avatar_filename' in updates:
@@ -350,7 +341,4 @@ def profile_settings():
             except RedisError:
                 current_app.logger.warning('Could not invalidate profile and scoreboard caches', exc_info=True)
 
-    return jsonify(display_name=user.display_name, public_name=user.public_name,
-                   default_display_name=split_vit_name(user.full_name, user.username)[0],
-                   username=user.username, avatar_url=user.avatar_url,
-                   first_name=first_name(user.public_name), initials=initials(user.public_name))
+    return jsonify(public_name=user.public_name, avatar_url=user.avatar_url)

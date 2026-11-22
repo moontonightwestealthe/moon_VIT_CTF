@@ -41,7 +41,7 @@ def run():
         player.get_by_role('button', name='Unlock Hint', exact=False).click()
         player.get_by_role('dialog').get_by_role('button', name='Unlock', exact=True).click()
         expect(player.get_by_text('Inspect the response headers.')).to_be_visible()
-        player.get_by_role('textbox', name='Flag').fill('CYSCOM{local_preview}')
+        player.get_by_role('textbox', name='Flag').fill('VIT{local_preview}')
         player.get_by_role('button', name='Submit flag').click()
         expect(player.get_by_role('heading', name='Solved', exact=True)).to_be_visible()
         player.get_by_role('button', name='Main navigation').click()
@@ -77,7 +77,7 @@ def run():
         player.goto(BASE + '/profile')
         expect(player.get_by_role('heading', name='Test Player')).to_be_visible()
         expect(player.get_by_role('link', name='Inspect the request')).to_be_visible()
-        player.get_by_role('button', name='preview-player account menu').click()
+        player.get_by_role('button', name='Preview Player account menu').click()
         player.get_by_role('button', name='Sign out').click()
         expect(player.get_by_role('link', name='Enter the arena')).to_be_visible()
         assert not errors, errors

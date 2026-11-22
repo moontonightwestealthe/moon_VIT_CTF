@@ -58,10 +58,10 @@
                             <td><time datetime="{{ (unlock.unlocked_at|to_platform_tz).isoformat() }}" data-timestamp="{{ (unlock.unlocked_at|to_platform_tz).isoformat() }}">{{ unlock.unlocked_at|format_datetime('%Y-%m-%d %H:%M:%S') }}</time></td>
                             <td>
                                 {% if unlock.user %}
-                                {% set name = (unlock.user.full_name|split_vit_name(unlock.user.username))[0] %}
+                                {% set name = unlock.user.public_name %}
                                 <span class="ca-solve-user">
                                     {{ avatar(name) }}
-                                    <a href="{{ url_for('admin.manage_users', user_id=unlock.user_id) }}">{{ name }}</a>
+                                    <span><a href="{{ url_for('admin.manage_users', user_id=unlock.user_id) }}">{{ name }}</a>{% if unlock.user.reg_no %}<small class="d-block">{{ unlock.user.reg_no }}</small>{% endif %}</span>
                                     {% if unlock.user.is_admin %}<small>Admin</small>{% endif %}
                                 </span>
                                 {% else %}Unknown user{% endif %}

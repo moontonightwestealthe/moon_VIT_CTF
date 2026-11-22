@@ -29,7 +29,7 @@
   font-weight: 700;
 }
 
-.profile-settings-field input {
+.profile-settings-field input[type='file'] {
   min-inline-size: 0;
   max-inline-size: 100%;
   min-block-size: 40px;
@@ -37,9 +37,6 @@
   border: 1px solid var(--ca-control-border);
   color: var(--ca-text);
   background: var(--ca-surface);
-}
-
-.profile-settings-field input[type='file'] {
   font-size: var(--ca-font-size-small);
 }
 

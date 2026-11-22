@@ -59,8 +59,7 @@ export default function Challenges() {
   }, []);
 
   const subtitle = session?.event?.subtitle?.trim();
-  const fullName = user?.display_name?.trim() || user?.full_name?.trim();
-  const firstName = user?.first_name?.trim() || fullName?.split(/\s+/)[0] || user?.username;
+  const firstName = user?.first_name;
   const query = search.trim().toLowerCase();
   const filtersActive = search !== '' || category !== null || unsolvedOnly;
   const eventMessage = isAdmin ? null : eventMessages[status];

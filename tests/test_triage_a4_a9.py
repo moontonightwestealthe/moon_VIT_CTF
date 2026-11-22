@@ -65,7 +65,7 @@ class ChallengeAndAdminCorrectness(unittest.TestCase):
 
     def test_solve_message_mentions_no_unlocks(self):
         self.login(admin=False)
-        response = self.post('/challenges/1/submit', data={'flag': 'CYSCOM{local_preview}'})
+        response = self.post('/challenges/1/submit', data={'flag': 'VIT{local_preview}'})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json['message'], 'Correct flag! Challenge solved!')
         self.assertNotIn('unlocked_challenges', response.json)

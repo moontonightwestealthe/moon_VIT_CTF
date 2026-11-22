@@ -139,7 +139,7 @@
                     <form id="flagForm" onsubmit="submitFlag(event)">
                         <div class="input-group mb-3">
                             <input type="text" class="form-control" id="flagInput" 
-                                   placeholder="CYS{...}" required>
+                                   placeholder="VIT{...}" required>
                             <button class="btn btn-primary" type="submit" id="submitBtn">
                                 <i class="bi bi-flag-fill"></i> Submit
                             </button>
@@ -187,7 +187,7 @@
                             {% for solver in challenge.solvers %}
                                 <span class="badge bg-secondary me-1 mb-1">
                                         <i class="bi bi-person-fill"></i>
-                                    {{ solver.name }}
+                                    {{ solver.name }}{% if solver.reg_no %} <small>{{ solver.reg_no }}</small>{% endif %}
                                 </span>
                             {% endfor %}
                         </div>

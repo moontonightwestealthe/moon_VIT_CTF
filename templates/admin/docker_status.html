@@ -35,7 +35,7 @@
                         {% for c in containers %}
                         <tr id="container-row-{{ c.id }}">
                             <td>{{ c.id }}</td>
-                            <td>{{ c.user }}</td>
+                            <td>{{ c.user }}{% if c.reg_no %}<small class="d-block">{{ c.reg_no }}</small>{% endif %}</td>
                             <td>{{ c.challenge }}</td>
                             <td><code>{{ c.container_id }}</code></td>
                             <td>{{ c.host_port if c.host_port is not none else 'Unassigned' }}</td>

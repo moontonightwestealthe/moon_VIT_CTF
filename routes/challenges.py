@@ -154,7 +154,7 @@ def view_challenge(challenge_id, as_json=False):
         hints_data.append(hint_info)
     
     solvers = [
-        {'name': solve.user.username, 'solved_at': solve.solved_at}
+        {'id': solve.id, 'name': solve.user.public_name, 'reg_no': solve.user.reg_no, 'solved_at': solve.solved_at}
         for solve in Solve.query.filter_by(challenge_id=challenge_id).join(User).order_by(Solve.solved_at)
     ]
     
@@ -172,8 +172,8 @@ def view_challenge(challenge_id, as_json=False):
         )
         first_blood = None
         if first_solve:
-            display_name, _ = split_vit_name(first_solve.full_name, first_solve.username)
-            first_blood = {'name': display_name}
+            name, reg_no = split_vit_name(first_solve.full_name, first_solve.username)
+            first_blood = {'name': name, 'reg_no': reg_no}
 
         if challenge.docker_enabled:
             from services.container_manager import dynamic_flag_prefix
@@ -380,7 +380,8 @@ def submit_flag(challenge_id):
 
             # Emit WebSocket events for live updates
             solve_data = {
-                'user': current_user.username,
+                'user': current_user.public_name,
+                'reg_no': current_user.reg_no,
                 'challenge': challenge.name,
                 'category': challenge.category,
                 'points': points,
@@ -446,7 +447,8 @@ def challenge_solves(challenge_id):
     for solve in solves:
         if solve.user:
             solve_list.append({
-                'name': solve.user.username,
+                'name': solve.user.public_name,
+                'reg_no': solve.user.reg_no,
                 'type': 'user',
                 'solved_at': solve.solved_at.isoformat(),
                 'points': solve.points_earned,

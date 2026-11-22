@@ -158,8 +158,8 @@ class DockerUploadRoutesTests(unittest.TestCase):
             'docker_flag_path': '/flag.txt',
             'flag_mode': 'dynamic',
             'flag_prefix': 'EXAMPLE',
-            'flag': 'CYS{placeholder}',
-            'additional_flags[]': 'CYS{extra}',
+            'flag': 'VIT{placeholder}',
+            'additional_flags[]': 'VIT{extra}',
             'hint_content[]': 'Inspect the headers.',
             'hint_cost[]': '5',
         })
@@ -170,8 +170,8 @@ class DockerUploadRoutesTests(unittest.TestCase):
             self.assertEqual(challenge.docker_image, job['image'])
             self.assertEqual(challenge.docker_flag_path, '/flag.txt')
             self.assertRegex(challenge.flag, r'^EXAMPLE\{[0-9a-f]{48}\}$')
-            self.assertIsNone(challenge.check_flag('CYS{placeholder}', user_id=2))
-            self.assertIsNone(challenge.check_flag('CYS{extra}', user_id=2))
+            self.assertIsNone(challenge.check_flag('VIT{placeholder}', user_id=2))
+            self.assertIsNone(challenge.check_flag('VIT{extra}', user_id=2))
             self.assertEqual(Hint.query.filter_by(challenge_id=challenge.id).one().cost, 5)
             self.assertTrue(response.location.endswith(f'/challenges/{challenge.id}/edit'))
 

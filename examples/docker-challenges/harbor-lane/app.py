@@ -9,7 +9,7 @@ import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
-FLAG = os.environ.get('FLAG', 'CYS{local_test_flag}')
+FLAG = os.environ.get('FLAG', 'VIT{local_test_flag}')
 PORTAL_USER = 'mira'
 PET_NAME = 'biscuit'
 

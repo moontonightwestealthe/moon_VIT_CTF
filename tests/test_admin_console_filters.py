@@ -60,8 +60,12 @@ class AdminConsoleTests(unittest.TestCase):
         self.assertIn('data-role="admin"', directory.text)
         self.assertIn('data-status="disabled"', directory.text)
         self.assertIn('24byb1004', directory.text)
+        self.assertIn('<td>24BYB1004</td>', directory.text)
+        self.assertNotIn('>player@vitstudent.ac.in<', directory.text)
         activity = self.client.get('/admin/users/2/activity')
         self.assertEqual(activity.status_code, 200)
+        self.assertIn('@Student Name activity', activity.text)
+        self.assertNotIn('=preview', activity.text)
         self.assertIn('local-attempt', activity.text)
         self.assertIn('Incorrect', activity.text)
 

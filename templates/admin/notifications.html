@@ -34,10 +34,11 @@
                     {% if notifications %}
                     <ul class="list-unstyled mb-0">
                         {% for n in notifications %}
+                        {% set sender = senders.get(n.sent_by) %}
                         <li class="border-top py-3 text-break" data-notif-id="{{ n.id }}">
                             <h3>{{ n.title }}</h3>
                             <p class="text-muted">
-                                Sent by {{ senders.get(n.sent_by, 'Unknown sender') if n.sent_by else 'System' }}
+                                Sent by {{ sender.public_name if sender else ('Unknown sender' if n.sent_by else 'System') }}{% if sender and sender.reg_no %} · {{ sender.reg_no }}{% endif %}
                                 on {{ n.created_at|format_datetime }}.
                                 Read by {{ read_counts.get(n.id, 0) }}.
                                 Sound {{ 'on' if n.play_sound else 'off' }}.

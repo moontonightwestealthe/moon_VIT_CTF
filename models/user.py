@@ -2,6 +2,7 @@ from datetime import datetime
 from flask import current_app, has_request_context, url_for
 from flask_login import UserMixin
 from sqlalchemy.dialects.mysql import VARCHAR
+from sqlalchemy.orm import deferred
 from models import db
 from utils.identity import split_vit_name
 
@@ -22,7 +23,7 @@ class User(UserMixin, db.Model):
     
     # User info
     full_name = db.Column(db.String(120))
-    display_name = db.Column(_display_name_type, nullable=True, unique=True, index=True)
+    display_name = deferred(db.Column(_display_name_type, nullable=True, unique=True, index=True))
     avatar_filename = db.Column(db.String(120), nullable=True)
     admin_granted = db.Column('is_admin', db.Boolean, default=False)
     is_active = db.Column(db.Boolean, default=True)
@@ -38,7 +39,11 @@ class User(UserMixin, db.Model):
     
     @property
     def public_name(self):
-        return self.display_name or split_vit_name(self.full_name, self.username)[0]
+        return split_vit_name(self.full_name, self.username)[0]
+
+    @property
+    def reg_no(self):
+        return split_vit_name(self.full_name, self.username)[1]
 
     @property
     def avatar_url(self):
@@ -49,7 +54,8 @@ class User(UserMixin, db.Model):
         return f'/avatars/{self.avatar_filename}'
 
     def public_profile(self):
-        return {'display_name': self.public_name, 'username': self.username, 'avatar_url': self.avatar_url}
+        name, reg_no = split_vit_name(self.full_name, self.username)
+        return {'public_name': name, 'reg_no': reg_no, 'avatar_url': self.avatar_url}
 
     @property
     def is_configured_admin(self):

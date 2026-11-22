@@ -18,7 +18,7 @@ from services.container_manager import container_orchestrator
 from services.websocket import socketio
 
 
-FLAG = 'CYSCOM{local_preview}'
+FLAG = 'VIT{local_preview}'
 
 
 class PhaseF2ChallengesAndStandings(unittest.TestCase):
