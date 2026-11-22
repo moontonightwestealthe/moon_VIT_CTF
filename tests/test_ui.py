@@ -6,6 +6,14 @@ from werkzeug.exceptions import InternalServerError
 from tests.ui_fixture import seed, app, Settings
 
 
+
+def _png():
+    from io import BytesIO
+    from PIL import Image
+    out = BytesIO()
+    Image.new('RGB', (8, 8), (10, 20, 30)).save(out, 'PNG')
+    return out.getvalue()
+
 class UIFlows(unittest.TestCase):
     def setUp(self):
         seed()
@@ -203,13 +211,13 @@ class UIFlows(unittest.TestCase):
                 response = self.client.post('/admin/settings/event-config', data={
                     'csrf_token': token,
                     'ctf_name': 'Local event', 'scoreboard_visible': 'on',
-                    'ctf_logo': (BytesIO(b'local-logo-content'), 'logo.png'),
+                    'ctf_logo': (BytesIO(_png()), 'logo.png'),
                 }, content_type='multipart/form-data', follow_redirects=True)
                 self.assertEqual(response.status_code, 200)
                 with app.app_context():
                     filename = Settings.get('ctf_logo')
                 self.assertTrue(filename)
-                self.assertEqual(self.client.get('/uploads/' + filename).data, b'local-logo-content')
+                self.assertTrue(self.client.get('/uploads/' + filename).data[1:4] == b'PNG')
             finally:
                 app.config['LOGO_UPLOAD_FOLDER'] = old_folder
 

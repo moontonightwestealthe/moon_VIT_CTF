@@ -1248,10 +1248,17 @@ def update_event_config():
         return redirect(url_for('admin.settings'))
 
     logo_file = request.files.get('ctf_logo')
+    logo_data = None
     if logo_file and logo_file.filename:
-        ext = os.path.splitext(secure_filename(logo_file.filename))[1].lower()
-        if ext not in {'.png', '.jpg', '.jpeg', '.webp', '.gif'}:
-            flash('Logo must be a PNG, JPG, JPEG, WebP, or GIF image.', 'error')
+        from services.image_sanitizer import InvalidImage, sanitize_image
+        raw = logo_file.stream.read(current_app.config['AVATAR_MAX_BYTES'] * 4 + 1)
+        try:
+            if len(raw) > current_app.config['AVATAR_MAX_BYTES'] * 4:
+                raise InvalidImage('The logo must be 8 MB or smaller.')
+            # Re-encode so only pixels are stored; the logo is served publicly.
+            logo_data, ext = sanitize_image(raw, max_side=1024)
+        except InvalidImage as error:
+            flash(f'Logo must be a PNG, JPEG or WebP image. {error}', 'error')
             return redirect(url_for('admin.settings'))
 
     try:
@@ -1285,12 +1292,13 @@ def update_event_config():
         cache_service.invalidate_scoreboard()
         
         # Handle logo upload
-        if logo_file and logo_file.filename:
+        if logo_data is not None:
             uploads_dir = current_app.config['LOGO_UPLOAD_FOLDER']
             os.makedirs(uploads_dir, exist_ok=True)
             timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
-            filename = f'ctf_logo_{timestamp}{ext}'
-            logo_file.save(os.path.join(uploads_dir, filename))
+            filename = f'ctf_logo_{timestamp}.{ext}'
+            with open(os.path.join(uploads_dir, filename), 'wb') as target:
+                target.write(logo_data)
             Settings.set('ctf_logo', filename, 'string', 'Path to CTF logo image')
         
         flash('Event configuration updated successfully!', 'success')

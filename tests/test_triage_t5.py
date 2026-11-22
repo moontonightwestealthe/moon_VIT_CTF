@@ -28,6 +28,14 @@ from services.websocket import socketio
 from utils.flag_hmac import generate_hmac_flag
 
 
+
+def _png():
+    from io import BytesIO
+    from PIL import Image
+    out = BytesIO()
+    Image.new('RGB', (8, 8), (10, 20, 30)).save(out, 'PNG')
+    return out.getvalue()
+
 class AdminFunctionsTriage(unittest.TestCase):
     challenge_form = {
         'name': 'Triage challenge',
@@ -421,21 +429,18 @@ class AdminFunctionsTriage(unittest.TestCase):
                 'decay_function': 'parabolic',
             }
             self.setting_form('/admin/settings/event-config', {
-                **expected, 'config_section': 'event', 'ctf_logo': (BytesIO(b'logo fixture'), 'logo.png'),
+                **expected, 'config_section': 'event', 'ctf_logo': (BytesIO(_png()), 'logo.png'),
             }, expected, keys=[*expected, 'ctf_logo'], scoreboard=True)
             with app.app_context():
                 logo = Settings.get('ctf_logo')
             with self.client.get(f'/uploads/{logo}') as response:
-                self.assertEqual((response.status_code, response.data), (200, b'logo fixture'))
+                self.assertEqual(response.status_code, 200)
+                self.assertTrue(response.data[1:4] == b'PNG')
 
     def test_appearance_and_system_settings(self):
-        self.setting_form('/admin/settings/background-theme', {
-            'site_theme': 'paper', 'custom_background_enabled': 'on',
-            'custom_background_css': 'body { background-color: white; }',
-        }, {
-            'site_theme': 'paper', 'custom_background_enabled': True,
-            'custom_background_css': 'body { background-color: white; }',
-        })
+        self.setting_form('/admin/settings/appearance', {
+            'site_theme': 'neon', 'site_font': 'georgia',
+        }, {'site_theme': 'neon', 'site_font': 'georgia'})
         with patch('services.backup_scheduler.backup_scheduler') as scheduler:
             self.setting_form('/admin/update-system-settings', {
                 'timezone': 'Asia/Kolkata', 'backup_frequency': 'daily',
