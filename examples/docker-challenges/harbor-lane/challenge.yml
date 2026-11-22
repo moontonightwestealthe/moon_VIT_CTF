@@ -1,0 +1,17 @@
+name: Harbor Lane
+category: OSINT
+difficulty: easy
+author: CyberArena
+description: >-
+  Harbor Lane Bakery is proud that its staff portal needs no passwords, only a security question.
+  Everything you need to get into the head baker's account is public. (All people and sites
+  here are fictional and live inside your instance.)
+points: 100
+flag_mode: dynamic
+flag_prefix: CYS
+connection: http://{host}:{port}
+hints:
+  - content: The team page tells you the username format and where the staff post online.
+    cost: 10
+  - content: People love to celebrate their pets' anniversaries in public.
+    cost: 20

@@ -1,0 +1,16 @@
+name: Postcard
+category: Crypto
+difficulty: easy
+author: CyberArena
+description: >-
+  We intercepted a postcard sent from Rome. The sender says the code is safe because it is
+  written twice over. Read it anyway.
+points: 100
+flag_mode: dynamic
+flag_prefix: CYS
+connection: http://{host}:{port}
+hints:
+  - content: The code ends with = signs. That padding belongs to a very common encoding.
+    cost: 10
+  - content: After decoding, the first three letters should spell CYS. Count how far each one moved.
+    cost: 20
