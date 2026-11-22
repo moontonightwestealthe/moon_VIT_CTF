@@ -1567,6 +1567,18 @@ def backups():
     return render_template('admin/backups.html')
 
 
+@admin_bp.get('/api/versions')
+@login_required
+@admin_required
+def technology_versions():
+    """Versions of every component, for checking against vulnerability advisories."""
+    from services.version_inventory import collect_versions
+
+    response = jsonify(collect_versions())
+    response.headers['Cache-Control'] = 'no-store'
+    return response
+
+
 @admin_bp.route('/backups/api/list')
 @login_required
 @admin_required

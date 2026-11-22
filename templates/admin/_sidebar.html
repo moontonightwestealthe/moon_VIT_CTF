@@ -33,5 +33,23 @@
             {{ nav_item('CTF control', 'admin.ctf_control') }}
             {{ nav_item('Settings', 'admin.settings') }}
         </div>
+        <div class="ca-sidebar-group">
+            <h3>Security</h3>
+            <button type="button" class="ca-sidebar-link" data-versions-open
+                    data-url="{{ url_for('admin.technology_versions') }}">Technology versions</button>
+        </div>
     </nav>
 </aside>
+
+<dialog class="ca-versions" id="versions-dialog" aria-labelledby="versions-title">
+    <header class="ca-versions-header">
+        <h2 id="versions-title">Technology versions</h2>
+        <div class="ca-toolbar">
+            <button type="button" class="ca-btn ca-btn--outline" data-versions-copy disabled>Copy as text</button>
+            <button type="button" class="ca-btn ca-btn--ghost" data-versions-close aria-label="Close">Close</button>
+        </div>
+    </header>
+    <p class="ca-versions-note">Read live from this deployment. Check these against advisories (e.g. OSV, GitHub Advisories, NVD). Visible to admins only.</p>
+    <div class="ca-versions-body" data-versions-body aria-live="polite">Loading…</div>
+</dialog>
+<script src="{{ url_for('static', filename='js/admin-versions.js') }}" defer></script>

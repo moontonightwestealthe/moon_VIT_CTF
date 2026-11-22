@@ -4,7 +4,7 @@ COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 COPY frontend/ ./
 COPY static/css/terminal.css static/css/account-menu.css /build/static/css/
-RUN npm run build
+RUN npm run build && node -p process.versions.node > /build/arena/node-version.txt
 
 FROM python:3.11-slim-bookworm AS build
 
@@ -59,6 +59,7 @@ ENV PATH="/opt/venv/bin:$PATH"
 
 COPY . .
 COPY --from=arena-build /build/arena/dist /opt/arena/dist
+COPY --from=arena-build /build/arena/node-version.txt /opt/arena/node-version.txt
 ENV ARENA_DIST=/opt/arena/dist
 
 RUN useradd -m -u 1001 blackbox
