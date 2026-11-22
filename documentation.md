@@ -1,59 +1,73 @@
 # CyberArena — project and operations handoff
 
-This document describes the code and local deployment as inspected on 22 November 2026. It is intended for the next developer or event operator. The source code and the active deployment configuration remain the authority when they differ from this document. See [README.md](README.md) for the quick start and [AGENT.md](AGENT.md) for a compact code map and project history.
+This document describes the code and deployment as of 22 November 2026 (branch `main`). It is intended for the next developer or event operator. The source code and the active deployment configuration remain the authority when they differ from this document. See [README.md](README.md) for the quick start and [AGENT.md](AGENT.md) for a compact code map and project history.
 
 ## 1. What the site does
 
-CyberArena is a capture-the-flag platform for individual participants. Participants authenticate using Google, browse available challenges, launch challenge instances when applicable, submit flags, purchase hints, view their score and solve history, and follow the leaderboard. Administrators manage the event, challenges, users, notifications, Docker settings, submissions and backups.
+CyberArena is a capture-the-flag platform for individual participants. Participants sign in with Google, browse challenges, launch personal challenge instances when applicable, submit flags, unlock hints, view their score and solve history, and follow the leaderboard. Administrators manage the event, challenges, users, notifications, Docker settings, submissions, backups and event access.
 
-The participant interface is a React application. Flask serves its built files and supplies the API. The Blackbox backend handles event state, challenge and user data, scoring, hints, instances and administration. The admin interface uses server-rendered Jinja templates with a shared terminal-style theme.
+The participant interface is a React application. Flask serves its built files and supplies the API. The admin interface uses server-rendered Jinja templates that share the same theme.
 
-The competition model is **individual**. Team creation, shared membership, shared scoring and team-only gates were removed. The old automated flag-sharing and account-sharing detection was removed; audit records, submission logs, rate limits, attempt caps and dynamic flag diagnostics remain. Dynamic flag HMAC generation remains in place.
+The competition model is **individual and linear**:
+
+- Teams, shared scoring and team-only gates were removed.
+- Challenge gating was removed as well: there are no prerequisites, flag-based unlocks, branching or ACT stages. Every published, enabled challenge is visible while the event runs. Hints remain.
+- Automated flag-sharing and account-sharing detection was removed. Audit records, submission logs, rate limits, attempt caps and dynamic-flag diagnostics remain.
+- Per-user dynamic flags (HMAC) remain.
 
 ## 2. Architecture
 
 ```mermaid
 flowchart LR
-  Browser[Browser: React participant UI / admin templates] --> App[Flask + Gunicorn + Socket.IO]
+  Browser[Browser: React participant UI / admin templates] --> Proxy[Caddy HTTPS on EC2, or Nginx]
+  Proxy --> App[Flask + Gunicorn/gevent + Socket.IO]
   Browser --> Google[Google sign-in]
   Google --> App
   App --> DB[(MariaDB)]
   App --> Redis[(Redis)]
-  App --> Docker[Docker engine]
+  App --> Docker[Docker engine via docker.sock]
   Docker --> Instances[Per-user challenge instances]
   Backup[Backup service] --> DB
   Backup --> Redis
   Backup --> Uploads[(Uploads volume)]
-  Proxy[Nginx, optional deployment entry] --> App
 ```
 
-The Docker image builds the frontend with Node/Vite and copies the output into the Flask image. Flask serves the UI and APIs from one origin. MariaDB stores durable application records. Redis supplies caching and Socket.IO-related infrastructure. Docker starts challenge containers. Compose also defines an Nginx service and backup sidecar; the usual local URL is the directly published Flask port, `http://localhost:8000`.
+- **Image:** the Docker image builds the frontend with Node/Vite and copies the output into the Flask image. Flask serves the UI and APIs from one origin.
+- **Data:** MariaDB stores durable records. Redis provides caching (settings, standings) and Socket.IO infrastructure.
+- **Containers:** Docker starts challenge containers.
+- **Compose services:** `blackbox`, `db`, `cache`, `nginx`, `backup` and `backup-storage`. The EC2 server adds Caddy (section 10).
 
-Technology: Python 3.11 in the image, Flask, SQLAlchemy, Flask-Login, Authlib, Flask-SocketIO, Gunicorn/gevent, MariaDB 10.11, Redis 7, React 19, React Router, Vite and Docker Compose. See [requirements.txt](requirements.txt) and [frontend/package.json](frontend/package.json) for actual dependency versions.
+**Technology:** Python 3.11, Flask 2.3, SQLAlchemy 2.0, Flask-Login, Authlib, Flask-SocketIO, Gunicorn/gevent, Pillow, openpyxl, MariaDB 10.11, Redis 7, React 19, React Router 7 and Vite 8, built with Node 22, plus Docker Compose.
+
+Exact versions come from [requirements.txt](requirements.txt), [frontend/package-lock.json](frontend/package-lock.json) and the Docker images. The running deployment shows all of them live under **Admin → Technology versions** (section 7), which is the place to check them against vulnerability advisories.
 
 ## 3. Repository map
 
 | Location | Responsibility |
 | --- | --- |
-| [app.py](app.py), [config.py](config.py) | Flask app factory, configuration, extensions, health and blueprint registration. |
-| [routes/](routes/) | Authentication, challenges, scoreboard, admin, hints, notifications, container and React asset routes. |
-| [models/](models/) | SQLAlchemy users, challenges, submissions, solves, settings, hints, containers, notifications and audit records. |
-| [services/](services/) | Scoring, standings, cache, Docker orchestration, backup scheduling, files and live events. |
-| [frontend/src/](frontend/src/) | React participant pages, components, contexts, API and styles. |
-| [templates/admin/](templates/admin/) and [static/](static/) | Server-rendered administration UI and shared styling/scripts. |
-| [utils/](utils/) | Identity formatting, flag HMAC and audit helpers. |
-| [scripts/](scripts/) and [migrations/](migrations/) | Schema changes, maintenance, import and preview utilities. |
-| [tests/](tests/) | Unit/integration fixtures and browser-oriented tests. |
+| [app.py](app.py), [config.py](config.py) | Flask app factory, configuration, Flask-Login user loader (enforces Exclusive Access), health check and blueprint registration. |
+| [routes/](routes/) | Authentication, challenges, scoreboard, admin, hints, notifications, containers and React asset routes. |
+| [models/](models/) | SQLAlchemy users, challenges, flags, submissions, solves, settings, hints, containers, notifications, audit records and the Exclusive Access allowlist. |
+| [services/](services/) | Scoring, standings, cache, Docker orchestration, Docker uploads, backups, image sanitizing, Exclusive Access, version inventory and live events. |
+| [frontend/src/](frontend/src/) | React participant pages, components, contexts, API client and styles. |
+| [templates/admin/](templates/admin/) and [static/](static/) | Admin UI, shared styles ([static/css/terminal.css](static/css/terminal.css) holds the palettes and fonts) and scripts. |
+| [utils/](utils/) | Identity formatting (names and registration numbers), flag HMAC and audit helpers. |
+| [scripts/](scripts/) | Schema upgrades (`db_schema.py`, `individual_schema.py`), maintenance, import utilities and [deploy.sh](scripts/deploy.sh). |
+| [examples/docker-challenges/](examples/docker-challenges/) | Example uploadable challenges: Backstage, Postcard (crypto), Sunset (forensics) and Harbor Lane (OSINT). Each has a `challenge.yml` and a `SOLUTION.md`. |
+| [tests/](tests/) | Unit and integration tests (`ui_fixture.py` seeds a SQLite database with a fake Redis) and browser-oriented tests (`browser_*.py`). |
 | [docker-compose.yml](docker-compose.yml), [Dockerfile](Dockerfile), [conf/nginx/](conf/nginx/) | Services, application image and reverse-proxy configuration. |
 | [challenges/roman/](challenges/roman/) | Local adapter for the Roman challenge image. |
 
-For specific UI and backend entry points, use the detailed table in [AGENT.md](AGENT.md). For example, the participant navigation is `frontend/src/components/NavBar.jsx`; user identity and sign-in are in `routes/auth.py`; challenge administration is in `routes/admin.py` and `templates/admin/`.
-
 ## 4. Local startup and routine operations
 
-Prerequisites: Docker Desktop with Compose, the project files, a configured `.env`, and access to the Google OAuth client. Docker must be running. Local testing also requires Google to be reachable from the application container.
+You need:
 
-For the documented local setup, configure at least the following in `.env` (replace placeholders; do not commit real values):
+- Docker Desktop with Compose, running.
+- A configured `.env`.
+- Access to the Google OAuth client.
+- Network access from the application container to Google.
+
+Configure at least the following in `.env`. Replace the placeholders, and never commit real values.
 
 ```dotenv
 FLASK_ENV=development
@@ -64,9 +78,11 @@ GOOGLE_CLIENT_ID=<google-client-id>
 GOOGLE_CLIENT_SECRET=<google-client-secret>
 GOOGLE_REDIRECT_URI=http://localhost:8000/auth/google/callback
 GOOGLE_ADMIN_EMAILS=<organizer@vitstudent.ac.in>
+# Optional: host shown in challenge connection links (defaults to the Docker host).
+CHALLENGE_HOST=
 ```
 
-Also set non-default database credentials and `MYSQL_ROOT_PASSWORD`; check [docker-compose.yml](docker-compose.yml) for the full set of Compose variables. The README mentions `.env.example`; confirm that file is actually present in the checkout before relying on it. Never publish `.env` or credentials in a handoff document. Transfer secrets through an approved secure channel, separately from source and backups.
+Also set non-default database credentials and `MYSQL_ROOT_PASSWORD`; [docker-compose.yml](docker-compose.yml) lists the full set of Compose variables. Never publish `.env` or credentials. Transfer secrets through a secure channel, separately from the source code and backups.
 
 ```powershell
 docker compose up -d --build --wait blackbox
@@ -74,72 +90,130 @@ docker compose ps
 docker compose logs --tail=60 blackbox
 ```
 
-Open `http://localhost:8000` and check `http://localhost:8000/health`. After a code change, rebuild with the first command. After changing environment values only, recreate the app to reload them:
+Open `http://localhost:8000` and check `http://localhost:8000/health`.
 
-```powershell
-docker compose up -d --force-recreate --wait blackbox
-```
+- **After a code change:** rebuild with the first command.
+- **After changing environment values only:** recreate the app with `docker compose up -d --force-recreate --wait blackbox`. Restarting a container does not apply changed Compose environment values.
+- **`FLAG_HMAC_SECRET`:** keep it stable. Changing it changes every dynamic flag.
+- **`SECRET_KEY`:** changing it signs everyone out.
+- **Volumes:** never run `docker compose down -v` for routine maintenance. It deletes the database, uploads and backup volumes.
 
-Restarting an existing container alone does not necessarily apply changed Compose environment values. Keep `FLAG_HMAC_SECRET` stable across restarts and migrations: changing it affects dynamic flag generation/validation. Changing `SECRET_KEY` invalidates existing sessions. Do not use `docker compose down -v` for normal maintenance: it removes named volumes and can destroy persistent data.
-
-The local Flask port is restricted to loopback by `APP_BIND_ADDRESS`, but Compose separately publishes Nginx on host ports 80 and 443; inspect its active configuration and host firewall before assuming the whole stack is loopback-only. Challenge ports follow `CHALLENGE_BIND_ADDRESS`, defaulting to `APP_BIND_ADDRESS` in Compose.
+The local Flask port is bound to `APP_BIND_ADDRESS`, but Compose also publishes Nginx on ports 80 and 443. Check those and your host firewall before assuming the stack is loopback-only. Challenge ports follow `CHALLENGE_BIND_ADDRESS`, which defaults to `APP_BIND_ADDRESS`.
 
 ## 5. Google sign-in and identity
 
-The app requests the OpenID, email and profile scopes. The server-side flow is in `routes/auth.py` and uses Authlib, OAuth state, nonce and PKCE. `GET /auth/google` starts it; Google returns to `GET /auth/google/callback`. The application checks that the Google email is verified, that its suffix is exactly `@vitstudent.ac.in`, and that the Google hosted-domain (`hd`) claim is `vitstudent.ac.in`. Google `sub` is the durable identity key. A verified matching email can link an older unlinked user once; the user ID and its history are retained. Disabled users and conflicting identities cannot sign in.
+The server-side flow is in `routes/auth.py`. It uses Authlib with OAuth state, nonce and PKCE, and requests the OpenID, email and profile scopes. `GET /auth/google` starts it, and Google returns to `GET /auth/google/callback`.
 
-**Current limitation:** `@vit.ac.in` is not allowed by the application. Supporting it requires changing and testing both the email and hosted-domain allowlists and the current single-domain login hint. Google OAuth audience settings alone cannot change the application's checks. Google Workspace organization membership also determines which users an Internal OAuth app can authorize; confirm whether the two domains belong to the same organization. For an External app in Testing, add each tester in Google Auth Platform. Workspace administrators may impose additional restrictions.
+The application accepts an account only if all three checks pass:
 
-For local setup, create a Google OAuth **Web application** client, register the exact redirect URI `http://localhost:8000/auth/google/callback`, and enter its ID and secret in `.env`. An authorized JavaScript origin is not needed for the current server-side flow. Use `localhost` consistently and match scheme, port and path exactly. Never embed the client secret in frontend code.
+- The Google email is verified.
+- The email ends exactly in `@vitstudent.ac.in`.
+- The hosted-domain (`hd`) claim is `vitstudent.ac.in`.
+
+Google `sub` is the durable identity key. A verified matching email can link an older unlinked account once, keeping its ID and history. Disabled accounts and conflicting identities cannot sign in. When Exclusive Access is on, unlisted accounts are also refused (section 7).
+
+**`@vit.ac.in` is not supported.** Supporting it means changing and testing the email check, the hosted-domain check and the single-domain login hint. Google Workspace organisation membership and the OAuth app's audience (Internal or External, plus test users) also decide who can authorise.
+
+**Local OAuth client:** create a Google OAuth **Web application** client, register the exact redirect URI, and put its ID and secret in `.env`. No authorised JavaScript origin is needed. Never put the client secret in frontend code.
 
 ### User fields
 
-| Field | Source and behavior |
+| Field | Source and behaviour |
 | --- | --- |
-| Email | Verified Google email, normalized to lowercase and refreshed at sign-in. |
-| Full name | Google `name` when supplied; trimmed and limited to 120 characters. |
-| Username | A registration number matching `two digits + three letters + four digits` found in the Google name, uppercased. If missing, new accounts use the email local part. Existing users are updated on sign-in when the number is available and unused. Collisions retain or create a unique fallback. |
-| Google subject | Google `sub`; used to recognize returning users independently of email changes. |
-| ID, creation date, last login and IP | Managed by the application; last-login details update on successful login. |
-| Display name, first name, initials, registration number | Derived from the stored name by `utils/identity.py`; a registration number is unavailable if the supplied name does not match the pattern. |
-| Score, solves and first bloods | Derived from platform activity, not from Google. |
-
-The current linked account was updated from its saved name after the username change; other existing accounts update on their next Google login if their names contain an available registration number. A browser refresh reloads the displayed profile/session data.
+| Email | Verified Google email, lowercased and refreshed at each sign-in. |
+| Full name | Google `name`, trimmed to 120 characters. |
+| Shown name | Always derived from the Google name by `utils/identity.py`, with the registration number removed (for example "Anirudh Reddy B"). Users cannot choose a display name; the feature was removed to prevent abuse. The `display_name` column is kept but unused. |
+| Registration number | Parsed from the Google name: two digits, three letters, four digits (for example `24BYB1004`). It appears under the person's name in the leaderboard, admin pages and menus. If the name has none, nothing is shown. |
+| Username | Internal handle: the registration number, or the email local part as a fallback. **It is never displayed.** Existing accounts switch to their registration number on their next sign-in, if the number is available. |
+| Google subject | Google `sub`, used to recognise returning users even if their email changes. |
+| Profile picture | Optional upload (PNG, JPEG or WebP, up to 2 MB). The server re-encodes it; see section 9. |
+| ID, creation date, last login and IP | Managed by the application. |
+| Score, solves and first bloods | Derived from platform activity. |
 
 ### Administrators
 
-`GOOGLE_ADMIN_EMAILS` in `.env` is a comma-separated list of bootstrap administrator addresses. Matching is based on the normalized email and requires an account linked to Google. Recreate the app after changing the list. Alternatively, a signed-in administrator can use **Admin → Users** to grant or revoke the stored admin role for another linked user. The effective role is the union of the configured allowlist and the stored grant: removing a stored grant does not revoke an address still in the environment allowlist. See `User.is_admin` and the user-management routes. This setup currently accepts only `@vitstudent.ac.in` logins.
+There are two ways to make someone an admin. Either way, the person signs in once with Google first.
+
+1. **Admin → Users → Grant admin access.** This takes effect immediately and can be revoked with the same button. It is not available for your own account.
+2. **`GOOGLE_ADMIN_EMAILS` in `.env`**, a comma-separated list. Recreate the app afterwards. Addresses on this list are always admins and cannot be revoked from the console.
+
+The effective role is the union of the two (see `User.is_admin`). Admin solves are test-only: they don't score and don't appear on the leaderboard. Use a separate non-admin account to test real solves.
 
 ## 6. Participant workflow
 
 1. Open the site and sign in with an allowed Google account.
-2. Browse challenges and open one for its description, attachments, hints and flag submission form. Availability depends on event state, visibility, ACT settings and prerequisites.
-3. If the challenge uses a container, start the personal instance and use the displayed connection details. Stop or revert it as needed.
-4. Submit a flag. A valid solve is recorded for the participant; the UI and leaderboard reflect scoring and event visibility settings. Exploration flags may unlock further content.
-5. View purchased hints, profile, solve history, score and leaderboard as permitted by event settings. Notifications may communicate event updates.
+2. Browse challenges, filtered by category, search or unsolved. Every published, enabled challenge is listed while the event is running.
+3. Open a challenge for its description, attachments, hints and flag form. If it uses a container, start the personal instance and use the connection details shown. Stop or revert it as needed.
+4. Submit the flag. Flags have the form `VIT{...}`; dynamic flags are unique per user.
+5. View unlocked hints, profile, solve history, score and leaderboard, as the event settings allow. Notifications announce event updates.
 
-The React app retrieves session data and a CSRF token from `GET /api/session`. Mutations use the application's CSRF protection. The catalog is available at `/challenges/api/catalog`, challenge detail at `/challenges/<id>/api`, and scoreboard data at `/scoreboard/api/view`. Socket.IO provides live updates; Redis caches non-frozen standings. See `frontend/src/api/`, `routes/challenges.py`, `routes/scoreboard.py` and `services/standings.py` for the exact contract.
+Endpoints and live updates:
+
+| Data | Endpoint or mechanism |
+| --- | --- |
+| Session and CSRF token | `GET /api/session`. Mutations use the application's CSRF protection. |
+| Challenge catalog | `/challenges/api/catalog` |
+| Challenge detail | `/challenges/<id>/api` |
+| Scoreboard | `/scoreboard/api/view` |
+| Live updates | Socket.IO. Redis caches non-frozen standings. |
+
+The front page also shows a scrolling credits strip at the bottom.
 
 ## 7. Admin operations
 
-Access `/admin/` after signing in as an administrator. Available areas include:
+Access `/admin/` after signing in as an administrator.
 
-- **Dashboard and event control:** event status, scheduling, scoreboard visibility/freeze and event configuration.
-- **Challenges:** create and edit descriptions, categories, values, files, flags, images, instance settings and visibility. Branching and prerequisite controls define unlock relationships; ACT settings control staged progression.
-- **Users:** view activity and solves, activate/deactivate accounts, grant/revoke stored admin rights and adjust points.
-- **Hints and notifications:** manage challenge hints and their costs, review hint logs, and send event notices.
-- **Submissions:** inspect and export submissions. Dynamic flag diagnostics and Docker status help investigate instance issues.
-- **Settings and backups:** event branding/theme, system settings, backup creation and restore. The participant and admin interfaces share a light theme and a black dark theme. New browsers open in dark mode. Inter page headings and JetBrains Mono panel text reproduce the original operator profile, with green borders and amber field labels. The theme switch remembers the choice in the browser. Edit the shared palette in [terminal.css](static/css/terminal.css).
+- **Dashboard:** overview statistics.
+- **CTF control:**
+  - Event status (pause or resume) and the schedule.
+  - Scoreboard visibility and freeze.
+  - **Exclusive Access** for events: one button turns it on or off. Upload the access list as an Excel (`.xlsx`) or CSV file. Email addresses are picked up from any cell on any sheet, and only `@vitstudent.ac.in` addresses are kept. An upload replaces the list, or adds to it if "Add to the current list" is ticked. The list can be viewed and cleared.
+  - While Exclusive Access is on, unlisted accounts are treated as signed out on every page, API call and socket connection, and see "Event going on right now, you don't have access." Admins are never locked out. Turning it off restores access without users signing in again.
+  - Logic: `services/exclusive_access.py`, enforced in the user loader in `app.py`.
+- **Challenges:**
+  - Create and edit descriptions, categories, points (static or dynamic), files, flags, hints, images and instance settings.
+  - Each row has a single **Enabled/Disabled** button that toggles the challenge.
+  - The **Solves** column counts participant solves only.
+- **Upload Docker challenge:** upload a zip containing a `Dockerfile` and `challenge.yml` (see [static/docker/challenge.yml.example](static/docker/challenge.yml.example); `flag_prefix` defaults to `VIT`). The examples in `examples/docker-challenges/` work as test uploads.
+- **Users:**
+  - Roles are clearly marked: a filled **Admin** badge with a coloured row edge, or an outlined **Player** badge.
+  - Filter by status, admins or players.
+  - View activity and solves, activate or deactivate accounts, grant or revoke admin rights, and adjust points.
+- **Hints, notifications, submissions, dynamic flags:** manage hints and their costs, review hint logs, send notices, inspect or export submissions, and diagnose dynamic flags.
+- **Settings:**
+  - **Event** (name, subtitle, description, logo) and **Scoring** (first-blood bonus, decay function) each have their own Save button.
+  - **Appearance:** colour palette **Navy** (default) or **Neon**, and a font chosen from Inter, Times New Roman, sans-serif, Comic Sans, Georgia, Verdana, Trebuchet MS or Courier New. Both apply site-wide to every visitor. Palettes and fonts are defined in [static/css/terminal.css](static/css/terminal.css). The custom background CSS feature was removed.
+  - **System:** timezone and backup frequency.
+- **Security → Technology versions:**
+  - A popup that reads versions live from the deployment: Python, OpenSSL, the app container's OS, MariaDB, Redis, Docker, and each service container and challenge image.
+  - It also lists every pip and npm package and the bundled browser libraries.
+  - **Copy as text** exports the list for advisory checks (OSV, GitHub Advisories, NVD).
+  - Admins only. The bundled browser library versions are listed by hand in `services/version_inventory.py`, so update them if those files change.
+- **Docker config and status, backups:** see sections 8 and 9.
 
-Scores are individual. `services/scoring.py`, `models/submission.py`, `models/hint.py` and `models/challenge.py` define actual scoring behavior, including dynamic challenge values, hint costs and first-blood settings. Validate event rules using test accounts before opening the competition.
+Scores are individual. `services/scoring.py`, `models/submission.py`, `models/hint.py` and `models/challenge.py` define scoring: dynamic challenge values, hint costs and first-blood bonuses. Validate the event rules with test accounts before opening the competition.
 
 ## 8. Challenge containers and flags
 
-In **Admin → Docker Config**, configure the Docker engine, allowed images, resource limits, instance lifetimes and port range. Images must exist on the selected engine. Challenge configuration specifies the image, container port, connection information and optional flag path. The orchestration code tracks instances per user and reconciles state in the background. Challenge uploads and Docker builds have dedicated handling in `services/docker_builder.py`; use trusted images and review exposed ports and privileges.
+**Docker settings.** In **Admin → Docker config**, set the Docker engine, allowed images, resource limits, instance lifetimes and port range.
 
-The backend generates user-scoped dynamic flags through `utils/flag_hmac.py`; `services/container_manager.py` passes the flag to the instance and the challenge validation path checks it. Preserve `FLAG_HMAC_SECRET` when restoring or moving the service. Existing instances made under an earlier shared/team model should be replaced during migration. Docker socket access gives the app powerful control over the host; review its exposure and isolate untrusted challenges appropriately before hosting an event.
+- Images must exist on the selected engine.
+- A challenge's configuration specifies the image, container port, connection details and an optional flag path.
+- Instances are tracked per user and reconciled in the background.
+- Docker uploads are built by `services/docker_builder.py`. Review images, exposed ports and privileges.
 
-The Roman challenge adapter reads the provided per-instance `FLAG`. The documented import is:
+**Connection links.** Links use the Docker settings hostname. If that's empty, they use `CHALLENGE_HOST`; otherwise, the request host. On EC2, `CHALLENGE_HOST` is set to the raw IP because the site's HSTS header would otherwise force `https://` onto the plain-HTTP challenge ports. The port range in Docker config must match the ports your firewall opens.
+
+**Dynamic flags.**
+
+- `utils/flag_hmac.py` generates them as `VIT{<hmac>}`, one per user and challenge.
+- `services/container_manager.py` passes the flag to the instance in the `FLAG` environment variable, and the submit route checks it.
+- On startup, `scripts/individual_schema.py` converts stored dynamic seeds from the old `CYS{...}` prefix to `VIT{...}`. Static flags are not rewritten.
+- Instances started before a prefix change keep their old flag until restarted.
+
+**Security.** Preserve `FLAG_HMAC_SECRET` when restoring or moving the service. Access to the Docker socket gives the app control over the host, so isolate untrusted challenges.
+
+**Roman challenge import:**
 
 ```powershell
 docker load -i <path-to-roman-challenge.tar>
@@ -147,61 +221,131 @@ docker build -t ctf-cyberarena-roman:local challenges/roman
 docker compose exec -T blackbox python scripts/import_roman_challenge.py
 ```
 
-The image archive is a separate prerequisite. The importer registers a 50-point Crypto challenge and updates the image allowlist if needed; see [README.md](README.md#import-roman-challenge). Previously imported scores are intended to remain intact. Other intentionally vulnerable upstream lab images were not included in the deployed catalog.
+## 9. Data, uploads, backups and migration
 
-## 9. Data, backups and migration
+### Volumes
 
-Compose defines named volumes for MariaDB (`mysql_data`), Redis (`redis_data`), uploads, logs, Nginx cache and backups. Docker volume names can be prefixed by the Compose project name. Data in these volumes is separate from the Git checkout. Preserve the relevant challenge images and any external image sources too.
+Compose defines named volumes for MariaDB (`mysql_data`), Redis (`redis_data`), uploads, logs and backups. Volume names may be prefixed with the Compose project name. This data is separate from the Git checkout.
 
-The admin UI provides backup create/list/download/upload/restore actions; see `routes/admin.py` and `services/backup_scheduler.py`. Compose also defines a separate `backup` service with an hourly cron job using [backup.sh](backup.sh). Its configured default retention is 168 backups. These are distinct mechanisms: inspect logs, schedules and the actual artifacts rather than assuming a successful backup from the existence of a service. Sidecar backups attempt a database dump, uploads archive and Redis snapshot, and record component presence in metadata. The shell script does not enable `pipefail` for the database dump pipeline, and the Compose sidecar mounts uploads and Redis data read-only. Treat its success message and its companion restore script with caution: verify dumps and test restoration in an isolated environment, especially uploads and Redis, before depending on it.
+### Upload security
 
-For handoff and disaster recovery, securely retain tested database and upload backups, required image archives, deployment configuration and the matching persistent HMAC secret. Store credentials separately. A restore can overwrite current data: take and verify a fresh backup first, coordinate downtime, inspect the chosen restore path, and rehearse on an isolated stack. Do not assume the backup volume itself protects against host loss; maintain an off-host copy.
+Students on this platform study security, so treat every upload as hostile.
 
-The Docker entrypoint invokes schema setup. `scripts/individual_schema.py` handles the individual/OAuth upgrade, including `google_sub` and removal of retired schema. Back up before upgrading an older database. Historical records tied to a participant ID remain with that participant; records that had only shared ownership have no automatic individual recipient. Review [README.md](README.md#upgrade-an-existing-database) and migration scripts before running against real data.
+**Profile pictures** (`routes/auth.py`, `services/image_sanitizer.py`):
 
-## 10. Deployment beyond localhost
+1. The extension and magic bytes must match PNG, JPEG or WebP.
+2. The picture is then decoded with Pillow and re-encoded into a fresh file. This drops appended payloads such as HTML, JavaScript, PHP, web shells and ZIPs, along with EXIF, GPS and ICC metadata.
+3. Animated images and images larger than 4096×4096 are refused, and pictures are downscaled to 512px.
+4. Files are stored under random names.
+5. They are served with `nosniff` and a sandboxed `default-src 'none'` Content Security Policy. The global security-header hook keeps stricter per-route policies.
 
-Local development settings are for testing. For an actual deployment, arrange an HTTPS hostname and reverse proxy, register the exact public HTTPS callback with Google, set `GOOGLE_REDIRECT_URI` to it, and use `FLASK_ENV=production`. Production uses secure session cookies, so HTTP-only local access will not behave like HTTPS. Configure Google audience and organizational access appropriately.
+**Event logo:** goes through the same re-encoding (PNG, JPEG or WebP only).
 
-Review Nginx configuration, TLS certificates, firewall rules, service exposure, Docker challenge port ranges, resource limits, backups, non-default credentials and logging. Compose configures one trusted forwarded hop via `PROXY_FIX_X_*`; verify the real proxy chain and make sure direct access cannot spoof trusted forwarding headers. `PUBLIC_IP` and challenge port binding must match how participants reach their instances. Assess infrastructure and challenge isolation before exposing Docker-backed workloads. The local working setup is not evidence that public deployment or load testing is complete.
+**Exclusive Access lists:** capped at 5 MB and 50 MB uncompressed, which guards against zip bombs. Workbook XML is parsed with `defusedxml`.
+
+**Tests:** [tests/test_avatar_security.py](tests/test_avatar_security.py) covers these cases.
+
+### Backups
+
+**Admin backups:** the admin UI can create, list, download, upload and restore backups (`routes/admin.py`, `services/backup_scheduler.py`).
+
+**Sidecar backups:** Compose's `backup` service runs [backup.sh](backup.sh) hourly and keeps 168 backups by default.
+
+**Verify, don't assume.** The two mechanisms are separate, and neither has been verified end to end; test a restore on an isolated stack before relying on them.
+
+**Before risky deploys on EC2,** take a dump:
+
+```bash
+docker compose exec -T db sh -c 'mariadb-dump -u root -p"$MARIADB_ROOT_PASSWORD" ctf_platform' | gzip > ~/db-backups/<name>.sql.gz
+```
+
+The dumps taken so far are in `~/db-backups/` on the server.
+
+### Schema upgrades
+
+The Docker entrypoint and app startup run the schema upgrades in `scripts/db_schema.py` and `scripts/individual_schema.py`. They are idempotent and do the following:
+
+- Add `google_sub`.
+- Drop retired tables and columns: teams, challenge prerequisites, unlocks, ACT, and branching (`challenge_flags.unlocks_challenge_id`).
+- Create new tables, such as `access_allowlist`.
+- Convert `CYS` dynamic seeds to `VIT`.
+
+Back up before upgrading an older database.
+
+## 10. Deployment
+
+### Current test server (AWS EC2)
+
+| Item | Value |
+| --- | --- |
+| URL | https://3-25-104-123.sslip.io (Caddy terminates HTTPS with a Let's Encrypt certificate) |
+| Instance | t3.medium, ap-southeast-2, Ubuntu 26.04, Docker and Compose |
+| SSH | Host alias `blackbox-aws` (user `ubuntu`), configured in `~/.ssh/config` with the key file |
+| Security group | Inbound 22, 80, 443 and the challenge port range 30000–30400 |
+| Code location | Bare repo `~/blackbox.git` (the `aws` git remote). Its `post-receive` hook checks out `main` into `~/Blackbox`. |
+| Server-only files | `~/Blackbox/.env` (`FLASK_ENV=production`, Google redirect `https://3-25-104-123.sslip.io/auth/google/callback`, `CHALLENGE_HOST=3.25.104.123`, `APP_BIND_ADDRESS=127.0.0.1`, `CHALLENGE_BIND_ADDRESS=0.0.0.0`). `docker-compose.override.yml` adds Caddy and caps Redis at 256 MB. `Caddyfile` proxies to `blackbox:8000`. None of these are in Git. |
+
+**Deploy:** commit to `main`, then run:
+
+```bash
+bash scripts/deploy.sh
+```
+
+It pushes `main` to the server, rebuilds the `blackbox` service and waits for `/health` (about 40 seconds for a code-only change). The changes must be committed first; uncommitted work is not deployed. Take a database dump first if the change touches the schema. The remote also holds a `redesign-and-triage` branch from before the switch to `main`; the hook ignores it.
+
+### Production hosting
+
+For a real event:
+
+- **HTTPS and callback:** use HTTPS with a stable hostname, register the exact HTTPS callback with Google, and set `FLASK_ENV=production`. Production uses secure cookies, so plain HTTP won't work.
+- **Reverse proxy:** review the proxy setup. Compose trusts one forwarded hop via `PROXY_FIX_X_*`.
+- **Infrastructure:** review the firewall, challenge port range, resource limits, backups, credentials and logging.
+- **Before opening:** turn on Exclusive Access with the participant list.
+
+The EC2 test setup is not evidence that load testing or isolation review is complete.
 
 ## 11. Development and testing
 
-The application image has runtime dependencies; the development requirements additionally include `fakeredis` and Playwright. On Windows, with Python and Node installed:
+On Windows, with Python and Node installed:
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 npm --prefix frontend ci
 npm --prefix frontend run build
-.\.venv\Scripts\python.exe -m unittest discover -v
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_*.py"
 ```
 
-For focused authentication coverage use `.\.venv\Scripts\python.exe -m unittest tests.test_google_login -v`. Browser/preview instructions are in [docs/ui-requirements.md](docs/ui-requirements.md). `scripts/preview_ui.py` is a disposable fixture backed by test data, not the live site or production authentication.
-
-Earlier handoff notes report a successful frontend build, 33 tests and browser smoke checks for the earlier implementation. Those results predate the latest username change. The latest focused authentication tests were attempted but could not run: local Python lacked Authlib and the runtime container lacked `fakeredis`. Install the development requirements and rerun them. The most recent application image rebuilt and passed its container health check; that check alone does not verify Google sign-in, challenge launch or scoring.
+- **Status:** on 22 November 2026, all 198 tests passed. The suite uses `unittest`; `pytest` is not installed in the venv.
+- **Fixtures:** tests run against a SQLite fixture with a fake Redis (`tests/ui_fixture.py`), not against MariaDB.
+- **Browser tests:** `tests/browser_*.py` need Playwright and a running app.
+- **Lint:** run `npx eslint src` in `frontend/` before deploying. The Vite build does not catch undefined variables in JSX, and an earlier runtime error of this kind left the challenges page blank.
+- **Frontend files outside `frontend/`:** the Docker frontend build stage copies only `static/css/terminal.css` and `static/css/account-menu.css` from outside `frontend/`. If the React styles start importing another file from `static/`, add it to the `COPY` line in the [Dockerfile](Dockerfile).
 
 ## 12. Troubleshooting
 
 | Symptom | Where to look |
 | --- | --- |
-| Google button unavailable or returns to login | Check `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` and a non-placeholder `SECRET_KEY` of at least 32 characters. Recreate the app after `.env` changes. Check container connectivity to Google and app logs. |
-| `redirect_uri_mismatch` | Register the exact URL sent by the application, including scheme, host, port and path. For the local profile it is `http://localhost:8000/auth/google/callback`. |
-| Google blocks account | Check Internal versus External audience, test-user list, Workspace organization and administrator policies. The application itself currently accepts only verified `@vitstudent.ac.in` users with matching `hd`. |
-| Login loops on localhost | Use `FLASK_ENV=development` for local HTTP; production sets secure cookies. Check the callback and browser cookies. |
-| Username still shows email local part | Sign out and in after deployment; check whether the Google name actually includes a number matching the pattern and whether another account owns it. Existing accounts update only when the number is available. |
-| Admin page inaccessible | Check normalized address in `GOOGLE_ADMIN_EMAILS`, recreate the app, and sign in with that account. Alternatively inspect stored grants in Admin → Users. |
-| Challenge instance fails | Check Docker Desktop, image existence/allowlist, engine settings, socket permissions, resource/port limits and `docker compose logs blackbox`. Recent local logs reported Docker socket `PermissionError(13)`; app health and Google login may work while challenge orchestration does not. Verify `DOCKER_GID` against the actual socket group in the Docker environment before the event. |
-| Health or database failure | Inspect `docker compose ps`, app/database/cache logs, volume capacity and credentials. Health alone does not test the full user flow. |
-| UI changes not visible | Rebuild the Docker image; the React bundle is built into it. Refresh the browser after deployment. |
-| Restore incomplete | Inspect backup metadata and component files. Verify the actual restore path and volume permissions in an isolated environment; the sidecar mounts uploads and Redis read-only. |
+| Google button unavailable, or sign-in returns to the login page | Check `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` and a real `SECRET_KEY` of at least 32 characters. Recreate the app after `.env` changes. Check app logs. |
+| `redirect_uri_mismatch` | Register the exact callback URL, including scheme, host, port and path. |
+| "Event going on right now, you don't have access" | Exclusive Access is on and the account's email isn't on the list. Add it in Admin → CTF control, or turn the mode off. |
+| Admin page inaccessible | Check the address in `GOOGLE_ADMIN_EMAILS` and recreate the app, or check grants in Admin → Users. |
+| Challenge link "not reachable" | Check that the instance port is inside the Docker config port range and open in the firewall or security group. Check that the link uses `http://` and the raw IP (`CHALLENGE_HOST`), not the HTTPS hostname. |
+| Challenge instance fails | Check the Docker engine, image existence and allowlist, socket permissions (`DOCKER_GID`), resource and port limits, and `docker compose logs blackbox`. |
+| Old `CYS{...}` flag shown | The instance predates the prefix change. Stop and restart it. |
+| Page blank after a frontend change | Open the browser console. Usually a runtime error in a React component; run ESLint. |
+| UI changes not visible | Rebuild the image (the React bundle is built into it), then hard-refresh the browser. |
+| "Lost connection to MySQL" right after a restart | A one-off message while MariaDB reconnects. Harmless if `/health` is OK afterwards. |
+| Health or database failure | Check `docker compose ps`, app, database and cache logs, volume capacity and credentials. |
+| Restore incomplete | Inspect backup metadata and component files, and test restores on an isolated stack. |
 
 ## 13. Handoff checklist
 
-1. Transfer repository access and explain the current branch/working tree; include this file, README and AGENT.md.
-2. Transfer Google Cloud project/client administration and clarify Workspace audience and administrator policies. Do not send credentials in the repository.
-3. Securely transfer current environment secrets, especially the persistent HMAC secret, and identify who may rotate them.
-4. Inventory Docker volumes, external backups, challenge images, domains, TLS and deployment ownership. Verify a restore away from the live stack.
-5. Confirm administrator accounts and test a participant account, a flag submission, scoreboard update and challenge instance end to end.
-6. Resolve the observed Docker socket access error and run the current automated tests before relying on the site for an event.
-7. Decide whether `@vit.ac.in` access is required; implement and test it explicitly if so. Confirm public hosting and isolation independently of this local setup.
+1. Transfer repository access (`main` is the working branch). Include this file, README.md and AGENT.md.
+2. Transfer Google Cloud project and OAuth client administration. Never send credentials in the repository.
+3. Securely transfer the environment secrets, especially the persistent `FLAG_HMAC_SECRET`, and agree who may rotate them.
+4. Transfer the AWS account access (an IAM user, not root), the EC2 key pair and the server-only files listed in section 10.
+5. Inventory Docker volumes, off-host backups, challenge images and domains. Verify a restore away from the live stack.
+6. Before an event, check the dependency versions in Admin → Technology versions against current advisories.
+7. Before an event, test end to end with one admin and one player account: sign-in, Exclusive Access, challenge launch, flag submission, scoreboard update and hints.
+8. Decide whether `@vit.ac.in` access is needed, and implement and test it explicitly if so.
