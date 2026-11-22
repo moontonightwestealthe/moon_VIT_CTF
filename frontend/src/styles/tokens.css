@@ -1,58 +1,14 @@
-:root,
-[data-mode="light"] {
-  color-scheme: light;
-  --ca-bg: #f6f8fb;
-  --ca-surface: #fff;
-  --ca-primary: #123a73;
-  --ca-primary-soft: #e9eef6;
-  --ca-text: #1e2530;
-  --ca-muted: #56606e;
-  --ca-border: #cdd3dc;
-  --ca-faint: #e6e9ee;
-  --ca-backdrop: rgb(30 37 48 / 55%);
-}
-
-[data-mode="dark"] {
-  color-scheme: dark;
-  --ca-bg: #12161c;
-  --ca-surface: #1a1f27;
-  --ca-primary: #8fb0e6;
-  --ca-primary-soft: #1c2a40;
-  --ca-text: #e6eaf0;
-  --ca-muted: #a3adbb;
-  --ca-border: #343c48;
-  --ca-faint: #262d37;
-  --ca-backdrop: rgb(18 22 28 / 75%);
-}
+@import url('../../../static/css/terminal.css');
 
 :where(:root, [data-mode]) {
-  --ca-primary-fill: #123a73;
-  --ca-primary-hover: #0d2c58;
-  --ca-on-primary: #fff;
-  --ca-link: var(--ca-primary);
   --ca-primary-border: var(--ca-primary);
-  --ca-control-border: var(--ca-muted);
   --ca-focus: var(--ca-primary);
-  --ca-surface-muted: var(--ca-faint);
-
-  /* Compatibility aliases for the previous palette and component styles. */
   --ca-navy: var(--ca-primary-fill);
   --ca-navy-ink: var(--ca-text);
-  --ca-amber: var(--ca-primary);
-  --ca-amber-soft: var(--ca-primary-soft);
-  --ca-amber-ink: var(--ca-primary);
-  --ca-amber-border: var(--ca-primary-border);
-  --ca-on-amber: var(--ca-surface);
-  --ca-success: var(--ca-primary);
-  --ca-success-soft: var(--ca-primary-soft);
-  --ca-warning: var(--ca-muted);
-  --ca-warning-soft: var(--ca-faint);
-  --ca-danger: var(--ca-muted);
-  --ca-danger-soft: var(--ca-faint);
-  --ca-info: var(--ca-primary);
-  --ca-info-soft: var(--ca-primary-soft);
+  --ca-amber-border: var(--ca-amber);
+  --ca-on-amber: var(--ca-bg);
   --ca-rank-silver: var(--ca-faint);
-  --ca-rank-bronze: var(--ca-faint);
+  --ca-rank-bronze: var(--ca-amber-soft);
 
   --ca-font: "Inter", "Times New Roman", Times, "Liberation Serif", Georgia, serif;
   --ca-font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;

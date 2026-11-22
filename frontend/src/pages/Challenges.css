@@ -1,6 +1,6 @@
 body:has(.challenges-page:not([data-custom-background])) {
   background-color: var(--ca-bg);
-  background-image: none;
+  background-image: var(--ca-scanlines);
 }
 
 .challenges-page {

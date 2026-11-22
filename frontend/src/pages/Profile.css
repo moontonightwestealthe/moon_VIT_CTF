@@ -1,81 +1,4 @@
-#root:has(.ca-profile) {
-  min-block-size: 100vh;
-  background: var(--ca-bg);
-}
-
-.ca-profile {
-  display: grid;
-  gap: 1rem;
-  inline-size: min(100% - 2rem, 70rem);
-  margin-inline: auto;
-  padding-block: 2rem 3rem;
-  color: var(--ca-text);
-  overflow-wrap: anywhere;
-}
-
-.ca-profile-header {
-  display: flex;
-  align-items: flex-start;
-  gap: 1rem;
-}
-
-.ca-avatar.ca-profile-avatar {
-  inline-size: 4rem;
-  block-size: 4rem;
-  font-size: var(--ca-font-size-card-title);
-}
-
-.ca-profile-identity {
-  display: grid;
-  gap: 0.375rem;
-  min-inline-size: 0;
-  color: var(--ca-muted);
-}
-
-.ca-profile-identity h1 {
-  margin: 0;
-}
-
-.ca-profile-chips,
-.ca-profile-challenge {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.375rem 0.5rem;
-}
-
-.ca-profile-stats {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 1rem;
-  margin: 0;
-}
-
-.ca-profile-stats dt {
-  color: var(--ca-muted);
-  font-size: var(--ca-font-size-small);
-}
-
-.ca-profile-stats dd {
-  margin: 0.25rem 0 0;
-  font-size: 1.5rem;
-  font-weight: 700;
-  line-height: 1.2;
-  font-variant-numeric: tabular-nums lining-nums;
-}
-
-.ca-card.ca-profile-history {
-  padding: 0;
-}
-
-.ca-profile-history > .ca-card-header {
-  margin: 0;
-  padding: 1.25rem;
-}
-
-.ca-profile-history > .ca-banner {
-  margin: 0 1.25rem 1.25rem;
-}
+.ca-profile-challenge { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 
 .ca-profile-history table {
   inline-size: 100%;
@@ -114,10 +37,6 @@
 }
 
 @media (max-width: 40rem) {
-  .ca-profile-stats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .ca-profile-history table {
     font-size: var(--ca-font-size-small);
   }

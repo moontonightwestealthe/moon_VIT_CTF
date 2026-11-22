@@ -1,7 +1,7 @@
 /* The legacy shell still paints a terminal background on the body. */
 body:has(.leaderboard-page:not([data-custom-background])) {
   background-color: var(--ca-bg);
-  background-image: none;
+  background-image: var(--ca-scanlines);
 }
 
 .leaderboard-page {
@@ -63,8 +63,10 @@ body:has(.leaderboard-page:not([data-custom-background])) {
 .leaderboard-standing {
   align-items: center;
   padding: 1.5rem;
-  background-color: var(--ca-primary-fill);
-  color: var(--ca-on-primary);
+  border: 1px solid var(--ca-frame);
+  box-shadow: var(--ca-glow);
+  background-color: var(--ca-surface);
+  color: var(--ca-text);
 }
 
 .leaderboard-standing-person {
@@ -76,6 +78,7 @@ body:has(.leaderboard-page:not([data-custom-background])) {
 }
 
 .leaderboard-standing-rank {
+  color: var(--ca-primary);
   display: grid;
   flex: none;
   place-items: center;
@@ -91,7 +94,7 @@ body:has(.leaderboard-page:not([data-custom-background])) {
 .leaderboard-standing h2,
 .leaderboard-standing dt {
   margin: 0;
-  color: inherit;
+  color: var(--ca-amber);
   font-size: var(--ca-font-size-small);
   font-weight: 400;
 }

@@ -11,6 +11,7 @@ For the operator and developer handoff, see `documentation.md`; keep it aligned 
 5. Use the extensively tested Blackbox backend in this checkout with the frontend of [Ace-9999/cyberarena](https://github.com/Ace-9999/cyberarena). Apply the CyberArena name and look to both the participant site and admin console while keeping the backend features and information.
 6. Deploy the result on the user's Windows system. The user created the Google Web OAuth client and confirmed the local environment is configured.
 7. Import the challenges bundled with CyberArena and make the admin background solid black without the inherited decorative photograph.
+8. Match the operator profile reference throughout the participant and admin interfaces, with square panels, green headers, amber labels, light and dark modes, and Inter headings and the original JetBrains Mono panel type. The profile grid and window styling follow the original implementation in commit `963e398`.
 
 ## Implementation and decisions
 
@@ -19,7 +20,7 @@ For the operator and developer handoff, see `documentation.md`; keep it aligned 
 - Google OpenID Connect uses Authlib with state, nonce, and PKCE. The server checks verified email, exact domain, and Workspace hosted-domain claims. Returning accounts are keyed by `google_sub`. A verified matching legacy email can bind its original participant ID once. Configured admin addresses in `GOOGLE_ADMIN_EMAILS` bootstrap admin access. Administrators can grant or revoke roles for other linked users in Admin → Users. Legacy password sessions use a different cookie and cannot authenticate.
 - Submissions, solves, attempts, hints, and unlocks use the participant ID. Existing activity travels with its recorded actor. Legacy rows with shared ownership alone have no individual recipient. The migration adds `google_sub`, drops old password hashes and the retired abuse-report table, and captures a fresh individual snapshot if an old scoreboard freeze is present.
 - The HMAC implementation in `utils/flag_hmac.py` is byte-for-byte unchanged. Individual container flag creation and validation call the existing user-scoped HMAC path. General submissions and login audit records, rate limits, attempt caps, and dynamic flag diagnostics remain available.
-- The admin shell uses the CyberArena light and dark palettes, follows the system setting by default, and shares the ca-mode preference with React. The shared template omits the decorative photograph. Admin pages omit custom background CSS.
+- The admin shell uses the CyberArena light and dark palettes, starts in dark mode for new browsers, and shares the ca-mode preference with React. The shared template omits the decorative photograph. Admin pages omit custom background CSS.
 - The upstream Roman Challenge is a Crypto puzzle worth 50 points. Its original archive app used a static flag. The local Docker adapter switches that assignment to the existing per-instance `FLAG` environment variable. The original puzzle interaction and assets are preserved.
 
 ## Jump directly to the code
@@ -32,7 +33,7 @@ For the operator and developer handoff, see `documentation.md`; keep it aligned 
 | API headers, JSON/form payloads, frontend live connection | `frontend/src/api/client.js`, `frontend/src/api/live.js` |
 | Challenge filters, cards, and progress header | `frontend/src/pages/Challenges.jsx`, `frontend/src/context/ProgressContext.jsx` |
 | Challenge detail, flag forms, Docker actions | `frontend/src/pages/ChallengeDetail.jsx`, `frontend/src/components/FlagSubmit.jsx`, `frontend/src/context/InstancesContext.jsx` |
-| React theme and panel heading | `frontend/src/components/theme.css`, `frontend/src/components/TerminalPanel.jsx` |
+| Shared colour palette and panel headings | `static/css/terminal.css`, `frontend/src/styles/components.css`, `frontend/src/components/ui/Card.jsx` |
 | Leaderboard filters, refresh, ranks, and visibility UI | `frontend/src/pages/Leaderboard.jsx` |
 | Participant identity and solve history | `frontend/src/pages/Profile.jsx`, `routes/auth.py` → `profile`; `services/scoring.py` → `get_user_progress` |
 | Display name and profile picture | `frontend/src/pages/ProfileSettings.jsx`, `frontend/src/components/UserMenu.jsx`, `routes/auth.py` → `profile_settings`, `serve_avatar`; `models/user.py` → `public_name`; `scripts/db_schema.py` → `ensure_user_profile_schema` |

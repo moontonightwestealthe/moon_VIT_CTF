@@ -1,6 +1,6 @@
 #root:has(.ca-not-found) {
   min-block-size: 100vh;
-  background: var(--ca-bg);
+  background: var(--ca-scanlines) var(--ca-bg);
 }
 
 .ca-not-found {

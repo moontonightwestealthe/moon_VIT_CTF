@@ -129,7 +129,7 @@ Access `/admin/` after signing in as an administrator. Available areas include:
 - **Users:** view activity and solves, activate/deactivate accounts, grant/revoke stored admin rights and adjust points.
 - **Hints and notifications:** manage challenge hints and their costs, review hint logs, and send event notices.
 - **Submissions:** inspect and export submissions. Dynamic flag diagnostics and Docker status help investigate instance issues.
-- **Settings and backups:** event branding/theme, system settings, backup creation and restore. Participant branding can be customized; the admin shell has its own solid-black style.
+- **Settings and backups:** event branding/theme, system settings, backup creation and restore. The participant and admin interfaces share a light theme and a black dark theme. New browsers open in dark mode. Inter page headings and JetBrains Mono panel text reproduce the original operator profile, with green borders and amber field labels. The theme switch remembers the choice in the browser. Edit the shared palette in [terminal.css](static/css/terminal.css).
 
 Scores are individual. `services/scoring.py`, `models/submission.py`, `models/hint.py` and `models/challenge.py` define actual scoring behavior, including dynamic challenge values, hint costs and first-blood settings. Validate event rules using test accounts before opening the competition.
 
