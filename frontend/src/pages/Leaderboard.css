@@ -1,13 +1,7 @@
-/* The legacy shell still paints a terminal background on the body. */
-body:has(.leaderboard-page:not([data-custom-background])) {
-  background-color: var(--ca-bg);
-  background-image: var(--ca-scanlines);
-}
-
 .leaderboard-page {
   display: grid;
   gap: 1.25rem;
-  inline-size: min(100% - 2rem, 70rem);
+  inline-size: calc(100% - 2 * var(--ca-page-gutter));
   margin-inline: auto;
   padding-block: 2.125rem 3rem;
   color: var(--ca-text);

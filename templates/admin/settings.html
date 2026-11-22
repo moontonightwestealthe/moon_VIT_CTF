@@ -59,41 +59,32 @@
         </form>
         <section class="ca-card">
             <h2>Appearance</h2>
-            <form method="post" action="{{ url_for('admin.update_background_theme') }}" class="ca-form">
+            <form method="post" action="{{ url_for('admin.update_appearance') }}" class="ca-form">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <fieldset id="adminThemeSelect" aria-describedby="adminThemeNotice" class="mb-3">
+                {% set palette = site_palette %}
+                <fieldset id="adminThemeSelect" class="mb-3">
                     <legend class="fs-6">Colour palette</legend>
                     <div class="d-flex flex-wrap gap-3">
-                        {% for value, label in [('default', 'Default'), ('graphite', 'Graphite'), ('forest', 'Forest'), ('copper', 'Copper'), ('paper', 'Paper')] %}
+                        {% for value, label in site_palettes.items() %}
                         <div class="form-check">
                             <input class="form-check-input" type="radio" id="palette-{{ value }}" name="site_theme" value="{{ value }}"
-                                   {% if settings.get('site_theme', 'default') == value %}checked{% endif %}>
-                            <label for="palette-{{ value }}">
-                                <span class="d-inline-block border bg-primary p-2 align-middle" aria-hidden="true"></span>
-                                {{ label }}
-                            </label>
+                                   {% if palette == value %}checked{% endif %}>
+                            <label for="palette-{{ value }}">{{ label }}</label>
                         </div>
                         {% endfor %}
                     </div>
-                    <p class="form-text mb-0" id="adminThemeNotice" role="status">The participant site uses the CyberArena brand colours for every palette.</p>
                 </fieldset>
+                {% set font = site_font %}
                 <details class="mb-3">
                     <summary>Advanced</summary>
-                    <div class="form-check form-switch my-3">
-                        <input class="form-check-input" type="checkbox" id="custom_background_enabled" name="custom_background_enabled"
-                               {% if settings.get('custom_background_enabled', False) %}checked{% endif %}>
-                        <label for="custom_background_enabled">Enable custom background</label>
+                    <div class="mt-3">
+                        <label for="site_font">Font</label>
+                        <select id="site_font" name="site_font">
+                            {% for value, label in site_fonts.items() %}
+                            <option value="{{ value }}"{% if font == value %} selected{% endif %}>{{ label }}</option>
+                            {% endfor %}
+                        </select>
                     </div>
-                    <label for="custom_background_css">Custom background CSS</label>
-                    <textarea id="custom_background_css" name="custom_background_css" class="ca-code" rows="5">{{ settings.get('custom_background_css', '') }}</textarea>
-                    <div class="ca-toolbar my-2">
-                        <button type="button" class="ca-btn ca-btn--ghost" onclick="applyExample(1)">Default preset</button>
-                        <button type="button" class="ca-btn ca-btn--ghost" onclick="applyExample(2)">Forest preset</button>
-                        <button type="button" class="ca-btn ca-btn--ghost" onclick="applyExample(3)">Copper preset</button>
-                        <button type="button" class="ca-btn ca-btn--ghost" onclick="applyExample(4)">Paper preset</button>
-                        <button type="button" class="ca-btn ca-btn--ghost" onclick="applyExample(5)">Graphite preset</button>
-                    </div>
-                    <button type="button" class="ca-btn ca-btn--outline" onclick="previewBackground()">Preview custom background</button>
                 </details>
                 <button class="ca-btn ca-btn--primary" type="submit">Save appearance</button>
             </form>
@@ -156,51 +147,6 @@
 {% endblock %}
 {% block extra_js %}
 <script>
-function getFlaskVersion() {
-    return {{ flask_version|tojson }};
-}
-
-const examples = ['default', 'forest', 'copper', 'paper', 'graphite'];
-
-function applyExample(num) {
-    const palette = examples[num - 1];
-    const selector = document.getElementById('adminThemeSelect');
-    const choice = selector.querySelector(`input[value="${palette}"]`);
-    choice.checked = true;
-    choice.dispatchEvent(new Event('change', {bubbles: true}));
-    document.getElementById('custom_background_css').value = 'body { background-color: var(--canvas); }';
-    document.getElementById('custom_background_enabled').checked = true;
-}
-
-function previewBackground() {
-    const css = document.getElementById('custom_background_css').value;
-    const enabled = document.getElementById('custom_background_enabled').checked;
-
-    if (!enabled) {
-        alert('Enable "Custom Background" first to preview.');
-        return;
-    }
-
-    if (!css.trim()) {
-        alert('Enter some CSS code to preview.');
-        return;
-    }
-
-    // Remove existing preview style
-    const existingStyle = document.getElementById('preview-background-style');
-    if (existingStyle) {
-        existingStyle.remove();
-    }
-
-    // Apply preview
-    const style = document.createElement('style');
-    style.id = 'preview-background-style';
-    style.textContent = css;
-    document.head.appendChild(style);
-
-    alert('Preview applied! Scroll around to see the effect. Save to make it permanent.');
-}
-
 const logoInput = document.getElementById('ctf_logo');
 const logoPreview = document.getElementById('logo-preview');
 const savedLogo = logoPreview.getAttribute('src');

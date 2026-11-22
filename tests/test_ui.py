@@ -72,7 +72,7 @@ class UIFlows(unittest.TestCase):
                 self.assertEqual(response.status_code, 200, response.text[:200])
                 self.assertIn('aria-label="Admin console"', response.text)
                 if path == '/admin/settings':
-                    self.assertEqual(response.text.count('const examples ='), 1)
+                    self.assertIn('name="site_font"', response.text)
 
     def test_flag_and_hint_requests_accept_csrf(self):
         self.login()
@@ -158,29 +158,44 @@ class UIFlows(unittest.TestCase):
         self.assertTrue(result.json['success'])
         self.assertEqual(self.client.get('/api/notifications').json['unread'], 0)
 
-    def test_admin_theme_and_logo_can_be_saved_locally(self):
+    def test_admin_appearance_and_logo_can_be_saved_locally(self):
         from io import BytesIO
         from tempfile import TemporaryDirectory
         self.login(admin=True)
+        visitor = app.test_client()
+        with app.app_context():
+            Settings.set('site_theme', 'forest')
+            Settings.set('custom_background_enabled', True, 'bool')
+            Settings.set('custom_background_css', 'body { background: red; }')
+        self.assertIn('data-palette="navy" data-font="inter"', visitor.get('/').text)
+        self.assertEqual(visitor.get('/api/session').json['event']['theme'], 'navy')
+
         token = self.token('/admin/settings')
-        response = self.client.post('/admin/settings/background-theme', data={
+        response = self.client.post('/admin/settings/appearance', data={
             'csrf_token': token,
-            'site_theme': 'forest',
-            'custom_background_enabled': 'on',
-            'custom_background_css': 'body { background-color: var(--canvas); }',
+            'site_theme': 'neon',
+            'site_font': 'georgia',
         }, follow_redirects=True)
         self.assertEqual(response.status_code, 200)
+        self.assertIn('data-palette="neon" data-font="georgia"', response.text)
         with app.app_context():
-            self.assertTrue(Settings.get('custom_background_enabled', type='bool'))
-            self.assertEqual(Settings.get('site_theme'), 'forest')
-        self.assertIn('id="adminThemeSelect"', response.text)
-        visitor = app.test_client()
-        visitor_home = visitor.get('/')
-        self.assertIn('data-theme="forest"', visitor_home.text)
-        self.assertIn('data-custom-background="true"', visitor_home.text)
-        self.assertIn('id="custom-background-theme"', visitor_home.text)
-        self.assertNotIn('class="technology-background"', visitor_home.text)
-        self.assertNotIn('adminThemeSelect', visitor.get('/').text)
+            self.assertEqual(Settings.get('site_theme'), 'neon')
+            self.assertEqual(Settings.get('site_font'), 'georgia')
+            self.assertEqual(Settings.get('custom_background_css'), 'body { background: red; }')
+        visitor_home = visitor.get('/').text
+        self.assertIn('data-palette="neon" data-font="georgia"', visitor_home)
+        self.assertNotIn('background: red', visitor_home)
+        event = visitor.get('/api/session').json['event']
+        self.assertEqual((event['theme'], event['font']), ('neon', 'georgia'))
+        self.assertNotIn('background_css', event)
+
+        for palette, font in [('forest', 'inter'), ('navy', 'unsupported')]:
+            self.client.post('/admin/settings/appearance', data={
+                'csrf_token': token, 'site_theme': palette, 'site_font': font,
+            })
+            event = visitor.get('/api/session').json['event']
+            self.assertEqual((event['theme'], event['font']), ('neon', 'georgia'))
+
         with TemporaryDirectory(dir='uploads') as folder:
             old_folder = app.config['LOGO_UPLOAD_FOLDER']
             app.config['LOGO_UPLOAD_FOLDER'] = folder
@@ -198,12 +213,16 @@ class UIFlows(unittest.TestCase):
             finally:
                 app.config['LOGO_UPLOAD_FOLDER'] = old_folder
 
-    def test_player_cannot_change_the_site_theme(self):
+    def test_player_cannot_change_appearance(self):
         self.login()
-        response = self.client.post('/admin/settings/background-theme', data={'site_theme': 'paper'})
+        response = self.client.post('/admin/settings/appearance', data={
+            'csrf_token': self.token('/profile'),
+            'site_theme': 'neon',
+            'site_font': 'georgia',
+        })
         self.assertEqual(response.status_code, 302)
-        with app.app_context():
-            self.assertEqual(Settings.get('site_theme', 'default'), 'default')
+        event = self.client.get('/api/session').json['event']
+        self.assertEqual((event['theme'], event['font']), ('navy', 'inter'))
         self.assertNotIn('adminThemeSelect', self.client.get('/').text)
 
 

@@ -13,7 +13,7 @@
 
 :where(h1, h2, h3, h4, h5, h6) {
   margin-block: 0 0.5em;
-  color: var(--ca-text);
+  color: var(--ca-page-heading, var(--ca-text));
   font-weight: 700;
   line-height: 1.2;
 }
@@ -54,7 +54,7 @@
 svg.lucide { stroke-width: 1.5; }
 
 .arena-page {
-  inline-size: min(100% - 2rem, 1000px);
+  inline-size: calc(100% - 2 * var(--ca-page-gutter));
   margin-inline: auto;
   padding-block: 1.5rem 3rem;
 }

@@ -260,7 +260,7 @@ export default function Guide() {
   }, [eventName]);
 
   return (
-    <div className="guide-page" ref={pageRef} data-custom-background={event?.background_css ? '' : undefined}>
+    <div className="guide-page" ref={pageRef}>
       {headerReady && !signedIn && (
         <header className="guide-topbar">
           <div className="guide-container guide-topbar-inner">

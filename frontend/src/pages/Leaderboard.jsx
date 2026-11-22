@@ -87,7 +87,7 @@ function StandingsTable({ rows, userId }) {
 }
 
 export default function Leaderboard() {
-  const { session, user } = useAuth();
+  const { user } = useAuth();
   const [standings, setStandings] = useState(null);
   const [error, setError] = useState('');
   const [view, setView] = useState('top');
@@ -143,7 +143,7 @@ export default function Leaderboard() {
     : standings.me;
 
   return (
-    <main className="leaderboard-page" data-custom-background={session?.event?.background_css ? true : undefined}>
+    <main className="leaderboard-page">
       <header className="leaderboard-header">
         <div>
           <h1>Leaderboard</h1>

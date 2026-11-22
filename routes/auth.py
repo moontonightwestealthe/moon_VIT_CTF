@@ -146,9 +146,8 @@ def session_info():
         'logo': url_for('serve_logo', filename=logo) if logo else None,
         'scoreboard_visible': Settings.get('scoreboard_visible', True, type='bool'),
         'first_blood_bonus': Settings.get('first_blood_bonus', 0, type='int'),
-        'theme': Settings.get('site_theme', 'default'),
-        'background_css': Settings.get('custom_background_css', '')
-        if Settings.get('custom_background_enabled', False, type='bool') else '',
+        'theme': Settings.site_palette(),
+        'font': Settings.site_font(),
     }
     response = jsonify(user=user, csrf_token=CSRFProtection.generate_csrf_token(),
                        google_enabled=google_login_configured(), messages=messages, event=event)

@@ -30,7 +30,35 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 });
 
-if (document.getElementById('userDropdown')) {
+const accountTrigger = document.getElementById('userDropdown');
+if (accountTrigger) {
+    const panel = document.getElementById(accountTrigger.getAttribute('aria-controls'));
+    const avatar = accountTrigger.querySelector('.ca-avatar img');
+
+    if (avatar) {
+        avatar.addEventListener('error', () => avatar.remove(), { once: true });
+        if (avatar.complete && !avatar.naturalWidth) avatar.remove();
+    }
+
+    function setAccountOpen(open) {
+        panel.hidden = !open;
+        accountTrigger.setAttribute('aria-expanded', String(open));
+        if (open) panel.querySelector('[data-header-focus]').focus();
+    }
+
+    accountTrigger.addEventListener('click', () => setAccountOpen(panel.hidden));
+    document.addEventListener('click', event => {
+        if (panel.hidden || accountTrigger.contains(event.target) || panel.contains(event.target)) return;
+        setAccountOpen(false);
+        if (!event.target.closest('[data-bs-toggle]')) accountTrigger.focus();
+    });
+    document.addEventListener('keydown', event => {
+        if (panel.hidden || event.defaultPrevented || event.key !== 'Escape') return;
+        event.preventDefault();
+        setAccountOpen(false);
+        accountTrigger.focus();
+    });
+
     window.addEventListener('pagehide', event => {
         if (event.persisted) document.documentElement.hidden = true;
     });

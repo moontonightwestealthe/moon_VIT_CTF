@@ -56,7 +56,7 @@
                             <th scope="col">Category</th>
                             <th scope="col">Points (current / initial)</th>
                             <th scope="col">Solves</th>
-                            <th scope="col">Enabled</th>
+                            <th scope="col">Status</th>
                             <th scope="col">Actions</th>
                         </tr>
                     </thead>
@@ -72,21 +72,21 @@
                             <td>{{ challenge.get_current_points() }} / {{ challenge.initial_points }}</td>
                             <td>{{ challenge.solve_count }}</td>
                             <td>
-                                <div class="ca-toolbar">
-                                    <span class="ca-status{{ ' ca-status--active' if challenge.is_enabled else '' }}"
-                                          id="enabled-badge-{{ challenge.id }}">{{ 'Enabled' if challenge.is_enabled else 'Disabled' }}</span>
-                                    <button type="button" class="ca-btn ca-btn--outline" id="toggle-btn-{{ challenge.id }}"
-                                            onclick="toggleEnabled({{ challenge.id }}, this.dataset.enabled === 'true')"
-                                            data-enabled="{{ 'true' if challenge.is_enabled else 'false' }}">
-                                        <span id="toggle-icon-{{ challenge.id }}">{{ 'Disable' if challenge.is_enabled else 'Enable' }}</span>
-                                    </button>
-                                </div>
+                                <button type="button" class="ca-btn ca-btn--{{ 'primary' if challenge.is_enabled else 'outline' }} ca-challenge-toggle"
+                                        onclick="toggleEnabled(this)"
+                                        data-url="{{ url_for('admin.toggle_challenge_enabled', challenge_id=challenge.id) }}"
+                                        title="{{ 'Disable challenge' if challenge.is_enabled else 'Enable challenge' }}">
+                                    <i class="bi bi-power" aria-hidden="true"></i>
+                                    <span data-challenge-state>{{ 'Enabled' if challenge.is_enabled else 'Disabled' }}</span>
+                                    <span class="visually-hidden">{{ challenge.name }}</span>
+                                </button>
                             </td>
                             <td>
-                                <div class="ca-toolbar">
-                                    <a href="{{ url_for('admin.edit_challenge', challenge_id=challenge.id) }}" class="ca-btn ca-btn--ghost">Edit</a>
-                                    <button type="button" class="ca-btn ca-btn--outline"
-                                            onclick='deleteChallenge({{ challenge.id }}, {{ challenge.name|tojson }})'>Delete challenge</button>
+                                <div class="ca-toolbar ca-challenge-actions">
+                                    <a href="{{ url_for('admin.edit_challenge', challenge_id=challenge.id) }}" class="ca-btn ca-btn--outline ca-btn--icon"
+                                       title="Edit challenge" aria-label="Edit challenge"><i class="bi bi-pencil" aria-hidden="true"></i></a>
+                                    <button type="button" class="ca-btn ca-btn--outline ca-btn--icon" title="Delete challenge" aria-label="Delete challenge"
+                                            onclick='deleteChallenge({{ challenge.id }}, {{ challenge.name|tojson }})'><i class="bi bi-trash" aria-hidden="true"></i></button>
                                 </div>
                             </td>
                         </tr>
@@ -106,33 +106,27 @@
 
 {% block extra_js %}
 <script>
-function toggleEnabled(id, currentlyEnabled) {
-    fetchWithCSRF(`/admin/challenges/${id}/toggle-enabled`, {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json'
-        }
-    })
-    .then(response => response.json())
-    .then(data => {
-        if (data.success) {
-            const newState = data.is_enabled;
-            
-            const badge = document.getElementById(`enabled-badge-${id}`);
-            badge.classList.toggle('ca-status--active', newState);
-            badge.textContent = newState ? 'Enabled' : 'Disabled';
-            document.getElementById(`toggle-btn-${id}`).dataset.enabled = newState;
-            document.getElementById(`toggle-icon-${id}`).textContent = newState ? 'Disable' : 'Enable';
-
-            showFlash(`Challenge ${newState ? 'enabled' : 'disabled'} successfully`, 'success');
-        } else {
+async function toggleEnabled(button) {
+    if (button.getAttribute('aria-disabled') === 'true') return;
+    button.setAttribute('aria-disabled', 'true');
+    try {
+        const response = await fetchWithCSRF(button.dataset.url, { method: 'POST' });
+        const data = await response.json();
+        if (!response.ok || !data.success) {
             showFlash(data.message || 'Error toggling challenge', 'danger');
+            return;
         }
-    })
-    .catch(error => {
-        console.error('Error:', error);
+        const enabled = data.is_enabled;
+        button.classList.toggle('ca-btn--primary', enabled);
+        button.classList.toggle('ca-btn--outline', !enabled);
+        button.querySelector('[data-challenge-state]').textContent = enabled ? 'Enabled' : 'Disabled';
+        button.title = enabled ? 'Disable challenge' : 'Enable challenge';
+        showFlash(data.message, 'success');
+    } catch {
         showFlash('Error toggling challenge', 'danger');
-    });
+    } finally {
+        button.removeAttribute('aria-disabled');
+    }
 }
 
 function deleteChallenge(id, name) {
