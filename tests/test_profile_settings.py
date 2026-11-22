@@ -82,7 +82,7 @@ class ProfileSettingsTests(unittest.TestCase):
             self.assertEqual(picture.status_code, 200)
             self.assertEqual(picture.mimetype, 'image/png')
             self.assertEqual(picture.headers['X-Content-Type-Options'], 'nosniff')
-            self.assertEqual(picture.data, PNG)
+            self.assertTrue(picture.data.startswith(b'\x89PNG\r\n\x1a\n'))  # re-encoded, not the raw upload
 
         replaced = self.save(avatar=(io.BytesIO(PNG), 'picture.png'))
         self.assertEqual(replaced.status_code, 200)

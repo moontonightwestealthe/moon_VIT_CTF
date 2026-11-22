@@ -19,6 +19,7 @@ from models.user import GOOGLE_DOMAIN, User
 from routes.arena import arena_page
 from security_utils import CSRFProtection
 from services.cache import cache_service
+from services.image_sanitizer import InvalidImage, sanitize_image
 from utils.audit import log_audit_event
 from utils.identity import first_name, initials, split_vit_name
 
@@ -259,6 +260,11 @@ def serve_avatar(filename):
     response = send_from_directory(Path(current_app.config['AVATAR_UPLOAD_FOLDER']).resolve(),
                                    filename, mimetype=AVATAR_MIMETYPES[match[1]])
     response.headers['X-Content-Type-Options'] = 'nosniff'
+    # Even if a stored file were ever interpreted as a document, it gets no script, no
+    # same-origin access and no network.
+    response.headers['Content-Security-Policy'] = "default-src 'none'; img-src 'self'; sandbox"
+    response.headers['Content-Disposition'] = f'inline; filename="{filename}"'
+    response.headers['Cross-Origin-Resource-Policy'] = 'same-origin'
     return response
 
 
@@ -293,6 +299,12 @@ def profile_settings():
             if len(data) > limit:
                 return jsonify(message='The picture must be 2 MB or smaller.'), 413
             if _avatar_extension(data) != suffix:
+                return jsonify(message='The file contents do not match the picture format.'), 400
+            try:
+                data, clean_suffix = sanitize_image(data)
+            except InvalidImage as error:
+                return jsonify(message=str(error)), 400
+            if clean_suffix != suffix:
                 return jsonify(message='The file contents do not match the picture format.'), 400
             filename = f'{uuid4().hex}.{suffix}'
             path = folder / filename
