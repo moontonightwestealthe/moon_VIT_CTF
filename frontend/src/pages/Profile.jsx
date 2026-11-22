@@ -1,7 +1,6 @@
 import { useEffect } from 'react';
-import { Info } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { Avatar, Banner, Button, Card, Chip, EmptyState } from '../components/ui';
+import { Banner, Card, Chip } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { useProgress } from '../context/ProgressContext';
 import './Profile.css';
@@ -14,18 +13,20 @@ function ProfileTime({ value, showTime = false }) {
   const date = new Date(timestamp);
   if (Number.isNaN(date.getTime())) return '—';
 
-  return <time dateTime={date.toISOString()}>{showTime ? date.toLocaleString() : date.toLocaleDateString()}</time>;
+  return <time dateTime={date.toISOString()}>{showTime ? date.toLocaleString() : date.toLocaleDateString('en-GB')}</time>;
 }
 
 export default function Profile() {
   const { user } = useAuth();
-  const { points, solves, firstBloods, rank, loading, error } = useProgress();
+  const { points, solves, firstBloods, loading, error } = useProgress();
   const displayName = user.display_name || user.full_name || user.username;
-  const stats = [
+  const details = [
+    ['Username', user.username],
+    ['Email', user.email],
+    ['Joined', <ProfileTime value={user.created_at} />],
     ['Score', loading ? '…' : points],
     ['Solves', loading ? '…' : solves.length],
     ['First bloods', loading ? '…' : firstBloods.length],
-    ['Rank', rank == null ? '—' : '#' + rank],
   ];
 
   useEffect(() => {
@@ -33,42 +34,24 @@ export default function Profile() {
   }, []);
 
   return (
-    <main className="ca-profile">
-      <Card as="header" className="ca-profile-header">
-        <Avatar name={displayName} initials={user.initials} avatarUrl={user.avatar_url} className="ca-profile-avatar" />
-        <div className="ca-profile-identity">
-          <h1>{displayName}</h1>
-          <small>{user.username}</small>
-          <div className="ca-profile-chips">
-            {user.reg_no && <Chip>{user.reg_no}</Chip>}
-            <Chip tone={user.is_admin ? 'primary' : 'neutral'}>{user.is_admin ? 'Admin' : 'Participant'}</Chip>
-          </div>
-          <div>{user.email}</div>
-          <div>Joined <ProfileTime value={user.created_at} /></div>
-        </div>
-      </Card>
+    <main className="ca-profile operator-profile">
+      <header className="ca-profile-heading">
+        <h1>{displayName}{user.reg_no && !displayName.includes(user.reg_no) && ' ' + user.reg_no}</h1>
+      </header>
 
-      {user.is_admin ? (
-        <Banner icon={Info}>Admins don’t earn points or appear in the rankings.</Banner>
-      ) : (
-        <dl className="ca-profile-stats" aria-label="Profile statistics" aria-busy={loading}>
-          {stats.map(([label, value]) => (
-            <Card as="div" key={label}>
-              <dt>{label}</dt>
-              <dd>{value}</dd>
-            </Card>
+      <Card title="Operator profile">
+        <dl className="operator-metrics" aria-busy={loading}>
+          {details.map(([label, value]) => (
+            <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
           ))}
         </dl>
-      )}
+      </Card>
 
       <Card title="Solve history" className="ca-profile-history">
         {error && <Banner tone="danger">{error}</Banner>}
         {loading && <Banner>Loading solve history…</Banner>}
         {!loading && !error && solves.length === 0 && (
-          <EmptyState
-            title="No challenges solved yet."
-            actions={<Button to="/challenges/">Browse challenges</Button>}
-          />
+          <p className="operator-empty">No challenges solved yet.</p>
         )}
         {solves.length > 0 && (
           <table>
