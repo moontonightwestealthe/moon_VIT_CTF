@@ -27,6 +27,9 @@ export const apiClient = {
       body: JSON.stringify(data),
     });
   },
+  postForm(path, body) {
+    return request(path, { method: 'POST', body, headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+  },
   submitFlag(path, flag) {
     return request(path, { method: 'POST', body: new URLSearchParams({ flag }) });
   },

@@ -1,152 +1,101 @@
 {% extends "base.html" %}
-
-{% block title %}Backup Management - Admin - {{ ctf_name }}{% endblock %}
-
+{% from 'admin/_macros.html' import page_header, empty_state, stat, status %}
+{% block title %}Backups - Admin - {{ ctf_name }}{% endblock %}
 {% block content %}
-<div class="row">
-    <div class="col-md-3">
-        {% include 'admin/_sidebar.html' %}
-    </div>
-    
-    <div class="col-md-9">
-        <h2 class="mb-4">
-            <i class="bi bi-cloud-arrow-down"></i> Backup Management
-        </h2>
-        
-        <!-- Stats Cards -->
-        <div class="row mb-4">
-            <div class="col-md-4">
-                <div class="card">
-                    <div class="card-body text-center">
-                        <h5 class="card-title">Total Backups</h5>
-                        <h2 id="total-backups" class="text-primary">-</h2>
+<div class="ca-shell">
+    {% include 'admin/_sidebar.html' %}
+    <div class="ca-dashboard">
+        {{ page_header('Backups') }}
+        {% set frequency = settings.get('backup_frequency', 'disabled') %}
+        {% set schedules = {'disabled': 'Disabled', 'hourly': 'Every hour', 'daily': 'Daily at 2:00 AM',
+                            'weekly': 'Sunday at 2:00 AM', 'monthly': 'First day of the month at 2:00 AM'} %}
+        {% set total %}<span id="total-backups">Loading</span>{% endset %}
+        {% set latest %}<span id="latest-backup">Loading</span>{% endset %}
+        {% set schedule %}{{ status(schedules.get(frequency, 'Unknown'), frequency in ['hourly', 'daily', 'weekly', 'monthly']) }}{% endset %}
+        {% set schedule_help %}
+            {{ settings.get('timezone', 'UTC') }}.
+            <a href="{{ url_for('admin.settings') }}#system-settings">Edit schedule in Settings</a>
+        {% endset %}
+        <dl class="row g-3 mb-0">
+            <div class="col-lg-4">{{ stat('Total backups', total) }}</div>
+            <div class="col-lg-4">{{ stat('Latest backup', latest) }}</div>
+            <div class="col-lg-4">{{ stat('Automatic backups', schedule, schedule_help) }}</div>
+        </dl>
+        <div class="row g-3 align-items-start">
+            <div class="col-lg-6">
+                <section class="ca-card ca-card--accent">
+                    <h2>Create backup</h2>
+                    <div class="form-check mb-2">
+                        <input type="checkbox" class="form-check-input" id="includeUploads" autocomplete="off">
+                        <label for="includeUploads">Include uploaded files</label>
                     </div>
-                </div>
+                    <div class="form-check mb-3">
+                        <input type="checkbox" class="form-check-input" id="includeRedis" autocomplete="off">
+                        <label for="includeRedis">Include Redis snapshot</label>
+                    </div>
+                    <button type="button" class="ca-btn ca-btn--primary" onclick="createBackup(this)">Create backup</button>
+                </section>
             </div>
-            <div class="col-md-4">
-                <div class="card">
-                    <div class="card-body text-center">
-                        <h5 class="card-title">Latest Backup</h5>
-                        <h6 id="latest-backup" class="text-muted">-</h6>
+            <div class="col-lg-6">
+                <section class="ca-card">
+                    <h2>Upload backup</h2>
+                    <div class="ca-empty" id="backup-dropzone">
+                        <p>Drop a <code>.sql.gz</code> backup here or choose a file.</p>
+                        <button type="button" class="ca-btn ca-btn--outline" onclick="document.getElementById('uploadInput').click()">Choose backup file</button>
+                        <input type="file" id="uploadInput" accept=".sql.gz" hidden onchange="uploadBackup(event)">
                     </div>
-                </div>
-            </div>
-            <div class="col-md-4">
-                <div class="card">
-                    <div class="card-body text-center">
-                        <h5 class="card-title">Auto Backup</h5>
-                        {% set backup_freq = settings.get('backup_frequency', 'disabled') %}
-                        {% if backup_freq == 'disabled' %}
-                            <h6 class="text-danger">Disabled</h6>
-                        {% elif backup_freq == 'hourly' %}
-                            <h6 class="text-success"> Every Hour</h6>
-                        {% elif backup_freq == 'daily' %}
-                            <h6 class="text-success"> Daily (2:00 AM)</h6>
-                        {% elif backup_freq == 'weekly' %}
-                            <h6 class="text-success"> Weekly (Sunday)</h6>
-                        {% elif backup_freq == 'monthly' %}
-                            <h6 class="text-success"> Monthly (1st)</h6>
-                        {% endif %}
-                        <small class="text-muted">
-                            <a href="{{ url_for('admin.settings') }}#system-settings">Change frequency</a>
-                        </small>
-                    </div>
-                </div>
+                </section>
             </div>
         </div>
-        
-        <!-- Actions -->
-        <div class="card mb-4">
-            <div class="card-header">
-                <h5 class="mb-0">Quick Actions</h5>
+        <section class="ca-card">
+            <div class="ca-toolbar justify-content-between mb-3">
+                <h2 class="mb-0">Available backups</h2>
+                <button type="button" class="ca-btn ca-btn--outline" onclick="loadBackups()">Refresh list</button>
             </div>
-            <div class="card-body">
-                <div class="mb-2">
-                    <div class="btn-group" role="group" aria-label="backup options">
-                        <input type="checkbox" class="btn-check" id="includeUploads" autocomplete="off">
-                        <label class="btn btn-outline-secondary" for="includeUploads">Include uploaded files</label>
-
-                        <input type="checkbox" class="btn-check" id="includeRedis" autocomplete="off">
-                        <label class="btn btn-outline-secondary" for="includeRedis">Include Redis snapshot</label>
-                    </div>
+            <p id="loading" role="status">Loading backups...</p>
+            <div id="backups-container" class="mt-2">
+                <div class="table-responsive" hidden>
+                    <table class="ca-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Name</th>
+                                <th scope="col">Created</th>
+                                <th scope="col">Size (MB)</th>
+                                <th scope="col">Type</th>
+                                <th scope="col">Components</th>
+                                <th scope="col">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="backups-list"></tbody>
+                    </table>
                 </div>
-
-                <div>
-                    <button class="btn btn-primary" onclick="createBackup()">
-                        <i class="bi bi-plus-circle"></i> Create Manual Backup
-                    </button>
-                    <button class="btn btn-success ms-2" onclick="document.getElementById('uploadInput').click()">
-                        <i class="bi bi-upload"></i> Upload Backup
-                    </button>
-                    <button class="btn btn-secondary ms-2" onclick="loadBackups()">
-                        <i class="bi bi-arrow-clockwise"></i> Refresh List
-                    </button>
-                </div>
-                
-                <input type="file" id="uploadInput" accept=".sql.gz" style="display: none;" onchange="uploadBackup(event)">
-                
-                <div class="alert alert-info mt-3 mb-0">
-                    <i class="bi bi-info-circle"></i>
-                    <strong>Note:</strong> Backups contain database snapshots (SQL dumps). 
-                    You can download, upload, and restore backups. Uploads must be .sql.gz format.
-                </div>
+                <div id="no-backups" hidden>{{ empty_state('No backups found') }}</div>
             </div>
-        </div>
-        
-        <!-- Backups List -->
-        <div class="card">
-            <div class="card-header">
-                <h5 class="mb-0">Available Backups</h5>
-            </div>
-            <div class="card-body">
-                <div id="loading" class="text-center py-5">
-                    <div class="spinner-border text-primary" role="status">
-                        <span class="visually-hidden">Loading...</span>
-                    </div>
-                    <p class="mt-2">Loading backups...</p>
-                </div>
-                
-                <div id="backups-container" style="display: none;">
-                    <div class="table-responsive">
-                        <table class="table table-hover">
-                            <thead>
-                                <tr>
-                                    <th>Backup Name</th>
-                                    <th>Timestamp</th>
-                                    <th>Components</th>
-                                    <th>Size (MB)</th>
-                                    <th>Actions</th>
-                                </tr>
-                            </thead>
-                            <tbody id="backups-list">
-                            </tbody>
-                        </table>
-                    </div>
-                    
-                    <div id="no-backups" class="alert alert-warning" style="display: none;">
-                        <i class="bi bi-exclamation-triangle"></i>
-                        No backups found. Create your first backup now!
-                    </div>
-                </div>
-                
-                <div id="error-message" class="alert alert-danger" style="display: none;"></div>
-            </div>
-        </div>
+            <p id="error-message" hidden class="ca-banner ca-banner--error mb-0" role="alert"></p>
+        </section>
     </div>
 </div>
-
+{% endblock %}
+{% block extra_js %}
 <script>
 let backupsData = [];
 
 // Load backups on page load
 document.addEventListener('DOMContentLoaded', function() {
     loadBackups();
+    const dropzone = document.getElementById('backup-dropzone');
+    dropzone.addEventListener('dragover', event => event.preventDefault());
+    dropzone.addEventListener('drop', event => {
+        event.preventDefault();
+        uploadBackup(event);
+    });
 });
 
 function loadBackups() {
+    document.getElementById('loading').textContent = 'Loading backups...';
     document.getElementById('loading').style.display = 'block';
     document.getElementById('backups-container').style.display = 'none';
-    document.getElementById('error-message').style.display = 'none';
+    document.getElementById('error-message').hidden = true;
     
     fetchWithCSRF('/admin/backups/api/list')
         .then(response => response.json())
@@ -171,57 +120,39 @@ function displayBackups(backups) {
     const container = document.getElementById('backups-container');
     const list = document.getElementById('backups-list');
     const noBackups = document.getElementById('no-backups');
-    
-    list.innerHTML = '';
-    
-    if (backups.length === 0) {
-        noBackups.style.display = 'block';
-        container.style.display = 'block';
-        return;
-    }
-    
-    noBackups.style.display = 'none';
-    
-    backups.forEach(backup => {
-        const row = document.createElement('tr');
-        
+    list.replaceChildren();
+    noBackups.hidden = backups.length !== 0;
+    list.closest('.table-responsive').hidden = backups.length === 0;
+
+    for (const backup of backups) {
+        const row = list.insertRow();
+        row.insertCell().textContent = backup.backup_name;
+        row.insertCell().textContent = backup.timestamp ? new Date(backup.timestamp).toLocaleString() : 'Unknown';
+        const sizes = Object.values(backup.sizes || {});
+        const size = sizes.length ? sizes.reduce((sum, value) => sum + Number(value), 0) : backup.size_mb;
+        row.insertCell().textContent = size == null ? 'Unknown' : Number(size).toLocaleString();
+        const type = document.createElement('span');
+        type.className = 'ca-status';
+        type.textContent = backup.backup_name.startsWith('backup_auto_') ? 'Automatic'
+            : backup.backup_name.startsWith('backup_uploaded_') ? 'Uploaded' : 'Manual';
+        row.insertCell().append(type);
         const components = backup.components || {};
-        const sizes = backup.sizes || {};
-        const totalSize = (parseInt(sizes.database_mb || 0) + 
-                          parseInt(sizes.uploads_mb || 0) + 
-                          parseInt(sizes.redis_mb || 0));
-        
-        let componentBadges = '';
-        if (components.database) componentBadges += '<span class="badge bg-primary me-1">DB</span>';
-        if (components.uploads) componentBadges += '<span class="badge bg-success me-1">Files</span>';
-        if (components.redis) componentBadges += '<span class="badge bg-info me-1">Cache</span>';
-        
-        const timestamp = backup.timestamp ? new Date(backup.timestamp).toLocaleString() : 'Unknown';
-        
-        row.innerHTML = `
-            <td><code>${backup.backup_name}</code></td>
-            <td><small>${timestamp}</small></td>
-            <td>${componentBadges || '-'}</td>
-            <td>${totalSize > 0 ? totalSize : '-'}</td>
-            <td>
-                <button class="btn btn-sm btn-success" onclick="restoreBackup('${backup.backup_name}')" 
-                        title="Restore this backup">
-                    <i class="bi bi-arrow-counterclockwise"></i> Restore
-                </button>
-                <button class="btn btn-sm btn-primary" onclick="downloadBackup('${backup.backup_name}')" 
-                        title="Download backup">
-                    <i class="bi bi-download"></i>
-                </button>
-                <button class="btn btn-sm btn-danger" onclick="deleteBackup('${backup.backup_name}')" 
-                        title="Delete backup">
-                    <i class="bi bi-trash"></i>
-                </button>
-            </td>
-        `;
-        
-        list.appendChild(row);
-    });
-    
+        row.insertCell().textContent = [components.database && 'Database', components.uploads && 'Files',
+            components.redis && 'Cache'].filter(Boolean).join(', ') || 'Database';
+
+        const actions = document.createElement('div');
+        actions.className = 'ca-toolbar';
+        for (const [label, action] of [['Download', downloadBackup], ['Restore backup', restoreBackup], ['Delete backup', deleteBackup]]) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'ca-btn ca-btn--outline';
+            button.textContent = label;
+            button.setAttribute('aria-label', label + ' ' + backup.backup_name);
+            button.addEventListener('click', () => action(backup.backup_name, button));
+            actions.append(button);
+        }
+        row.insertCell().append(actions);
+    }
     container.style.display = 'block';
 }
 
@@ -237,15 +168,14 @@ function updateStats(backups) {
     }
 }
 
-function createBackup() {
+function createBackup(btn) {
     if (!confirm('Create a manual backup now? This may take a few minutes.')) {
         return;
     }
     
-    const btn = event.target;
-    const originalText = btn.innerHTML;
+    const originalText = btn.textContent;
     btn.disabled = true;
-    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Creating...';
+    btn.textContent = 'Creating...';
     
     const includeUploads = document.getElementById('includeUploads').checked;
     const includeRedis = document.getElementById('includeRedis').checked;
@@ -258,36 +188,28 @@ function createBackup() {
     .then(response => response.json())
     .then(data => {
         if (data.success) {
-            alert(' Backup created successfully!');
+            alert('Backup created successfully!');
             loadBackups();
         } else {
-            alert('✗ Backup failed: ' + (data.error || 'Unknown error'));
+            alert('Backup failed: ' + (data.error || 'Unknown error'));
         }
     })
     .catch(error => {
-        alert('✗ Network error: ' + error.message);
+        alert('Network error: ' + error.message);
     })
     .finally(() => {
         btn.disabled = false;
-        btn.innerHTML = originalText;
+        btn.textContent = originalText;
     });
 }
 
-function restoreBackup(backupName) {
-    if (!confirm(`⚠️ WARNING: This will OVERWRITE ALL CURRENT DATA!\n\nRestore from backup: ${backupName}?\n\nType "YES" to continue.`)) {
-        return;
-    }
-    
-    const confirmation = prompt('Type YES in capital letters to confirm restore:');
-    if (confirmation !== 'YES') {
-        alert('Restore cancelled.');
-        return;
-    }
-    
-    const btn = event.target;
-    const originalText = btn.innerHTML;
+function restoreBackup(backupName, btn) {
+    const confirmation = prompt(`Restoring replaces current data. Type the backup name to confirm:\n${backupName}`);
+    if (confirmation !== backupName) return;
+
+    const originalText = btn.textContent;
     btn.disabled = true;
-    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Restoring...';
+    btn.textContent = 'Restoring...';
     
     fetchWithCSRF('/admin/backups/api/restore', {
         method: 'POST',
@@ -297,18 +219,18 @@ function restoreBackup(backupName) {
     .then(response => response.json())
     .then(data => {
         if (data.success) {
-            alert(' Backup restored successfully!\n\nThe application has been restarted. Please reload the page.');
+            alert('Backup restored successfully!\n\nThe application has been restarted. Please reload the page.');
             window.location.reload();
         } else {
-            alert('✗ Restore failed: ' + (data.error || 'Unknown error'));
+            alert('Restore failed: ' + (data.error || 'Unknown error'));
             btn.disabled = false;
-            btn.innerHTML = originalText;
+            btn.textContent = originalText;
         }
     })
     .catch(error => {
-        alert('✗ Network error: ' + error.message);
+        alert('Network error: ' + error.message);
         btn.disabled = false;
-        btn.innerHTML = originalText;
+        btn.textContent = originalText;
     });
 }
 
@@ -325,38 +247,38 @@ function deleteBackup(backupName) {
     .then(response => response.json())
     .then(data => {
         if (data.success) {
-            alert(' Backup deleted successfully!');
+            alert('Backup deleted successfully!');
             loadBackups();
         } else {
-            alert('✗ Delete failed: ' + (data.error || 'Unknown error'));
+            alert('Delete failed: ' + (data.error || 'Unknown error'));
         }
     })
     .catch(error => {
-        alert('✗ Network error: ' + error.message);
+        alert('Network error: ' + error.message);
     });
 }
 
 function downloadBackup(backupName) {
-    window.location.href = `/admin/backups/api/download/${backupName}`;
+    window.location.href = `/admin/backups/api/download/${encodeURIComponent(backupName)}`;
 }
 
 function showError(message) {
     const errorDiv = document.getElementById('error-message');
     errorDiv.textContent = message;
-    errorDiv.style.display = 'block';
+    errorDiv.hidden = false;
 }
 
 function uploadBackup(event) {
-    const file = event.target.files[0];
+    const file = event.dataTransfer?.files[0] || event.target.files?.[0];
     if (!file) return;
     
     if (!file.name.endsWith('.sql.gz')) {
-        alert('✗ Invalid file type. Please upload a .sql.gz file.');
+        alert('Invalid file type. Please upload a .sql.gz file.');
         return;
     }
     
     if (!confirm(`Upload backup file: ${file.name}?\n\nThis will make it available for restoration.`)) {
-        event.target.value = '';
+        document.getElementById('uploadInput').value = '';
         return;
     }
     
@@ -365,7 +287,7 @@ function uploadBackup(event) {
     
     // Show loading
     const loadingDiv = document.getElementById('loading');
-    loadingDiv.innerHTML = '<div class="spinner-border text-primary" role="status"></div><p class="mt-2">Uploading backup...</p>';
+    loadingDiv.textContent = 'Uploading backup...';
     loadingDiv.style.display = 'block';
     document.getElementById('backups-container').style.display = 'none';
     
@@ -376,21 +298,21 @@ function uploadBackup(event) {
     .then(response => response.json())
     .then(data => {
         if (data.success) {
-            alert(' Backup uploaded successfully!');
+            alert('Backup uploaded successfully!');
             loadBackups();
         } else {
-            alert('✗ Upload failed: ' + (data.error || 'Unknown error'));
+            alert('Upload failed: ' + (data.error || 'Unknown error'));
             loadingDiv.style.display = 'none';
             document.getElementById('backups-container').style.display = 'block';
         }
     })
     .catch(error => {
-        alert('✗ Network error: ' + error.message);
+        alert('Network error: ' + error.message);
         loadingDiv.style.display = 'none';
         document.getElementById('backups-container').style.display = 'block';
     })
     .finally(() => {
-        event.target.value = '';
+        document.getElementById('uploadInput').value = '';
     });
 }
 </script>

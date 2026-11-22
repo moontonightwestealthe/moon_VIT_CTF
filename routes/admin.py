@@ -1,7 +1,10 @@
 from flask import Blueprint, render_template, request, jsonify, flash, redirect, url_for, current_app, abort
 from flask_login import login_required, current_user
 from functools import wraps
-from datetime import datetime
+from datetime import date, datetime, time, timedelta, timezone
+from hashlib import sha256
+import shutil
+from types import SimpleNamespace
 from models import db
 from models.user import User
 from models.challenge import Challenge
@@ -9,13 +12,18 @@ from models.submission import Submission, Solve
 from models.file import ChallengeFile
 from models.hint import Hint, HintUnlock
 from models.settings import Settings
-from services import backup_paths
+from services import backup_paths, docker_builder
 from services.cache import cache_service
 from services.file_storage import file_storage
 import json
+import os
+import re
+import secrets
 from models.notification import Notification
 from services.websocket import WebSocketService
 from security_utils import CSRFProtection
+from utils.audit import log_audit_event
+from werkzeug.utils import secure_filename
 
 admin_bp = Blueprint('admin', __name__, url_prefix='/admin')
 
@@ -56,12 +64,18 @@ def admin_required(f):
 @admin_required
 def dashboard():
     """Admin dashboard"""
-    # Get statistics
+    from models.container import ContainerInstance
+
+    admin_ids = [admin.id for admin in User.current_admins()]
     stats = {
-        'users': User.query.count(),
+        'participants': User.query.count() - len(admin_ids),
         'challenges': Challenge.query.count(),
+        'visible_challenges': Challenge.query.filter_by(is_visible=True, is_enabled=True, is_hidden=False).count(),
         'submissions': Submission.query.count(),
-        'solves': Solve.query.filter(Solve.challenge_id.isnot(None), Solve.user_id.isnot(None)).count()
+        'solves': Solve.query.filter(
+            Solve.challenge_id.isnot(None), Solve.user_id.isnot(None), Solve.user_id.notin_(admin_ids or [-1])
+        ).count(),
+        'running_instances': ContainerInstance.query.filter_by(status='running').count(),
     }
     
     # Recent activity
@@ -98,189 +112,427 @@ def manage_challenges():
     return render_template('admin/challenges.html', challenges=challenges, current_sort=sort, current_order=order)
 
 
-@admin_bp.route('/challenges/create', methods=['GET', 'POST'])
-@login_required
-@admin_required
-def create_challenge():
-    """Create a new challenge"""
-    # Check if ACT system is enabled
-    act_system_enabled = Settings.get('act_system_enabled', default=False, type='bool')
-    
-    if request.method == 'POST':
-        from models.branching import ChallengeFlag
-        
-        data = request.form
-        
-        # Only set ACT fields if ACT system is enabled
-        act_value = data.get('act', 'ACT I') if act_system_enabled else None
-        unlocks_act_value = (data.get('unlocks_act') if data.get('unlocks_act') else None) if act_system_enabled else None
-        
-        challenge = Challenge(
-            name=data.get('name'),
-            description=data.get('description'),
-            category=data.get('category'),
-            act=act_value,
-            flag=data.get('flag'),
-            flag_case_sensitive=data.get('flag_case_sensitive') == 'true',
-            connection_info=data.get('connection_info'),
-            initial_points=int(data.get('initial_points', 500)),
-            minimum_points=int(data.get('minimum_points', 50)),
-            decay_solves=int(data.get('decay_solves', 30)),
-            max_attempts=int(data.get('max_attempts', 0)),
-            is_visible=data.get('is_visible') == 'true',
-            is_dynamic=data.get('is_dynamic') == 'true',
-            author=data.get('author'),
-            difficulty=data.get('difficulty'),
-            unlocks_act=unlocks_act_value,
-            # Docker fields
-            docker_enabled=data.get('docker_enabled') == 'true',
-            docker_image=data.get('docker_image') if data.get('docker_enabled') == 'true' else None,
-            docker_connection_info=data.get('docker_connection_info') if data.get('docker_enabled') == 'true' else None
+def _form_int(name, default, min_value=0, *, index=None):
+    if index is None:
+        raw = request.form.get(name, default)
+    else:
+        values = request.form.getlist(name)
+        raw = values[index] if index < len(values) else default
+    if raw is None or (default is None and not raw.strip()):
+        return default
+    try:
+        value = int(raw)
+        if value >= min_value:
+            return value
+    except ValueError:
+        pass
+
+    flash(f'{name.rstrip("[]").replace("_", " ").capitalize()} must be an integer of at least {min_value}.', 'error')
+    raise ValueError(name)
+
+
+def _challenge_scoring_fields():
+    return {
+        'initial_points': _form_int('initial_points', 500),
+        'minimum_points': _form_int('minimum_points', 50),
+        'decay_solves': _form_int('decay_solves', 30),
+        'max_attempts': _form_int('max_attempts', 0),
+    }
+
+
+def _new_hint_fields():
+    return [
+        (
+            content,
+            _form_int('hint_cost[]', 10, index=i),
+            _form_int('hint_order[]', i + 1, index=i),
+            _form_int('hint_requires[]', None, index=i),
         )
-        
-        db.session.add(challenge)
-        db.session.flush()  # Get challenge ID
-        
-        # Create primary flag entry in challenge_flags table
+        for i, content in enumerate(request.form.getlist('hint_content[]')) if content.strip()
+    ]
+
+
+def _challenge_flag_value(per_participant, current_flag=None):
+    if not per_participant:
+        return request.form.get('flag')
+
+    prefix = request.form.get('flag_prefix', '').strip() or 'CYS'
+    if '{' in prefix or len(prefix) > 205:
+        flash('Flag prefix must be at most 205 characters and cannot contain an opening brace.', 'error')
+        raise ValueError('flag_prefix')
+    # Keep the stored seed when the prefix is unchanged so edits do not churn it.
+    if current_flag and re.fullmatch(re.escape(prefix) + r'\{[0-9a-f]{48}\}', current_flag):
+        return current_flag
+    return f'{prefix}{{{secrets.token_hex(24)}}}'
+
+
+def _create_challenge_from_form(data, files):
+    """Create a challenge from form data. Raises ValueError after flashing a validation error."""
+    act_system_enabled = Settings.get('act_system_enabled', default=False, type='bool')
+    from models.branching import ChallengeFlag
+
+    docker_enabled = data.get('docker_enabled') == 'true'
+    per_participant = docker_enabled and data.get('flag_type') == 'per_participant'
+    scoring_fields = _challenge_scoring_fields()
+    new_hints = _new_hint_fields()
+    flag_value = _challenge_flag_value(per_participant)
+    
+    # Only set ACT fields if ACT system is enabled
+    act_value = data.get('act', 'ACT I') if act_system_enabled else None
+    unlocks_act_value = (data.get('unlocks_act') if data.get('unlocks_act') else None) if act_system_enabled else None
+    docker_image = data.get('docker_image')
+    if not docker_image or docker_image == 'custom':
+        docker_image = data.get('docker_image_manual')
+    
+    challenge = Challenge(
+        name=data.get('name'),
+        description=data.get('description'),
+        category=data.get('category'),
+        act=act_value,
+        flag=flag_value,
+        flag_case_sensitive=data.get('flag_case_sensitive') == 'true',
+        connection_info=data.get('connection_info'),
+        **scoring_fields,
+        is_visible=data.get('is_visible') == 'true',
+        is_dynamic=data.get('is_dynamic') == 'true',
+        author=data.get('author'),
+        difficulty=data.get('difficulty'),
+        unlocks_act=unlocks_act_value,
+        # Docker fields
+        docker_enabled=docker_enabled,
+        docker_image=docker_image if docker_enabled else None,
+        docker_connection_info=data.get('docker_connection_info') if docker_enabled else None,
+        docker_flag_path=data.get('docker_flag_path') if docker_enabled else None
+    )
+    
+    db.session.add(challenge)
+    db.session.flush()  # Get challenge ID
+    
+    # Create primary flag entry in challenge_flags table
+    if not per_participant:
         primary_flag = ChallengeFlag(
             challenge_id=challenge.id,
-            flag_value=data.get('flag'),
+            flag_value=flag_value,
             flag_label='Primary Flag',
             is_case_sensitive=data.get('flag_case_sensitive') == 'true',
             is_regex=data.get('is_regex') == 'true'
         )
         db.session.add(primary_flag)
-        
-        # Handle additional flags
-        additional_flags = request.form.getlist('additional_flags[]')
-        flag_labels = request.form.getlist('flag_labels[]')
-        flag_points = request.form.getlist('flag_points[]')
-        flag_cases = request.form.getlist('flag_case[]')
-        flag_is_regex = request.form.getlist('flag_is_regex[]')
-        
-        for i in range(len(additional_flags)):
-            if additional_flags[i].strip():
-                points_override = None
-                if i < len(flag_points) and flag_points[i].strip():
-                    try:
-                        points_override = int(flag_points[i])
-                    except ValueError:
-                        pass
-                
-                additional_flag = ChallengeFlag(
-                    challenge_id=challenge.id,
-                    flag_value=additional_flags[i].strip(),
-                    flag_label=flag_labels[i].strip() if i < len(flag_labels) and flag_labels[i].strip() else None,
-                    points_override=points_override,
-                    is_case_sensitive=flag_cases[i] == 'true' if i < len(flag_cases) else True,
-                    is_regex=(i < len(flag_is_regex) and flag_is_regex[i] == 'true')
-                )
-                db.session.add(additional_flag)
-        
-        # Handle hints
-        hint_contents = request.form.getlist('hint_content[]')
-        hint_costs = request.form.getlist('hint_cost[]')
-        hint_orders = request.form.getlist('hint_order[]')
-        hint_requires = request.form.getlist('hint_requires[]')
-        
-        # First pass: Create hints without prerequisites
-        created_hints = {}
-        for i in range(len(hint_contents)):
-            if hint_contents[i].strip():
-                order = int(hint_orders[i]) if i < len(hint_orders) else (i + 1)
-                hint = Hint(
-                    challenge_id=challenge.id,
-                    content=hint_contents[i],
-                    cost=int(hint_costs[i]) if i < len(hint_costs) else 10,
-                    order=order
-                )
-                db.session.add(hint)
-                created_hints[order] = hint
-        
-        # Flush to get hint IDs
-        db.session.flush()
-        
-        # Second pass: Set prerequisites based on order
-        for i in range(len(hint_contents)):
-            if hint_contents[i].strip():
-                order = int(hint_orders[i]) if i < len(hint_orders) else (i + 1)
-                requires_order = hint_requires[i] if i < len(hint_requires) and hint_requires[i] else None
-                
-                if requires_order and requires_order.strip():
-                    requires_order = int(requires_order)
-                    if requires_order in created_hints:
-                        created_hints[order].requires_hint_id = created_hints[requires_order].id
-        
-        # Handle file uploads
-        uploaded_files = []
-        if 'files' in request.files:
-            files = request.files.getlist('files')
-            for file in files:
-                if file and file.filename:
-                    try:
-                        file_info = file_storage.save_challenge_file(file, challenge.id)
-                        if file_info:
-                            # Create ChallengeFile record
-                            challenge_file = ChallengeFile(
-                                challenge_id=challenge.id,
-                                original_filename=file_info['original_filename'],
-                                stored_filename=file_info['stored_filename'],
-                                filepath=file_info['filepath'],
-                                relative_path=file_info['relative_path'],
-                                file_hash=file_info['hash'],
-                                file_size=file_info['size'],
-                                uploaded_by=current_user.id
-                            )
-                            db.session.add(challenge_file)
-                            uploaded_files.append(file_info)
-                    except Exception as e:
-                        flash(f'Error uploading file {file.filename}: {str(e)}', 'warning')
-        
-        # Store file URLs in challenge (for backward compatibility)
-        if uploaded_files:
-            file_urls = [f['url'] for f in uploaded_files]
-            challenge.files = json.dumps(file_urls)
-        
-        # Handle image uploads
-        uploaded_images = []
-        if 'images' in request.files:
-            images = request.files.getlist('images')
-            for image in images:
-                if image and image.filename:
-                    try:
-                        image_info = file_storage.save_challenge_file(image, challenge.id)
-                        if image_info:
-                            # Create ChallengeFile record for image
-                            challenge_image = ChallengeFile(
-                                challenge_id=challenge.id,
-                                original_filename=image_info['original_filename'],
-                                stored_filename=image_info['stored_filename'],
-                                filepath=image_info['filepath'],
-                                relative_path=image_info['relative_path'],
-                                file_hash=image_info['hash'],
-                                file_size=image_info['size'],
-                                uploaded_by=current_user.id,
-                                is_image=True  # Mark as image
-                            )
-                            db.session.add(challenge_image)
-                            uploaded_images.append(image_info)
-                    except Exception as e:
-                        flash(f'Error uploading image {image.filename}: {str(e)}', 'warning')
-        
-        # Store image URLs in challenge
-        if uploaded_images:
-            image_urls = [{'url': img['url'], 'original_filename': img['original_filename']} for img in uploaded_images]
-            challenge.images = json.dumps(image_urls)
-        
-        db.session.commit()
-        
-        cache_service.invalidate_all_challenges()
-        
-        flash(f'Challenge "{challenge.name}" created successfully!', 'success')
-        
-        return redirect(url_for('admin.manage_challenges'))
     
-    return render_template('admin/create_challenge.html', act_system_enabled=act_system_enabled)
+    # Handle additional flags
+    additional_flags = [] if per_participant else data.getlist('additional_flags[]')
+    flag_labels = request.form.getlist('flag_labels[]')
+    flag_points = request.form.getlist('flag_points[]')
+    flag_cases = request.form.getlist('flag_case[]')
+    flag_is_regex = request.form.getlist('flag_is_regex[]')
+    
+    for i in range(len(additional_flags)):
+        if additional_flags[i].strip():
+            points_override = None
+            if i < len(flag_points) and flag_points[i].strip():
+                try:
+                    points_override = int(flag_points[i])
+                except ValueError:
+                    pass
+
+            additional_flag = ChallengeFlag(
+                challenge_id=challenge.id,
+                flag_value=additional_flags[i].strip(),
+                flag_label=flag_labels[i].strip() if i < len(flag_labels) and flag_labels[i].strip() else None,
+                points_override=points_override,
+                is_case_sensitive=flag_cases[i] == 'true' if i < len(flag_cases) else True,
+                is_regex=(i < len(flag_is_regex) and flag_is_regex[i] == 'true')
+            )
+            db.session.add(additional_flag)
+    
+    # Handle hints
+    # First pass: Create hints without prerequisites
+    created_hints = {}
+    for content, cost, order, _ in new_hints:
+        hint = Hint(challenge_id=challenge.id, content=content, cost=cost, order=order)
+        db.session.add(hint)
+        created_hints[order] = hint
+    
+    # Flush to get hint IDs
+    db.session.flush()
+    
+    # Second pass: Set prerequisites based on order
+    for _, _, order, requires_order in new_hints:
+        if requires_order in created_hints:
+            created_hints[order].requires_hint_id = created_hints[requires_order].id
+    
+    # Handle file uploads
+    uploaded_files = []
+    if 'files' in files:
+        for file in files.getlist('files'):
+            if file and file.filename:
+                try:
+                    file_info = file_storage.save_challenge_file(file, challenge.id)
+                    if file_info:
+                        # Create ChallengeFile record
+                        challenge_file = ChallengeFile(
+                            challenge_id=challenge.id,
+                            original_filename=file_info['original_filename'],
+                            stored_filename=file_info['stored_filename'],
+                            filepath=file_info['filepath'],
+                            relative_path=file_info['relative_path'],
+                            file_hash=file_info['hash'],
+                            file_size=file_info['size'],
+                            uploaded_by=current_user.id
+                        )
+                        db.session.add(challenge_file)
+                        uploaded_files.append(file_info)
+                except Exception as e:
+                    flash(f'Error uploading file {file.filename}: {str(e)}', 'warning')
+    
+    # Store file URLs in challenge (for backward compatibility)
+    if uploaded_files:
+        file_urls = [f['url'] for f in uploaded_files]
+        challenge.files = json.dumps(file_urls)
+    
+    # Handle image uploads
+    uploaded_images = []
+    if 'images' in files:
+        images = files.getlist('images')
+        for image in images:
+            if image and image.filename:
+                try:
+                    image_info = file_storage.save_challenge_file(image, challenge.id)
+                    if image_info:
+                        # Create ChallengeFile record for image
+                        challenge_image = ChallengeFile(
+                            challenge_id=challenge.id,
+                            original_filename=image_info['original_filename'],
+                            stored_filename=image_info['stored_filename'],
+                            filepath=image_info['filepath'],
+                            relative_path=image_info['relative_path'],
+                            file_hash=image_info['hash'],
+                            file_size=image_info['size'],
+                            uploaded_by=current_user.id,
+                            is_image=True  # Mark as image
+                        )
+                        db.session.add(challenge_image)
+                        uploaded_images.append(image_info)
+                except Exception as e:
+                    flash(f'Error uploading image {image.filename}: {str(e)}', 'warning')
+    
+    # Store image URLs in challenge
+    if uploaded_images:
+        image_urls = [{'url': img['url'], 'original_filename': img['original_filename']} for img in uploaded_images]
+        challenge.images = json.dumps(image_urls)
+    
+    db.session.commit()
+    
+    cache_service.invalidate_all_challenges()
+    cache_service.invalidate_stats()
+    return challenge
+
+
+@admin_bp.route('/challenges/create', methods=['GET', 'POST'])
+@login_required
+@admin_required
+def create_challenge():
+    """Create a new challenge"""
+    act_system_enabled = Settings.get('act_system_enabled', default=False, type='bool')
+    if request.method == 'POST':
+        try:
+            challenge = _create_challenge_from_form(request.form, request.files)
+        except ValueError:
+            return render_template('admin/create_challenge.html', act_system_enabled=act_system_enabled,
+                                   categories=_challenge_categories())
+        flash(f'Challenge "{challenge.name}" created successfully!', 'success')
+        return redirect(url_for('admin.manage_challenges'))
+
+    return render_template('admin/create_challenge.html', act_system_enabled=act_system_enabled,
+                           categories=_challenge_categories())
+
+
+def _challenge_categories():
+    return [category for (category,) in db.session.query(Challenge.category).distinct() if category]
+
+
+@admin_bp.get('/docker/uploads/new')
+@login_required
+@admin_required
+def docker_upload():
+    target = None
+    if 'challenge_id' in request.args:
+        challenge_id = request.args.get('challenge_id', type=int)
+        if challenge_id is None:
+            abort(404)
+        target = Challenge.query.get_or_404(challenge_id)
+        if not target.docker_enabled:
+            abort(409, 'Enable Docker for this challenge before replacing its image.')
+    return render_template(
+        'admin/docker_upload.html',
+        target=target,
+        upload_max_mb=current_app.config['DOCKER_UPLOAD_MAX_MB'],
+        act_system_enabled=Settings.get('act_system_enabled', default=False, type='bool'),
+    )
+
+
+@admin_bp.post('/docker/uploads')
+@login_required
+@admin_required
+def start_docker_upload():
+    archives = request.files.getlist('archive')
+    if len(archives) != 1 or not archives[0]:
+        return jsonify(error='Choose one archive to upload.'), 400
+    archive = archives[0]
+    filename = secure_filename(archive.filename)
+    if not filename.lower().endswith(('.zip', '.tar', '.tar.gz', '.tgz')):
+        return jsonify(error='Upload a .zip, .tar, .tar.gz or .tgz file.'), 400
+
+    app = current_app._get_current_object()
+    max_mb = app.config['DOCKER_UPLOAD_MAX_MB']
+    max_bytes = max_mb * 1024 ** 2
+    job_id = docker_builder.new_job_id()
+    folder = None
+    started = False
+    digest = sha256()
+    size = 0
+    try:
+        folder = docker_builder.upload_dir(app, job_id)
+        path = folder / 'archive'
+        with path.open('wb') as destination:
+            while chunk := archive.stream.read(1024 ** 2):
+                size += len(chunk)
+                if size > max_bytes:
+                    return jsonify(error=f'The archive exceeds the {max_mb} MB limit.'), 413
+                digest.update(chunk)
+                destination.write(chunk)
+
+        kind = 'image' if docker_builder.archive_kind(path) == 'image' else 'context'
+        manifest, warnings = {}, []
+        if kind == 'context':
+            inspection = folder / 'inspection'
+            docker_builder.safe_extract(path, inspection)
+            manifest, warnings = docker_builder.read_manifest(docker_builder.find_context(inspection))
+            shutil.rmtree(inspection)
+
+        docker_builder.start_job(
+            app, job_id=job_id, archive_path=path, filename=filename,
+            sha256=digest.hexdigest(), user_id=current_user.id,
+        )
+        started = True
+    except docker_builder.UploadError as error:
+        return jsonify(error=str(error)), 400
+    except OSError:
+        current_app.logger.exception('Could not save Docker upload %s', job_id)
+        return jsonify(error='The archive could not be saved or read.'), 500
+    finally:
+        if folder is not None and not started:
+            shutil.rmtree(folder, ignore_errors=True)
+
+    return jsonify(job_id=job_id, kind=kind, manifest=manifest, warnings=warnings), 202
+
+
+def _docker_upload_job(job_id, require_done=False):
+    job = docker_builder.get_job(job_id)
+    if job is None or job['user_id'] != current_user.id:
+        abort(404, 'Upload job not found.')
+    if require_done and (job['status'] != 'done' or not job['image']):
+        abort(409, 'Wait for the image to finish building or loading.')
+    return job
+
+
+@admin_bp.get('/docker/uploads/<job_id>')
+@login_required
+@admin_required
+def docker_upload_status(job_id):
+    response = jsonify(_docker_upload_job(job_id))
+    response.cache_control.no_store = True
+    return response
+
+
+@admin_bp.post('/docker/uploads/<job_id>/challenge')
+@login_required
+@admin_required
+def create_challenge_from_docker_upload(job_id):
+    job = _docker_upload_job(job_id, require_done=True)
+    data = request.form.copy()
+    data['docker_enabled'] = 'true'
+    data['docker_image'] = job['image']
+    flag_mode = data.get('flag_mode', 'dynamic')
+    if flag_mode not in {'dynamic', 'static'}:
+        abort(400, 'Select a flag type.')
+    if flag_mode == 'static' and not data.get('flag', '').strip():
+        abort(400, 'Enter the static flag.')
+    data['flag_type'] = 'per_participant' if flag_mode == 'dynamic' else 'static'
+    for field, limit in (('name', 100), ('category', 50), ('description', None)):
+        value = data.get(field, '').strip()
+        if not value or (limit is not None and len(value) > limit):
+            abort(400, f'Enter a valid {field}.')
+    try:
+        challenge = _create_challenge_from_form(data, request.files)
+    except ValueError:
+        return redirect(url_for('admin.docker_upload'))
+    flash(f'Challenge "{challenge.name}" created successfully.', 'success')
+    return redirect(url_for('admin.edit_challenge', challenge_id=challenge.id))
+
+
+@admin_bp.post('/docker/uploads/<job_id>/replace/<int:challenge_id>')
+@login_required
+@admin_required
+def replace_challenge_image(job_id, challenge_id):
+    job = _docker_upload_job(job_id, require_done=True)
+    challenge = Challenge.query.get_or_404(challenge_id)
+    if not challenge.docker_enabled:
+        abort(409, 'Enable Docker for this challenge before replacing its image.')
+    if request.form.get('confirm') != 'true':
+        abort(400, 'Confirm the image replacement.')
+    challenge.docker_image = job['image']
+    db.session.commit()
+    cache_service.invalidate_all_challenges()
+    flash('Docker image replaced. Running instances keep the old image until restarted.', 'success')
+    return redirect(url_for('admin.edit_challenge', challenge_id=challenge.id))
+
+
+@admin_bp.post('/docker/uploads/<job_id>/test')
+@login_required
+@admin_required
+def test_docker_upload(job_id):
+    import docker
+    from services.container_manager import container_orchestrator
+
+    job = _docker_upload_job(job_id, require_done=True)
+    if not job.get('exposed_ports'):
+        return jsonify(error='The image does not EXPOSE a port, so a test instance cannot be reached.'), 400
+    port = job['exposed_ports'][0]
+    target_port = port if '/' in port else f'{port}/tcp'
+    probe_flag = f'CYS{{{secrets.token_hex(24)}}}'
+    template = request.form.get('docker_connection_info') or job['manifest'].get('connection')
+    if not template:
+        template = ('http://{host}:{port}' if port.split('/')[0] in {'80', '8080', '3000', '5000'}
+                    else 'nc {host} {port}')
+    challenge = SimpleNamespace(docker_connection_info=template)
+    try:
+        client = docker_builder._docker_client()
+        container = client.containers.create(
+            job['image'], detach=True, pids_limit=256,
+            ports={target_port: (current_app.config['CHALLENGE_BIND_ADDRESS'], None)},
+            environment={'FLAG': probe_flag, 'CTF_USER_ID': str(current_user.id)},
+        )
+        try:
+            container.start()
+            result = container.exec_run('printenv FLAG')
+            container.reload()
+            host_port = container.ports[target_port][0]['HostPort']
+            connection = container_orchestrator._build_connection_info(
+                challenge, container_orchestrator._get_docker_host(), host_port,
+            )
+        finally:
+            try:
+                container.stop(timeout=3)
+            finally:
+                container.remove(force=True)
+    except (docker.errors.DockerException, docker_builder.UploadError, KeyError, IndexError, TypeError):
+        current_app.logger.exception('Docker test instance failed for upload %s', job_id)
+        return jsonify(error='The test instance could not be started, checked or stopped. Check the Docker logs.'), 502
+
+    verified = result.exit_code == 0 and result.output.strip() == probe_flag.encode()
+    return jsonify(connection=connection, flag_verified=verified)
+
 
 @admin_bp.route('/challenges/<int:challenge_id>/edit', methods=['GET', 'POST'])
 @login_required
@@ -295,19 +547,36 @@ def edit_challenge(challenge_id):
     if request.method == 'POST':
         from models.branching import ChallengeFlag
         data = request.form
+        docker_enabled = data.get('docker_enabled') == 'true'
+        per_participant = docker_enabled and data.get('flag_type') == 'per_participant'
+        existing_hints = Hint.query.filter_by(challenge_id=challenge_id).all()
+        try:
+            scoring_fields = _challenge_scoring_fields()
+            new_hints = _new_hint_fields()
+            flag_value = _challenge_flag_value(per_participant, challenge.flag)
+            hint_updates = [
+                (
+                    hint,
+                    data[f'existing_hint_content_{hint.id}'],
+                    _form_int(f'existing_hint_cost_{hint.id}', hint.cost),
+                    _form_int(f'existing_hint_order_{hint.id}', hint.order),
+                    _form_int(f'existing_hint_requires_{hint.id}', None),
+                )
+                for hint in existing_hints if f'existing_hint_content_{hint.id}' in data
+            ]
+        except ValueError:
+            return _render_edit_challenge(challenge, act_system_enabled)
         
         challenge.name = data.get('name')
         challenge.description = data.get('description')
         challenge.category = data.get('category')
         # Only set ACT fields if ACT system is enabled
         challenge.act = data.get('act', 'ACT I') if act_system_enabled else None
-        challenge.flag = data.get('flag')
+        challenge.flag = flag_value
         challenge.flag_case_sensitive = data.get('flag_case_sensitive') == 'true'
         challenge.connection_info = data.get('connection_info')
-        challenge.initial_points = int(data.get('initial_points', 500))
-        challenge.minimum_points = int(data.get('minimum_points', 50))
-        challenge.decay_solves = int(data.get('decay_solves', 30))
-        challenge.max_attempts = int(data.get('max_attempts', 0))
+        for name, value in scoring_fields.items():
+            setattr(challenge, name, value)
         challenge.is_visible = data.get('is_visible') == 'true'
         challenge.is_dynamic = data.get('is_dynamic') == 'true'
         challenge.author = data.get('author')
@@ -315,7 +584,7 @@ def edit_challenge(challenge_id):
         challenge.unlocks_act = (data.get('unlocks_act') if data.get('unlocks_act') else None) if act_system_enabled else None
         
         # Handle Docker container settings
-        challenge.docker_enabled = data.get('docker_enabled') == 'true'
+        challenge.docker_enabled = docker_enabled
         if challenge.docker_enabled:
             docker_image_value = data.get('docker_image')
             if docker_image_value == 'custom' or not docker_image_value:
@@ -333,79 +602,35 @@ def edit_challenge(challenge_id):
 
         
         # Update primary flag in challenge_flags table
-        primary_flag = ChallengeFlag.query.filter_by(
-            challenge_id=challenge_id,
-            flag_label='Primary Flag'
-        ).first()
-        
-        if primary_flag:
-            primary_flag.flag_value = data.get('flag')
-            primary_flag.is_case_sensitive = data.get('flag_case_sensitive') == 'true'
-            primary_flag.is_regex = data.get('is_regex') == 'true'
-        else:
-            # Create primary flag if it doesn't exist
-            primary_flag = ChallengeFlag(
+        if not per_participant:
+            primary_flag = ChallengeFlag.query.filter_by(
                 challenge_id=challenge_id,
-                flag_value=data.get('flag'),
-                flag_label='Primary Flag',
-                is_case_sensitive=data.get('flag_case_sensitive') == 'true',
-                is_regex=data.get('is_regex') == 'true'
-            )
-            db.session.add(primary_flag)
+                flag_label='Primary Flag'
+            ).first()
+            if primary_flag is None:
+                primary_flag = ChallengeFlag(challenge_id=challenge_id, flag_label='Primary Flag')
+                db.session.add(primary_flag)
+            primary_flag.flag_value = flag_value
+            primary_flag.is_case_sensitive = challenge.flag_case_sensitive
+            primary_flag.is_regex = data.get('is_regex') == 'true'
         
         # Handle existing hints updates
-        existing_hints = Hint.query.filter_by(challenge_id=challenge_id).all()
-        for hint in existing_hints:
-            content_key = f'existing_hint_content_{hint.id}'
-            cost_key = f'existing_hint_cost_{hint.id}'
-            order_key = f'existing_hint_order_{hint.id}'
-            requires_key = f'existing_hint_requires_{hint.id}'
-            
-            if content_key in data:
-                hint.content = data[content_key]
-                hint.cost = int(data[cost_key])
-                hint.order = int(data[order_key])
-                
-                # Handle prerequisite
-                requires_id = data.get(requires_key)
-                if requires_id and requires_id.strip():
-                    hint.requires_hint_id = int(requires_id)
-                else:
-                    hint.requires_hint_id = None
+        for hint, content, cost, order, requires_id in hint_updates:
+            hint.content = content
+            hint.cost = cost
+            hint.order = order
+            hint.requires_hint_id = requires_id
         
         # Handle new hints
-        hint_contents = request.form.getlist('hint_content[]')
-        hint_costs = request.form.getlist('hint_cost[]')
-        hint_orders = request.form.getlist('hint_order[]')
-        hint_requires = request.form.getlist('hint_requires[]')
-        
-        # First pass: Create hints without prerequisites
-        created_hints = []
-        for i in range(len(hint_contents)):
-            if hint_contents[i].strip():
-                hint = Hint(
-                    challenge_id=challenge.id,
-                    content=hint_contents[i],
-                    cost=int(hint_costs[i]) if i < len(hint_costs) else 10,
-                    order=int(hint_orders[i]) if i < len(hint_orders) else (i + 1)
-                )
-                db.session.add(hint)
-                created_hints.append((hint, i))
-        
-        # Flush to get IDs for new hints
-        db.session.flush()
-        
-        # Second pass: Set prerequisites for new hints
-        for hint, i in created_hints:
-            requires_id = hint_requires[i] if i < len(hint_requires) and hint_requires[i] else None
-            if requires_id and requires_id.strip():
-                hint.requires_hint_id = int(requires_id)
+        for content, cost, order, requires_id in new_hints:
+            db.session.add(Hint(
+                challenge_id=challenge.id, content=content, cost=cost, order=order,
+                requires_hint_id=requires_id,
+            ))
                 
         # Handle existing additional flags updates
-        existing_flags = ChallengeFlag.query.filter(
-            ChallengeFlag.challenge_id == challenge_id,
-            ChallengeFlag.flag_label != 'Primary Flag'
-        ).all()
+        # Keep historical flag rows for solves and unlocks. Generated flags bypass them.
+        existing_flags = [] if per_participant else _additional_challenge_flags(challenge_id)
         for flag in existing_flags:
             val_key = f'existing_flag_value_{flag.id}'
             label_key = f'existing_flag_label_{flag.id}'
@@ -429,7 +654,7 @@ def edit_challenge(challenge_id):
                 flag.is_regex = data.get(regex_key) == 'true'
                 
         # Handle new additional flags
-        additional_flags = request.form.getlist('additional_flags[]')
+        additional_flags = [] if per_participant else data.getlist('additional_flags[]')
         flag_labels = request.form.getlist('flag_labels[]')
         flag_points = request.form.getlist('flag_points[]')
         flag_cases = request.form.getlist('flag_case[]')
@@ -525,11 +750,26 @@ def edit_challenge(challenge_id):
         
         cache_service.invalidate_challenge(challenge_id)
         cache_service.invalidate_all_challenges()
+        cache_service.invalidate_stats()
+        cache_service.invalidate_scoreboard()
         
         flash(f'Challenge "{challenge.name}" updated successfully!', 'success')
         return redirect(url_for('admin.manage_challenges'))
     
-    # Get existing files and hints
+    return _render_edit_challenge(challenge, act_system_enabled)
+
+
+def _additional_challenge_flags(challenge_id):
+    from models.branching import ChallengeFlag
+
+    return ChallengeFlag.query.filter(
+        ChallengeFlag.challenge_id == challenge_id,
+        ChallengeFlag.flag_label.is_distinct_from('Primary Flag'),
+    ).all()
+
+
+def _render_edit_challenge(challenge, act_system_enabled):
+    challenge_id = challenge.id
     existing_files = ChallengeFile.query.filter_by(challenge_id=challenge_id, is_image=False).all()
     existing_images = ChallengeFile.query.filter_by(challenge_id=challenge_id, is_image=True).all()
     existing_hints = Hint.query.filter_by(challenge_id=challenge_id).order_by(Hint.order).all()
@@ -542,10 +782,12 @@ def edit_challenge(challenge_id):
     ).first()
     
     # Get existing additional flags
-    additional_flags = ChallengeFlag.query.filter(
-        ChallengeFlag.challenge_id == challenge_id,
-        ChallengeFlag.flag_label != 'Primary Flag'
-    ).all()
+    additional_flags = _additional_challenge_flags(challenge_id)
+    flag_rows = [primary_flag, *additional_flags] if primary_flag else additional_flags
+    per_participant = challenge.docker_enabled and (
+        not additional_flags or challenge.has_generated_flag(flag_rows)
+    )
+    from services.container_manager import dynamic_flag_prefix
     
     return render_template('admin/edit_challenge.html', 
                           challenge=challenge, 
@@ -554,6 +796,9 @@ def edit_challenge(challenge_id):
                           existing_hints=existing_hints,
                           primary_flag=primary_flag,
                           additional_flags=additional_flags,
+                          categories=_challenge_categories(),
+                          per_participant=per_participant,
+                          flag_prefix=dynamic_flag_prefix(challenge),
                           act_system_enabled=act_system_enabled)
 
 
@@ -575,6 +820,8 @@ def delete_challenge(challenge_id):
     Submission.query.filter_by(challenge_id=challenge_id).delete()
     
     # Step 3: Delete hint unlocks (references hints.id)
+    hint_ids = db.select(Hint.id).where(Hint.challenge_id == challenge_id)
+    HintUnlock.query.filter(HintUnlock.hint_id.in_(hint_ids)).delete(synchronize_session=False)
     Hint.query.filter_by(challenge_id=challenge_id).delete()
     
     # Step 4: Delete unlock records
@@ -641,6 +888,7 @@ def delete_challenge(challenge_id):
     cache_service.invalidate_challenge(challenge_id)
     cache_service.invalidate_all_challenges()
     cache_service.invalidate_scoreboard()
+    cache_service.invalidate_stats()
     
     return jsonify({'success': True, 'message': 'Challenge deleted'})
 
@@ -657,6 +905,7 @@ def toggle_challenge_enabled(challenge_id):
     
     cache_service.invalidate_challenge(challenge_id)
     cache_service.invalidate_all_challenges()
+    cache_service.invalidate_stats()
     
     status = "enabled" if challenge.is_enabled else "disabled"
     return jsonify({
@@ -666,23 +915,35 @@ def toggle_challenge_enabled(challenge_id):
     })
 
 
+def _delete_attachment(attachment, field):
+    challenge = attachment.challenge
+    if challenge:
+        try:
+            entries = json.loads(getattr(challenge, field) or '[]')
+        except json.JSONDecodeError:
+            entries = None
+        if isinstance(entries, list):
+            url = attachment.get_download_url()
+            remaining = [
+                entry for entry in entries
+                if (entry.get('url') if isinstance(entry, dict) else entry) != url
+            ]
+            if remaining != entries:
+                setattr(challenge, field, json.dumps(remaining))
+
+    file_storage.delete_file(attachment.filepath)
+    db.session.delete(attachment)
+    db.session.commit()
+    cache_service.invalidate_challenge(attachment.challenge_id)
+
+
 @admin_bp.route('/challenges/files/<int:file_id>/delete', methods=['POST'])
 @login_required
 @admin_required
 def delete_challenge_file(file_id):
     """Delete a challenge file"""
-    challenge_file = ChallengeFile.query.get_or_404(file_id)
-    challenge_id = challenge_file.challenge_id
-    
-    # Delete physical file
-    file_storage.delete_file(challenge_file.filepath)
-    
-    # Delete database record
-    db.session.delete(challenge_file)
-    db.session.commit()
-    
-    cache_service.invalidate_challenge(challenge_id)
-    
+    challenge_file = ChallengeFile.query.filter_by(id=file_id, is_image=False).first_or_404()
+    _delete_attachment(challenge_file, 'files')
     return jsonify({'success': True, 'message': 'File deleted'})
 
 
@@ -691,19 +952,21 @@ def delete_challenge_file(file_id):
 @admin_required
 def delete_challenge_image(image_id):
     """Delete a challenge image"""
-    challenge_image = ChallengeFile.query.get_or_404(image_id)
-    challenge_id = challenge_image.challenge_id
-    
-    # Delete physical file
-    file_storage.delete_file(challenge_image.filepath)
-    
-    # Delete database record
-    db.session.delete(challenge_image)
-    db.session.commit()
-    
-    cache_service.invalidate_challenge(challenge_id)
-    
+    challenge_image = ChallengeFile.query.filter_by(id=image_id, is_image=True).first_or_404()
+    _delete_attachment(challenge_image, 'images')
     return jsonify({'success': True, 'message': 'Image deleted'})
+
+
+def _delete_flag_and_references(flag):
+    from models.branching import ChallengeUnlock
+
+    ChallengeUnlock.query.filter_by(unlocked_by_flag_id=flag.id).delete()
+    Solve.query.filter_by(flag_id=flag.id).update({'flag_id': None})
+    db.session.delete(flag)
+    db.session.commit()
+    cache_service.invalidate_challenge(flag.challenge_id)
+    if flag.unlocks_challenge_id and flag.unlocks_challenge_id != flag.challenge_id:
+        cache_service.invalidate_challenge(flag.unlocks_challenge_id)
 
 
 @admin_bp.route('/challenges/flags/<int:flag_id>/delete', methods=['POST'])
@@ -717,16 +980,7 @@ def delete_challenge_flag(flag_id):
     if flag.flag_label == 'Primary Flag':
         return jsonify({'success': False, 'message': 'Cannot delete the primary flag'}), 400
         
-    challenge_id = flag.challenge_id
-    
-    # Check if this flag unlocks anything
-    from models.branching import ChallengeUnlock
-    ChallengeUnlock.query.filter_by(unlocked_by_flag_id=flag.id).delete()
-    
-    db.session.delete(flag)
-    db.session.commit()
-    
-    cache_service.invalidate_challenge(challenge_id)
+    _delete_flag_and_references(flag)
     cache_service.invalidate_all_challenges()
     
     return jsonify({'success': True, 'message': 'Flag deleted'})
@@ -740,6 +994,36 @@ def manage_users():
     """Manage users page"""
     users = User.query.all()
     return render_template('admin/users.html', users=users)
+
+
+@admin_bp.route('/users/export')
+@login_required
+@admin_required
+def export_users():
+    import csv
+    from io import StringIO
+    from flask import Response
+    from utils.identity import split_vit_name
+
+    def csv_cell(value):
+        if isinstance(value, str) and value.lstrip().startswith(('=', '+', '-', '@')):
+            return "'" + value
+        return value
+
+    output = StringIO()
+    writer = csv.writer(output, quoting=csv.QUOTE_ALL)
+    writer.writerow(['ID', 'Username', 'Display name', 'Reg no', 'Email', 'Score',
+                     'Solves', 'Role', 'Status', 'Created at', 'Last login'])
+    for user in User.query.order_by(User.id):
+        name, reg_no = split_vit_name(user.full_name, user.username)
+        writer.writerow(map(csv_cell, (
+            user.id, user.username, name, reg_no, user.email,
+            None if user.is_admin else user.get_score(), user.get_solves_count(),
+            'Admin' if user.is_admin else 'Participant',
+            'Active' if user.is_active else 'Disabled', user.created_at, user.last_login,
+        )))
+    return Response(output.getvalue(), mimetype='text/csv',
+                    headers={'Content-Disposition': 'attachment; filename=users.csv'})
 
 
 @admin_bp.route('/users/<int:user_id>/toggle-admin', methods=['POST'])
@@ -757,6 +1041,7 @@ def toggle_admin(user_id):
 
     user.admin_granted = not user.admin_granted
     db.session.commit()
+    cache_service.invalidate_scoreboard()
     
     return jsonify({
         'success': True,
@@ -792,16 +1077,19 @@ def toggle_active(user_id):
 @admin_required
 def adjust_user_points(user_id):
     """Manually adjust user points by creating a solve adjustment"""
-    from models.submission import Solve
-    from models.challenge import Challenge
-    
     user = User.query.get_or_404(user_id)
     if user.is_admin:
         return jsonify(success=False, message='Admin accounts do not have a score.'), 400
 
-    data = request.get_json()
-    
-    points_delta = int(data.get('points', 0))
+    data = request.get_json(silent=True)
+    points = data.get('points', 0) if isinstance(data, dict) else None
+    if type(points) is not int and not isinstance(points, str):
+        return jsonify({'success': False, 'message': 'Points must be an integer'}), 400
+    try:
+        points_delta = int(points)
+    except ValueError:
+        return jsonify({'success': False, 'message': 'Points must be an integer'}), 400
+
     reason = data.get('reason', 'Manual adjustment by admin')
     
     if points_delta == 0:
@@ -818,6 +1106,11 @@ def adjust_user_points(user_id):
     
     db.session.add(adjustment)
     db.session.commit()
+    log_audit_event(
+        user_id=current_user.id,
+        action='ADJUST_POINTS',
+        details={'target_user_id': user_id, 'points': points_delta, 'reason': reason},
+    )
     
     cache_service.invalidate_scoreboard()
     cache_service.invalidate_user(user_id)
@@ -892,11 +1185,15 @@ def user_activity(user_id):
     total_submissions = Submission.query.filter_by(user_id=user_id).count()
     total_hints = len(hints_unlocked)
     total_score = user.get_score()
+    recent_submissions = user.submissions.order_by(
+        Submission.submitted_at.desc(), Submission.id.desc()
+    ).limit(10).all()
     
     return render_template('admin/user_activity.html', 
                           user=user,
                           solves_pagination=solves_pagination,
                           hints_unlocked=hints_unlocked,
+                          recent_submissions=recent_submissions,
                           total_solves=total_solves,
                           total_submissions=total_submissions,
                           total_hints=total_hints,
@@ -936,25 +1233,31 @@ def manage_notifications():
 
     # GET: list recent notifications
     notifications = Notification.query.order_by(Notification.created_at.desc()).limit(50).all()
-    return render_template('admin/notifications.html', notifications=notifications)
+    from sqlalchemy import func
+    from models.notification_read import NotificationRead
+
+    sender_ids = {notification.sent_by for notification in notifications if notification.sent_by}
+    senders = dict(db.session.query(User.id, User.username).filter(User.id.in_(sender_ids)).all())
+    read_counts = dict(db.session.query(NotificationRead.notification_id, func.count())
+                       .filter(NotificationRead.notification_id.in_([n.id for n in notifications]))
+                       .group_by(NotificationRead.notification_id).all())
+    return render_template('admin/notifications.html', notifications=notifications,
+                           senders=senders, read_counts=read_counts)
 
 
 
 # Settings
-@admin_bp.route('/settings', methods=['GET', 'POST'])
+@admin_bp.route('/settings')
 @login_required
 @admin_required
 def settings():
     """Platform settings"""
     from models.settings import Settings
     
-    if request.method == 'POST':
-        # This would update configuration
-        # For now, just show success message
-        flash('Settings updated successfully!', 'success')
-        return redirect(url_for('admin.settings'))
-    
-    import flask
+    from importlib.metadata import version
+    from os import getenv
+
+    flask_version = version('flask')
     
     # Get CTF control settings
     ctf_settings = {
@@ -968,8 +1271,8 @@ def settings():
     all_settings = Settings.get_all()
     
     return render_template('admin/settings.html', 
-                         flask_version=flask.__version__,
-                         get_flask_version=lambda: flask.__version__,
+                         flask_version=flask_version,
+                         app_version=current_app.config.get('APP_VERSION') or getenv('APP_VERSION', 'Unspecified'),
                          ctf_settings=ctf_settings,
                          settings=all_settings)
 
@@ -979,34 +1282,41 @@ def settings():
 @admin_required
 def update_event_config():
     """Update event configuration."""
-    from models.settings import Settings
-    import os
-    from werkzeug.utils import secure_filename
-    
+    if request.form.get('config_section') == 'scoreboard':
+        try:
+            update_scoreboard_config()
+            flash('Scoreboard settings updated successfully', 'success')
+        except Exception as e:
+            flash(f'Error updating scoreboard: {e}', 'error')
+        return redirect(url_for('admin.ctf_control'))
+
+    ctf_name = request.form.get('ctf_name')
+    if ctf_name is not None and not ctf_name.strip():
+        flash('CTF name is required.', 'error')
+        return redirect(url_for('admin.settings'))
+
+    logo_file = request.files.get('ctf_logo')
+    if logo_file and logo_file.filename:
+        ext = os.path.splitext(secure_filename(logo_file.filename))[1].lower()
+        if ext not in {'.png', '.jpg', '.jpeg', '.webp', '.gif'}:
+            flash('Logo must be a PNG, JPG, JPEG, WebP, or GIF image.', 'error')
+            return redirect(url_for('admin.settings'))
+
     try:
-        # Update CTF name
-        ctf_name = request.form.get('ctf_name', '').strip()
-        if ctf_name:
-            Settings.set('ctf_name', ctf_name, 'string', 'Name of the CTF event')
+        if ctf_name is not None:
+            Settings.set('ctf_name', ctf_name.strip(), 'string', 'Name of the CTF event')
 
         if 'event_subtitle' in request.form:
             event_subtitle = request.form['event_subtitle'].strip()
             Settings.set('event_subtitle', event_subtitle, 'string', 'Subtitle shown above the welcome heading')
         
         # Update CTF description
-        ctf_description = request.form.get('ctf_description', '').strip()
-        if ctf_description:
+        if 'ctf_description' in request.form:
+            ctf_description = request.form['ctf_description'].strip()
             Settings.set('ctf_description', ctf_description, 'string', 'Description of the CTF event')
         
-        # Update scoreboard visibility
-        scoreboard_visible = 'scoreboard_visible' in request.form
-        Settings.set('scoreboard_visible', scoreboard_visible, 'bool', 'Show scoreboard to users')
-        from services.websocket import socketio
-        socketio.emit('scoreboard_visibility', {'visible': scoreboard_visible}, namespace='/live', to='scoreboard_authenticated')
-        
-        from services.standings import set_frozen, frozen_snapshot
-        set_frozen('scoreboard_frozen' in request.form)
-        socketio.emit('scoreboard_freeze', {'frozen': bool(frozen_snapshot())}, namespace='/live', to='scoreboard_authenticated')
+        if request.form.get('config_section') != 'event':
+            update_scoreboard_config()
 
         # Update first blood bonus
         first_blood_bonus = request.form.get('first_blood_bonus', '0')
@@ -1020,40 +1330,34 @@ def update_event_config():
         decay_function = request.form.get('decay_function', 'logarithmic')
         if decay_function in ['logarithmic', 'parabolic']:
             Settings.set('decay_function', decay_function, 'string', 'Dynamic scoring decay function')
+        cache_service.invalidate_scoreboard()
         
         # Handle logo upload
-        if 'ctf_logo' in request.files:
-            logo_file = request.files['ctf_logo']
-            if logo_file and logo_file.filename:
-                from flask import current_app
-                
-                # Use /var/uploads/logos (volume-mounted writable directory)
-                uploads_dir = current_app.config['LOGO_UPLOAD_FOLDER']
-                
-                # Create uploads directory if it doesn't exist
-                os.makedirs(uploads_dir, exist_ok=True)
-                
-                # Secure the filename
-                filename = secure_filename(logo_file.filename)
-                
-                # Add timestamp to avoid conflicts
-                from datetime import datetime
-                timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
-                name, ext = os.path.splitext(filename)
-                filename = f'ctf_logo_{timestamp}{ext}'
-                
-                # Save the file
-                filepath = os.path.join(uploads_dir, filename)
-                logo_file.save(filepath)
-                
-                # Store relative path in settings
-                Settings.set('ctf_logo', filename, 'string', 'Path to CTF logo image')
+        if logo_file and logo_file.filename:
+            uploads_dir = current_app.config['LOGO_UPLOAD_FOLDER']
+            os.makedirs(uploads_dir, exist_ok=True)
+            timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+            filename = f'ctf_logo_{timestamp}{ext}'
+            logo_file.save(os.path.join(uploads_dir, filename))
+            Settings.set('ctf_logo', filename, 'string', 'Path to CTF logo image')
         
         flash('Event configuration updated successfully!', 'success')
     except Exception as e:
         flash(f'Error updating configuration: {str(e)}', 'error')
     
     return redirect(url_for('admin.settings'))
+
+
+def update_scoreboard_config():
+    from services.standings import frozen_snapshot, set_frozen
+    from services.websocket import socketio
+
+    visible = 'scoreboard_visible' in request.form
+    Settings.set('scoreboard_visible', visible, 'bool', 'Show scoreboard to users')
+    set_frozen('scoreboard_frozen' in request.form)
+    socketio.emit('scoreboard_visibility', {'visible': visible}, namespace='/live', to='scoreboard_authenticated')
+    socketio.emit('scoreboard_freeze', {'frozen': bool(frozen_snapshot())},
+                  namespace='/live', to='scoreboard_authenticated')
 
 
 @admin_bp.route('/settings/background-theme', methods=['POST'])
@@ -1171,31 +1475,25 @@ def ctf_control():
             except pytz.UnknownTimeZoneError:
                 tz = pytz.UTC
             
-            if start_time_str:
-                try:
-                    # Parse as naive datetime (user input is in platform timezone)
-                    start_time_naive = datetime.fromisoformat(start_time_str)
-                    # Localize to platform timezone
-                    start_time_aware = tz.localize(start_time_naive)
-                    # Convert to UTC for storage
-                    start_time_utc = start_time_aware.astimezone(pytz.UTC).replace(tzinfo=None)
-                    Settings.set('ctf_start_time', start_time_utc, 'datetime', 'CTF start time')
-                    flash('CTF start time set successfully!', 'success')
-                except ValueError:
-                    flash('Invalid start time format', 'error')
-            
-            if end_time_str:
-                try:
-                    # Parse as naive datetime (user input is in platform timezone)
-                    end_time_naive = datetime.fromisoformat(end_time_str)
-                    # Localize to platform timezone
-                    end_time_aware = tz.localize(end_time_naive)
-                    # Convert to UTC for storage
-                    end_time_utc = end_time_aware.astimezone(pytz.UTC).replace(tzinfo=None)
-                    Settings.set('ctf_end_time', end_time_utc, 'datetime', 'CTF end time')
-                    flash('CTF end time set successfully!', 'success')
-                except ValueError:
-                    flash('Invalid end time format', 'error')
+            schedule = {}
+            for field, raw in (('start', start_time_str), ('end', end_time_str)):
+                if raw:
+                    try:
+                        local_time = tz.localize(datetime.fromisoformat(raw))
+                        schedule[field] = local_time.astimezone(pytz.UTC).replace(tzinfo=None)
+                    except ValueError:
+                        flash(f'Invalid {field} time format', 'error')
+                        return redirect(url_for('admin.ctf_control'))
+
+            start_time = schedule.get('start') if start_time_str else Settings.get('ctf_start_time')
+            end_time = schedule.get('end') if end_time_str else Settings.get('ctf_end_time')
+            if start_time and end_time and end_time <= start_time:
+                flash('CTF end time must be after the start time.', 'error')
+                return redirect(url_for('admin.ctf_control'))
+
+            for field, value in schedule.items():
+                Settings.set(f'ctf_{field}_time', value, 'datetime', f'CTF {field} time')
+                flash(f'CTF {field} time set successfully!', 'success')
         
         elif action == 'clear_times':
             Settings.set('ctf_start_time', None, 'datetime')
@@ -1231,11 +1529,16 @@ def delete_hint(hint_id):
     """Delete a hint"""
     hint = Hint.query.get_or_404(hint_id)
     challenge_id = hint.challenge_id
+    paid_user_ids = {unlock.user_id for unlock in hint.unlocks if unlock.cost_paid}
     
     db.session.delete(hint)
     db.session.commit()
     
     cache_service.invalidate_challenge(challenge_id)
+    if paid_user_ids:
+        cache_service.invalidate_scoreboard()
+        for user_id in paid_user_ids:
+            cache_service.invalidate_user(user_id)
     
     return jsonify({
         'success': True,
@@ -1347,12 +1650,7 @@ def delete_flag(flag_id):
     from models.branching import ChallengeFlag
     
     flag = ChallengeFlag.query.get_or_404(flag_id)
-    challenge_id = flag.challenge_id
-    
-    db.session.delete(flag)
-    db.session.commit()
-    
-    cache_service.invalidate_challenge(challenge_id)
+    _delete_flag_and_references(flag)
     
     return jsonify({'success': True, 'message': 'Flag deleted successfully'})
 
@@ -1430,6 +1728,7 @@ def add_prerequisite():
     db.session.commit()
     
     cache_service.invalidate_challenge(challenge_id)
+    cache_service.invalidate_stats()
     
     return jsonify({
         'success': True, 
@@ -1480,6 +1779,7 @@ def update_unlock_mode(challenge_id):
     db.session.commit()
     
     cache_service.invalidate_challenge(challenge_id)
+    cache_service.invalidate_stats()
     
     return jsonify({'success': True, 'message': 'Unlock mode updated successfully'})
 
@@ -1527,6 +1827,7 @@ def update_flag_unlock(flag_id):
     cache_service.invalidate_challenge(flag.challenge_id)
     if unlocks_challenge_id:
         cache_service.invalidate_challenge(unlocks_challenge_id)
+        cache_service.invalidate_stats()
     
     message = 'Branching configured successfully'
     if unlocks_challenge_id:
@@ -1564,15 +1865,42 @@ def get_branching_connections():
 @admin_required
 def hint_logs():
     """View hint unlock logs"""
+    from utils.timezone import get_platform_timezone
+
+    def date_boundary(field, offset):
+        try:
+            day = date.fromisoformat(request.args.get(field, '')) + timedelta(days=offset)
+            local = get_platform_timezone().localize(datetime.combine(day, time.min))
+            return local.astimezone(timezone.utc).replace(tzinfo=None)
+        except (ValueError, OverflowError):
+            return None
+
     page = request.args.get('page', 1, type=int)
-    per_page = 50
-    
-    # Get all hint unlocks with pagination
-    hint_unlocks = HintUnlock.query.order_by(HintUnlock.unlocked_at.desc()).paginate(
-        page=page, per_page=per_page, error_out=False
+    query = HintUnlock.query
+    user_search = request.args.get('user', '').strip()
+    challenge_search = request.args.get('challenge', '').strip()
+    if user_search:
+        query = query.join(User).filter(db.or_(
+            db.func.lower(User.username).contains(user_search.lower(), autoescape=True),
+            db.func.lower(User.full_name).contains(user_search.lower(), autoescape=True),
+        ))
+    if challenge_search:
+        query = query.join(Hint).join(Challenge).filter(
+            db.func.lower(Challenge.name).contains(challenge_search.lower(), autoescape=True)
+        )
+    start = date_boundary('start_date', 0)
+    end = date_boundary('end_date', 1)
+    if start is not None:
+        query = query.filter(HintUnlock.unlocked_at >= start)
+    if end is not None:
+        query = query.filter(HintUnlock.unlocked_at < end)
+
+    hint_unlocks = query.order_by(HintUnlock.unlocked_at.desc(), HintUnlock.id.desc()).paginate(
+        page=page, per_page=50, error_out=False
     )
-    
-    return render_template('admin/hint_logs.html', hint_unlocks=hint_unlocks)
+    pagination_args = {key: value for key, value in request.args.items() if key != 'page'}
+    return render_template('admin/hint_logs.html', hint_unlocks=hint_unlocks,
+                           pagination_args=pagination_args)
 
 
 @admin_bp.route('/hint-logs/api')
@@ -1649,10 +1977,10 @@ def list_backups():
         
         if backup_dir.exists():
             for backup_file in sorted(backup_dir.glob('backup_*.sql.gz'), reverse=True):
-                backup_name = backup_file.stem.replace('.sql', '')  # Remove .sql from name
+                backup_name = backup_file.name.removesuffix('.sql.gz')
                 
                 # Try to read metadata if it exists
-                metadata_file = backup_file.with_suffix('.json')
+                metadata_file = backup_dir / f'{backup_name}.json'
                 if metadata_file.exists():
                     try:
                         with open(metadata_file, 'r') as f:
@@ -1858,6 +2186,10 @@ def create_backup():
         return jsonify({'success': False, 'error': str(e)})
 
 
+def _valid_backup_name(name):
+    return isinstance(name, str) and re.fullmatch(r'backup_[A-Za-z0-9_-]+', name) is not None
+
+
 @admin_bp.route('/backups/api/restore', methods=['POST'])
 @login_required
 @admin_required
@@ -1868,7 +2200,7 @@ def restore_backup():
     data = request.get_json()
     backup_name = data.get('backup_name')
     
-    if not backup_name or not backup_name.startswith('backup_'):
+    if not _valid_backup_name(backup_name):
         return jsonify({'success': False, 'error': 'Invalid backup name'})
     
     try:
@@ -2011,7 +2343,7 @@ def delete_backup():
     data = request.get_json()
     backup_name = data.get('backup_name')
     
-    if not backup_name or not backup_name.startswith('backup_'):
+    if not _valid_backup_name(backup_name):
         return jsonify({'success': False, 'error': 'Invalid backup name'})
     
     try:
@@ -2038,7 +2370,7 @@ def download_backup(backup_name):
     """Download a backup file"""
     from flask import send_file
     
-    if not backup_name.startswith('backup_'):
+    if not _valid_backup_name(backup_name):
         flash('Invalid backup name', 'error')
         return redirect(url_for('admin.backups'))
     
@@ -2079,18 +2411,20 @@ def upload_backup():
         if file.filename == '':
             return jsonify({'success': False, 'error': 'No file selected'})
         
-        if not file.filename.endswith('.sql.gz'):
+        filename = secure_filename(file.filename)
+        if not filename.endswith('.sql.gz'):
             return jsonify({'success': False, 'error': 'Invalid file type. Must be .sql.gz'})
         
-        backup_dir = backup_paths.backup_dir()
-        
         # Generate name if not already in backup format
-        if file.filename.startswith('backup_'):
-            backup_name = file.filename.replace('.sql.gz', '')
-        else:
+        backup_name = filename.removesuffix('.sql.gz')
+        if not backup_name.startswith('backup_'):
             timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
             backup_name = f'backup_uploaded_{timestamp}'
+
+        if not _valid_backup_name(backup_name):
+            return jsonify({'success': False, 'error': 'Invalid backup name'})
         
+        backup_dir = backup_paths.backup_dir()
         backup_file = backup_dir / f'{backup_name}.sql.gz'
         file.save(backup_file)
         
@@ -2099,7 +2433,7 @@ def upload_backup():
             'backup_name': backup_name,
             'timestamp': datetime.now().isoformat(),
             'uploaded': True,
-            'original_filename': file.filename,
+            'original_filename': filename,
             'size_mb': backup_file.stat().st_size / (1024 * 1024)
         }
         
@@ -2125,10 +2459,22 @@ def upload_backup():
 def docker_settings():
     """Configure Docker connection and settings"""
     from models.settings import DockerSettings
+    from services.container_manager import container_orchestrator
     
     settings = DockerSettings.get_config()
     
     if request.method == 'POST':
+        from math import isfinite
+
+        try:
+            cpu_percent = float(request.form.get('max_cpu_percent', settings.max_cpu_percent or 0))
+            memory_mb = int(request.form.get('max_memory_mb', settings.max_memory_mb or 0))
+            if not isfinite(cpu_percent) or not 0 <= cpu_percent <= 100 or memory_mb < 0:
+                raise ValueError
+        except (TypeError, ValueError):
+            flash('Enter a CPU percentage from 0 to 100 and a memory limit of at least 0 MB.', 'error')
+            return redirect(url_for('admin.docker_settings'))
+
         # Update basic settings
         settings.hostname = request.form.get('hostname') or None
         settings.tls_enabled = request.form.get('tls_enabled') == 'true'
@@ -2141,39 +2487,40 @@ def docker_settings():
         settings.cleanup_stale_containers = request.form.get('cleanup_stale_containers') == 'true'
         settings.stale_container_hours = int(request.form.get('stale_container_hours', 2))
         settings.allowed_repositories = request.form.get('allowed_repositories', '').strip()
+        settings.max_concurrent_containers = request.form.get(
+            'max_concurrent_containers', settings.max_concurrent_containers, type=int)
+        settings.max_cpu_percent = cpu_percent
+        settings.max_memory_mb = memory_mb
         
-        # Handle certificate uploads
-        if 'ca_cert' in request.files:
-            ca_file = request.files['ca_cert']
-            if ca_file and ca_file.filename:
-                settings.ca_cert = ca_file.read().decode('utf-8')
-        
-        if 'client_cert' in request.files:
-            cert_file = request.files['client_cert']
-            if cert_file and cert_file.filename:
-                settings.client_cert = cert_file.read().decode('utf-8')
-        
-        if 'client_key' in request.files:
-            key_file = request.files['client_key']
-            if key_file and key_file.filename:
-                settings.client_key = key_file.read().decode('utf-8')
-        
-        # If TLS disabled, clear certificates
-        if not settings.tls_enabled:
-            settings.ca_cert = None
-            settings.client_cert = None
-            settings.client_key = None
+        try:
+            for field in ('ca_cert', 'client_cert', 'client_key'):
+                if not settings.tls_enabled:
+                    setattr(settings, field, None)
+                    continue
+                upload = request.files.get(field)
+                pasted = request.form.get(f'{field}_pem', '').strip()
+                if upload and upload.filename:
+                    setattr(settings, field, upload.read().decode('utf-8'))
+                elif pasted:
+                    setattr(settings, field, pasted + '\n')
+        except UnicodeDecodeError:
+            db.session.rollback()
+            flash('TLS certificate and key files must contain UTF-8 text.', 'error')
+            return redirect(url_for('admin.docker_settings'))
         
         db.session.commit()
         
         # Reinitialize Docker client
-        from services.container_manager import container_orchestrator
+        container_orchestrator._client_initialized = False
         container_orchestrator._init_docker_client()
         
         flash('Docker settings updated successfully', 'success')
         return redirect(url_for('admin.docker_settings'))
     
-    return render_template('admin/docker_settings.html', docker_settings=settings)
+    container_orchestrator._ensure_docker_client()
+    client = container_orchestrator.docker_client
+    return render_template('admin/docker_settings.html', docker_settings=settings,
+                           docker_connected=client is not None)
 
 
 @admin_bp.route('/docker/status')
@@ -2182,11 +2529,29 @@ def docker_settings():
 def docker_status():
     """View all active containers"""
     from models.container import ContainerInstance
+    from models.settings import DockerSettings
+    from sqlalchemy import or_
     
-    # Get all containers
+    now = datetime.utcnow()
+
+    def lapsed(c):
+        return c.status in ('starting', 'running') and c.expires_at is not None and c.expires_at <= now
+
+    active = ContainerInstance.status.in_(['starting', 'running'])
     containers = ContainerInstance.query.filter(
-        ContainerInstance.status.in_(['starting', 'running'])
+        or_(active, ContainerInstance.status.in_(['expired', 'error']))
     ).order_by(ContainerInstance.started_at.desc()).all()
+    limits = DockerSettings.get_config()
+    ports = {c.host_port for c in containers
+             if c.status in ('starting', 'running') and c.host_port is not None
+             and limits.port_range_start <= c.host_port <= limits.port_range_end}
+    stats = {
+        'running': sum(c.status == 'running' and not lapsed(c) for c in containers),
+        'expired': sum(c.status == 'expired' or lapsed(c) for c in containers),
+        'error': sum(c.status == 'error' for c in containers),
+        'ports': len(ports),
+        'port_capacity': limits.port_range_end - limits.port_range_start + 1,
+    }
     
     # Enrich with user and challenge info
     container_data = []
@@ -2197,13 +2562,14 @@ def docker_status():
             'challenge': c.challenge.name if c.challenge else 'Unknown',
             'container_id': c.container_id[:12] if c.container_id else 'N/A',
             'host_port': c.host_port,
-            'status': c.status,
+            'status': 'expired' if lapsed(c) else c.status,
             'started_at': c.started_at,
             'expires_at': c.expires_at,
             'remaining_time': c.get_remaining_time() if c.expires_at else 'N/A'
         })
     
-    return render_template('admin/docker_status.html', containers=container_data)
+    return render_template('admin/docker_status.html', containers=container_data, stats=stats,
+                           has_active_containers=any(c.status in ('starting', 'running') for c in containers))
 
 
 @admin_bp.route('/docker/containers/<int:container_id>/delete', methods=['POST'])
@@ -2297,7 +2663,8 @@ def list_docker_images():
     """List available Docker images"""
     from services.container_manager import container_orchestrator
     
-    result = container_orchestrator.list_available_images()
+    result = container_orchestrator.list_available_images(
+        include_disallowed=request.args.get('include_disallowed') == '1')
     return jsonify(result)
 
 
@@ -2308,16 +2675,18 @@ def dynamic_flags_monitor():
     """Admin interface to monitor and verify dynamic flags for all active containers"""
     from models.container import ContainerInstance
     from services.cache import cache_service
+    from services.container_manager import dynamic_flag_prefix
     
     # Get all active containers (running or starting)
     active_containers = ContainerInstance.query.filter(
         ContainerInstance.status.in_(['starting', 'running'])
     ).order_by(ContainerInstance.created_at.desc()).all()
     
-    # Get all containers (including stopped) for verification history
-    all_containers = ContainerInstance.query.order_by(
-        ContainerInstance.created_at.desc()
-    ).limit(100).all()
+    challenges = Challenge.query.filter_by(docker_enabled=True).order_by(Challenge.name).all()
+    running_counts = dict(db.session.query(
+        ContainerInstance.challenge_id, db.func.count(ContainerInstance.id)
+    ).filter_by(status='running').group_by(ContainerInstance.challenge_id).all())
+    users = User.query.order_by(User.username).all()
     
     # Build detailed container info with flag data
     container_data = []
@@ -2345,6 +2714,7 @@ def dynamic_flags_monitor():
             },
             'challenge_name': container.challenge.name if container.challenge else 'Unknown',
             'username': container.user.username if container.user else 'Unknown',
+            'is_admin': bool(container.user and container.user.is_admin),
             'expected_flag': expected_flag,
             'flag_in_db': container.dynamic_flag,
             'flag_in_cache_mapping': cached_mapping,
@@ -2361,50 +2731,75 @@ def dynamic_flags_monitor():
             'is_expired': container.is_expired()
         })
     
-    return render_template('admin/dynamic_flags.html', 
-                         containers=container_data,
-                         active_count=len(active_containers),
-                         total_count=len(all_containers))
+    return render_template('admin/dynamic_flags.html', containers=container_data,
+                           active_count=len(active_containers), users=users,
+                           challenges=challenges, running_counts=running_counts,
+                           flag_prefix=dynamic_flag_prefix)
 
 
 @admin_bp.route('/dynamic-flags/verify', methods=['POST'])
 @login_required
 @admin_required
 def verify_dynamic_flag():
-    """API endpoint to verify a submitted flag against a specific container"""
+    """Verify a Docker flag for a user and challenge or a specific container."""
+    import hmac
+    import re
     from models.container import ContainerInstance
-    
-    data = request.get_json()
+    from services.container_manager import dynamic_flag_prefix
+    from utils.flag_hmac import generate_hmac_flag
+
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(success=False, error='Expected a JSON object'), 400
     container_id = data.get('container_id')
     submitted_flag = data.get('submitted_flag')
-    
-    if not container_id or not submitted_flag:
-        return jsonify({
-            'success': False,
-            'error': 'container_id and submitted_flag are required'
-        }), 400
-    
-    container = ContainerInstance.query.get(container_id)
-    if not container:
-        return jsonify({
-            'success': False,
-            'error': 'Container not found'
-        }), 404
-    
-    # Verify the flag
-    verification = container.verify_flag(submitted_flag)
-    
-    return jsonify({
-        'success': True,
-        'verification': verification,
-        'container': {
+
+    if not isinstance(submitted_flag, str) or not submitted_flag.strip():
+        return jsonify(success=False, error='A submitted flag is required'), 400
+
+    container = None
+    if container_id is not None:
+        if type(container_id) is not int:
+            return jsonify(success=False, error='Invalid container ID'), 400
+        container = db.session.get(ContainerInstance, container_id)
+        if not container:
+            return jsonify(success=False, error='Container not found'), 404
+        user_id, challenge_id = container.user_id, container.challenge_id
+    else:
+        user_id, challenge_id = data.get('user_id'), data.get('challenge_id')
+        if type(user_id) is not int or type(challenge_id) is not int:
+            return jsonify(success=False, error='Select a user and a Docker challenge'), 400
+
+    user = db.session.get(User, user_id)
+    challenge = db.session.get(Challenge, challenge_id)
+    if not user or not challenge or not challenge.docker_enabled:
+        return jsonify(success=False, error='User or Docker challenge not found'), 404
+
+    def matches(expected, submitted):
+        if not challenge.flag_case_sensitive:
+            expected, submitted = expected.lower(), submitted.lower()
+        return hmac.compare_digest(expected.encode(), submitted.encode())
+
+    expected = generate_hmac_flag(challenge_id, None, user_id, dynamic_flag_prefix(challenge))
+    valid = matches(expected, submitted_flag.strip())
+    if not valid and not re.fullmatch(r'[^{]*\{[0-9a-fA-F]{64}\}', submitted_flag.strip()):
+        legacy = (container.get_expected_flag() if container else
+                  cache_service.get(f'dynamic_flag_mapping:{challenge_id}:user_{user_id}'))
+        if legacy and matches(legacy, submitted_flag):
+            expected, valid = legacy, True
+
+    result = {'success': True, 'verification': {
+        'valid': valid, 'expected': expected, 'submitted': submitted_flag,
+    }}
+    if container:
+        result['container'] = {
             'id': container.id,
-            'challenge_name': container.challenge.name if container.challenge else 'Unknown',
-            'username': container.user.username if container.user else 'Unknown',
+            'challenge_name': challenge.name,
+            'username': user.username,
             'status': container.status,
             'is_expired': container.is_expired()
         }
-    })
+    return jsonify(result)
 
 
 @admin_bp.route('/dynamic-flags/check-uniqueness', methods=['POST'])

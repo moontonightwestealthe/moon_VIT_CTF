@@ -7,9 +7,12 @@ import Landing from './pages/Landing';
 import Login from './pages/Login';
 import Challenges from './pages/Challenges';
 import ChallengeDetail from './pages/ChallengeDetail';
+import Guide from './pages/Guide';
 import NavBar from './components/NavBar';
 import Leaderboard from './pages/Leaderboard';
 import Profile from './pages/Profile';
+import ProfileSettings from './pages/ProfileSettings';
+import NotFound from './pages/NotFound';
 import { useColorMode } from './lib/colorMode';
 
 const UiKit = import.meta.env.DEV ? lazy(() => import('./pages/UiKit')) : null;
@@ -30,8 +33,7 @@ function EventAppearance() {
   useEffect(() => {
     document.documentElement.dataset.theme = palette;
   }, [palette]);
-  if (!event) return null;
-  return <>{event.background_css && <style>{event.background_css}</style>}</>;
+  return null;
 }
 
 function RouteContent() {
@@ -64,10 +66,12 @@ function RouteContent() {
     return () => observer.disconnect();
   }, []);
 
-  return <div ref={ref}><Outlet /></div>;
+  return <div className="ca-route-content" ref={ref}><Outlet /></div>;
 }
 
 function ArenaLayout() {
+  const { pathname } = useLocation();
+
   return (
     <AuthProvider>
       <ProgressProvider>
@@ -75,7 +79,7 @@ function ArenaLayout() {
           <EventAppearance />
           <a className="ca-skip-link" href="#main-content">Skip to content</a>
           <NavBar />
-          <RouteContent />
+          <RouteContent key={pathname} />
         </InstancesProvider>
       </ProgressProvider>
     </AuthProvider>
@@ -92,12 +96,14 @@ export default function App() {
           {UiKit && <Route path="/ui-kit" element={<Suspense><UiKit /></Suspense>} />}
           <Route path="/" element={<Landing />} />
           <Route path="/login" element={<Login />} />
+          <Route path="/guide" element={<Guide />} />
           <Route path="/challenges" element={<ProtectedRoute><Challenges /></ProtectedRoute>} />
           <Route path="/challenges/:id" element={<ProtectedRoute><ChallengeDetail /></ProtectedRoute>} />
           <Route path="/scoreboard" element={<ProtectedRoute><Leaderboard /></ProtectedRoute>} />
           <Route path="/leaderboard" element={<Navigate replace to="/scoreboard/" />} />
           <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
-          <Route path="*" element={<main className="arena-page"><p>Page unavailable. <a href="/">CyberArena home</a></p></main>} />
+          <Route path="/profile/settings" element={<ProtectedRoute><ProfileSettings /></ProtectedRoute>} />
+          <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>
     </BrowserRouter>

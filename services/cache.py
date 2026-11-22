@@ -84,6 +84,10 @@ class CacheService:
             ttl,
             json.dumps(stats_data, cls=DecimalEncoder)
         )
+
+    def invalidate_stats(self):
+        """Clear platform statistics after changes to their source data."""
+        self.redis_client.delete('stats:platform')
     
     # Rate limiting
     def check_rate_limit(self, key, limit=5, window=60):

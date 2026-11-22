@@ -1,0 +1,11 @@
+#root:has(.ca-not-found) {
+  min-block-size: 100vh;
+  background: var(--ca-bg);
+}
+
+.ca-not-found {
+  inline-size: min(100% - 2rem, 32rem);
+  margin-inline: auto;
+  padding-block: clamp(2rem, 10vw, 6rem);
+  text-align: center;
+}

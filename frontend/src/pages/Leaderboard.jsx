@@ -16,13 +16,16 @@ const updatedTime = new Intl.DateTimeFormat('en-US', {
 });
 
 function YourStanding({ row }) {
+  const name = row.display_name ?? row.name;
   return (
     <section className="leaderboard-standing">
       <div className="leaderboard-standing-person">
         <span className="leaderboard-standing-rank">#{row.rank}</span>
+        <Avatar name={name} avatarUrl={row.avatar_url} />
         <div>
           <h2>Your standing</h2>
-          <strong>{row.display_name ?? row.name}</strong>
+          <strong>{name}</strong>
+          <small>{row.username ?? row.name}</small>
         </div>
       </div>
       <dl className="leaderboard-standing-stats">
@@ -32,10 +35,6 @@ function YourStanding({ row }) {
       </dl>
     </section>
   );
-}
-
-function RankBadge({ rank }) {
-  return <span className="leaderboard-rank" data-rank={rank}>{rank}</span>;
 }
 
 function StandingsTable({ rows, userId }) {
@@ -62,10 +61,10 @@ function StandingsTable({ rows, userId }) {
 
             return (
               <tr key={row.id} className={isCurrentUser ? 'leaderboard-own-row' : undefined}>
-                <td><RankBadge rank={row.rank} /></td>
+                <td>{Number(row.rank) === 1 ? <strong>{row.rank}</strong> : row.rank}</td>
                 <th scope="row">
                   <div className="leaderboard-participant">
-                    <Avatar name={name} />
+                    <Avatar name={name} avatarUrl={row.avatar_url} />
                     <div>
                       <div className="leaderboard-participant-name">
                         <span>{name}</span>
@@ -156,7 +155,7 @@ export default function Leaderboard() {
             <option value="nearby">Near my rank</option>
           </Select>
           <Button variant="outline" onClick={refresh}>
-            <RefreshCw size={16} className={loading ? 'leaderboard-refreshing' : undefined} aria-hidden="true" />
+            <RefreshCw size={16} strokeWidth={1.5} className={loading ? 'leaderboard-refreshing' : undefined} aria-hidden="true" />
             Refresh
           </Button>
         </div>

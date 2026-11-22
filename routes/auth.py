@@ -1,26 +1,30 @@
 import re
 from datetime import datetime
+from pathlib import Path
 from urllib.parse import unquote, urlsplit
 from uuid import uuid4
 
 from authlib.integrations.flask_client import OAuth
 from authlib.integrations.base_client import OAuthError
-from flask import Blueprint, current_app, flash, get_flashed_messages, jsonify, redirect, render_template, request, session, url_for
+from flask import Blueprint, abort, current_app, flash, get_flashed_messages, jsonify, redirect, render_template, request, send_from_directory, session, url_for
 from flask_login import current_user, login_required, login_user, logout_user
 from joserfc.errors import JoseError
+from redis.exceptions import RedisError
 from requests.exceptions import RequestException
 from sqlalchemy import func
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from models import db
 from models.user import GOOGLE_DOMAIN, User
 from routes.arena import arena_page
 from security_utils import CSRFProtection
+from services.cache import cache_service
 from utils.audit import log_audit_event
 from utils.identity import first_name, initials, split_vit_name
 
 
 auth_bp = Blueprint('auth', __name__)
+AVATAR_MIMETYPES = {'png': 'image/png', 'jpg': 'image/jpeg', 'webp': 'image/webp'}
 oauth = OAuth()
 oauth.register(
     'google',
@@ -124,12 +128,13 @@ def session_info():
     messages = get_flashed_messages(with_categories=True) if request.args.get('messages') else []
     user = None
     if current_user.is_authenticated:
-        display_name, reg_no = split_vit_name(current_user.full_name, current_user.username)
+        _, reg_no = split_vit_name(current_user.full_name, current_user.username)
+        display_name = current_user.public_name
         user = {
-            'id': current_user.id, 'username': current_user.username, 'email': current_user.email,
+            **current_user.public_profile(), 'id': current_user.id, 'email': current_user.email,
             'full_name': current_user.full_name, 'is_admin': current_user.is_admin,
             'created_at': current_user.created_at.isoformat() if current_user.created_at else None,
-            'display_name': display_name, 'first_name': first_name(display_name),
+            'first_name': first_name(display_name),
             'reg_no': reg_no, 'initials': initials(display_name),
         }
     logo = Settings.get('ctf_logo', '')
@@ -219,5 +224,123 @@ def profile(as_json=False):
             return page
     progress = ScoringService.get_user_progress(current_user.id)
     if as_json:
-        return jsonify(progress)
+        return jsonify({**progress, **current_user.public_profile()})
     return render_template('profile.html', user=current_user, progress=progress)
+
+
+@auth_bp.get('/profile/settings')
+@login_required
+def profile_settings_page():
+    return arena_page() or abort(404)
+
+
+def _avatar_extension(data):
+    if data.startswith(b'\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR'):
+        return 'png'
+    if data.startswith(b'\xff\xd8\xff'):
+        return 'jpg'
+    if data[:4] == b'RIFF' and data[8:16] in (b'WEBPVP8 ', b'WEBPVP8L', b'WEBPVP8X'):
+        return 'webp'
+    return None
+
+
+def _delete_avatar(path):
+    try:
+        path.unlink(missing_ok=True)
+    except OSError:
+        current_app.logger.warning('Could not delete avatar %s', path.name, exc_info=True)
+
+
+@auth_bp.get('/avatars/<filename>')
+@login_required
+def serve_avatar(filename):
+    match = re.fullmatch(r'[0-9a-f]{32}\.(png|jpg|webp)', filename)
+    if not match:
+        abort(404)
+    response = send_from_directory(Path(current_app.config['AVATAR_UPLOAD_FOLDER']).resolve(),
+                                   filename, mimetype=AVATAR_MIMETYPES[match[1]])
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    return response
+
+
+@auth_bp.route('/api/profile/settings', methods=['GET', 'POST'])
+@login_required
+@CSRFProtection.csrf_protect()
+def profile_settings():
+    user = current_user
+    if request.method == 'POST':
+        updates = {}
+        if 'display_name' in request.form:
+            name = request.form['display_name'].strip()
+            if name and not re.fullmatch(r'[A-Za-z0-9 ._\-]{2,40}', name):
+                return jsonify(message='Use 2 to 40 letters, digits, spaces, periods, underscores or hyphens.'), 400
+            updates['display_name'] = name or None
+
+        upload = request.files.get('avatar')
+        remove = request.form.get('remove_avatar', '').lower() in ('1', 'true', 'on')
+        folder = Path(current_app.config['AVATAR_UPLOAD_FOLDER']).resolve()
+        previous = user.avatar_filename
+        new_path = None
+        if upload is not None and upload.filename:
+            if remove:
+                return jsonify(message='Choose a new picture or remove the current picture.'), 400
+            suffix = Path(upload.filename).suffix.lower().removeprefix('.')
+            if suffix == 'jpeg':
+                suffix = 'jpg'
+            if suffix not in AVATAR_MIMETYPES:
+                return jsonify(message='Choose a PNG, JPEG or WebP picture.'), 400
+            limit = current_app.config['AVATAR_MAX_BYTES']
+            data = upload.stream.read(limit + 1)
+            if len(data) > limit:
+                return jsonify(message='The picture must be 2 MB or smaller.'), 413
+            if _avatar_extension(data) != suffix:
+                return jsonify(message='The file contents do not match the picture format.'), 400
+            filename = f'{uuid4().hex}.{suffix}'
+            path = folder / filename
+            try:
+                folder.mkdir(parents=True, exist_ok=True)
+                with path.open('xb') as target:
+                    new_path = path
+                    target.write(data)
+            except OSError:
+                if new_path:
+                    _delete_avatar(new_path)
+                current_app.logger.exception('Could not store avatar')
+                return jsonify(message='The picture could not be saved.'), 500
+            updates['avatar_filename'] = filename
+        elif remove:
+            updates['avatar_filename'] = None
+
+        if updates:
+            statement = db.update(User).where(User.id == user.id)
+            if 'avatar_filename' in updates:
+                # A concurrent avatar change must not leave its upload behind.
+                statement = statement.where(User.avatar_filename == previous)
+            try:
+                changed = db.session.execute(statement.values(**updates)).rowcount
+                if not changed:
+                    db.session.rollback()
+                    if new_path:
+                        _delete_avatar(new_path)
+                    return jsonify(message='The picture changed in another request. Reload and try again.'), 409
+                db.session.commit()
+            except SQLAlchemyError as error:
+                db.session.rollback()
+                if new_path:
+                    _delete_avatar(new_path)
+                if isinstance(error, IntegrityError):
+                    return jsonify(message='That display name is already in use.'), 409
+                raise
+
+            if previous and 'avatar_filename' in updates:
+                _delete_avatar(folder / previous)
+            try:
+                cache_service.invalidate_scoreboard()
+                cache_service.invalidate_user(user.id)
+            except RedisError:
+                current_app.logger.warning('Could not invalidate profile and scoreboard caches', exc_info=True)
+
+    return jsonify(display_name=user.display_name, public_name=user.public_name,
+                   default_display_name=split_vit_name(user.full_name, user.username)[0],
+                   username=user.username, avatar_url=user.avatar_url,
+                   first_name=first_name(user.public_name), initials=initials(user.public_name))

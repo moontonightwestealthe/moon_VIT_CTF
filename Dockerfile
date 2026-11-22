@@ -65,13 +65,13 @@ RUN useradd -m -u 1001 blackbox
 RUN groupadd -g 999 docker || true && \
     usermod -aG docker blackbox || true
 
-RUN mkdir -p /var/uploads/logos /var/uploads/challenges /var/uploads/temp /var/log/blackbox /opt/blackbox/logs && \
+RUN mkdir -p /var/uploads/logos /var/uploads/avatars /var/uploads/challenges /var/uploads/temp /var/docker_uploads /var/log/blackbox /opt/blackbox/logs && \
     chmod -R 777 /var/uploads && \
     chmod -R 755 /var/log/blackbox /opt/blackbox/logs
 
 RUN chmod +x /opt/blackbox/docker-entrypoint.sh
 
-RUN chown -R blackbox:blackbox /opt/blackbox /var/uploads /var/log/blackbox
+RUN chown -R blackbox:blackbox /opt/blackbox /var/uploads /var/docker_uploads /var/log/blackbox
 
 USER blackbox
 

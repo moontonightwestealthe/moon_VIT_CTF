@@ -1,10 +1,12 @@
 import { useEffect, useId, useState } from 'react';
-import { Menu, ShieldCheck } from 'lucide-react';
+import { Menu } from 'lucide-react';
 import { Link, matchPath, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useProgress } from '../context/ProgressContext';
 import Notifications from './Notifications';
 import UserMenu from './UserMenu';
+import { ColorModeToggle } from './ui';
+import { Logo } from './ui/Logo';
 import './AppHeader.css';
 
 export default function NavBar() {
@@ -61,7 +63,6 @@ export default function NavBar() {
   const pathname = location.pathname.replace(/\/+$/, '') || '/';
   if (!user || pathname === '/' || pathname === '/login') return null;
 
-  const eventLogo = session?.event?.logo;
   const isAdminPage = pathname === '/admin' || pathname.startsWith('/admin/');
   const navigationId = id + '-nav';
   const closeNavigation = () => setPanel(null);
@@ -71,10 +72,7 @@ export default function NavBar() {
     <header className="ca-header">
       <div className="ca-header-inner">
         <Link to="/" className="ca-header-brand" aria-label="CyberArena home">
-          {eventLogo
-            ? <img src={eventLogo} alt="" />
-            : <ShieldCheck size={24} aria-hidden="true" />}
-          <span>Cyber<span>Arena</span></span>
+          <Logo height={28} />
         </Link>
         <button
           {...triggerProps(navigationId)}
@@ -82,7 +80,7 @@ export default function NavBar() {
           type="button"
           aria-label="Main navigation"
         >
-          <Menu size={20} aria-hidden="true" />
+          <Menu size={16} aria-hidden="true" />
         </button>
         <nav
           id={navigationId}
@@ -98,7 +96,6 @@ export default function NavBar() {
               Leaderboard
             </Link>
           )}
-          <Link to="/guide" aria-current={currentPage('/guide')} onClick={closeNavigation}>Guide</Link>
           {user.is_admin && (
             <a href="/admin/" aria-current={isAdminPage ? 'page' : undefined}>Admin</a>
           )}
@@ -107,6 +104,7 @@ export default function NavBar() {
           <Notifications trigger={triggerProps(id + '-notifications')} />
           {!user.is_admin && !isAdminPage && <span className="ca-header-points">{points} pts</span>}
           <UserMenu user={user} logout={logout} trigger={triggerProps(id + '-account')} />
+          <ColorModeToggle compact />
         </div>
       </div>
     </header>

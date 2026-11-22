@@ -126,8 +126,10 @@ def view_challenge(challenge_id, as_json=False):
         page = arena_page()
         if page is not None:
             return page
-    elif not current_user.is_admin and Settings.get_ctf_status() != 'running':
-        return jsonify(success=False, message='The event is currently unavailable.'), 403
+    if not current_user.is_admin and not Settings.is_ctf_running():
+        if as_json:
+            return jsonify(success=False, message='The event is currently unavailable.'), 403
+        return redirect(url_for('challenges.list_challenges'))
     
     # Check if challenge is enabled
     if not current_user.is_admin and not challenge.is_enabled:
@@ -139,7 +141,7 @@ def view_challenge(challenge_id, as_json=False):
     # Check if challenge is unlocked for this specific user
     # This handles both visible challenges and hidden/prerequisite/flag-unlocked challenges
     if not current_user.is_admin:
-        if not challenge.is_unlocked_for_user(current_user.id):
+        if not challenge.is_visible_to_user(current_user.id):
             if as_json:
                 return jsonify(success=False, message='Challenge not found'), 404
             flash('Challenge not found', 'error')
@@ -183,7 +185,7 @@ def view_challenge(challenge_id, as_json=False):
     # Check if challenge has branching (multiple paths)
     from models.branching import ChallengeFlag, ChallengeUnlock
     challenge_flags = ChallengeFlag.query.filter_by(challenge_id=challenge_id).all()
-    has_branching = len(challenge_flags) > 1
+    has_branching = len(challenge_flags) > 1 and not challenge.has_generated_flag(challenge_flags)
     challenge_data['has_branching'] = has_branching
     
     # Get unlocked paths for this user
@@ -279,7 +281,7 @@ def _test_admin_flag(challenge, submitted_flag):
 @CSRFProtection.csrf_protect()
 def submit_flag(challenge_id):
     """Submit a flag for a challenge"""
-    from models.settings import Settings
+    from models.settings import DockerSettings, Settings
     
     # Check CTF status
     ctf_status = None if current_user.is_admin else Settings.get_ctf_status()
@@ -308,7 +310,7 @@ def submit_flag(challenge_id):
     
     # Check if challenge is unlocked for this specific user
     if not current_user.is_admin:
-        if not challenge.is_unlocked_for_user(current_user.id):
+        if not challenge.is_visible_to_user(current_user.id):
             return jsonify({'success': False, 'message': 'Challenge not found'}), 404
     
     # Check if challenge is enabled
@@ -342,13 +344,8 @@ def submit_flag(challenge_id):
         Challenge.query.filter_by(id=challenge_id).with_for_update().first()
         already_solved = challenge.is_solved_by_user(current_user.id)
 
-        # Check if this challenge has branching flags (allows re-submission for different paths)
-        from models.branching import ChallengeFlag
-        challenge_flags = ChallengeFlag.query.filter_by(challenge_id=challenge_id).all()
-        has_branching = len(challenge_flags) > 1
-
-        # If already solved and challenge has no branching, reject submission
-        if already_solved and not has_branching:
+        # Already-solved players unlock additional paths through explore_flag.
+        if already_solved:
             return jsonify({'success': False, 'message': 'This challenge has already been solved'}), 400
 
         # Check max attempts limit (0 means unlimited)
@@ -420,12 +417,13 @@ def submit_flag(challenge_id):
             # Auto-stop container if challenge has one (cleanup after solve)
             if challenge.docker_enabled:
                 try:
-                    from services.container_manager import container_orchestrator
-                    stop_result = container_orchestrator.stop_container(challenge_id, current_user.id, force=True)
-                    if stop_result.get('success'):
-                        current_app.logger.info(f"Auto-stopped container for solved challenge {challenge_id} by user {current_user.id}")
-                    else:
-                        current_app.logger.warning(f"Failed to auto-stop container for solved challenge {challenge_id}: {stop_result.get('error', 'Unknown error')}")
+                    if DockerSettings.get_config().auto_cleanup_on_solve:
+                        from services.container_manager import container_orchestrator
+                        stop_result = container_orchestrator.stop_container(challenge_id, current_user.id, force=True)
+                        if stop_result.get('success'):
+                            current_app.logger.info(f"Auto-stopped container for solved challenge {challenge_id} by user {current_user.id}")
+                        else:
+                            current_app.logger.warning(f"Failed to auto-stop container for solved challenge {challenge_id}: {stop_result.get('error', 'Unknown error')}")
                 except Exception as e:
                     current_app.logger.error(f"Error auto-stopping container for solved challenge {challenge_id}: {e}")
 
@@ -478,36 +476,26 @@ def submit_flag(challenge_id):
                     challenge_id=matched_flag.unlocks_challenge_id, user_id=current_user.id
                 ).first()
 
-                if existing_unlock:
-                    # Path already unlocked, inform user but don't create duplicate
-                    unlocked_challenge = Challenge.query.get(matched_flag.unlocks_challenge_id)
-                    return jsonify({
-                        'success': False,
-                        'message': f'You have already unlocked the path to "{unlocked_challenge.name if unlocked_challenge else "this challenge"}" with a different flag.'
-                    }), 400
-
-                unlock_record = ChallengeUnlock(
-                    user_id=current_user.id,
-                    challenge_id=matched_flag.unlocks_challenge_id,
-                    unlocked_by_flag_id=matched_flag.id
-                )
-                db.session.add(unlock_record)
-
-                # Get the unlocked challenge details
-                unlocked_challenge = Challenge.query.get(matched_flag.unlocks_challenge_id)
-                if unlocked_challenge:
-                    # Do NOT modify is_hidden/is_visible - challenge stays hidden globally
-                    # Visibility is controlled per-user via ChallengeUnlock + is_unlocked_for_user()
-                    unlocked_challenges.append({
-                        'id': unlocked_challenge.id,
-                        'name': unlocked_challenge.name,
-                        'category': unlocked_challenge.category
-                    })
-                    current_app.logger.info(
-                        f"Challenge {unlocked_challenge.id} ({unlocked_challenge.name}) unlocked for "
-                        f"user {current_user.id} "
-                        f"via flag {matched_flag.id}"
+                if existing_unlock is None:
+                    unlock_record = ChallengeUnlock(
+                        user_id=current_user.id,
+                        challenge_id=matched_flag.unlocks_challenge_id,
+                        unlocked_by_flag_id=matched_flag.id
                     )
+                    db.session.add(unlock_record)
+
+                    unlocked_challenge = db.session.get(Challenge, matched_flag.unlocks_challenge_id)
+                    if unlocked_challenge:
+                        unlocked_challenges.append({
+                            'id': unlocked_challenge.id,
+                            'name': unlocked_challenge.name,
+                            'category': unlocked_challenge.category
+                        })
+                        current_app.logger.info(
+                            f"Challenge {unlocked_challenge.id} ({unlocked_challenge.name}) unlocked for "
+                            f"user {current_user.id} "
+                            f"via flag {matched_flag.id}"
+                        )
 
             # Scores are automatically calculated from Solve records
 
@@ -560,7 +548,7 @@ def submit_flag(challenge_id):
             # Add ACT unlock notification
             if unlocked_act:
                 response_data['unlocked_act'] = unlocked_act
-                response_data['message'] += f'{unlocked_act} has been unlocked!'
+                response_data['message'] += f' {unlocked_act} has been unlocked!'
 
             if unlocked_challenges:
                 unlocked_names = ', '.join([c['name'] for c in unlocked_challenges])
@@ -627,9 +615,15 @@ def explore_flag(challenge_id):
     if current_user.is_admin:
         return _test_admin_flag(challenge, request.form.get('flag', '').strip())
 
-    if not challenge.is_unlocked_for_user(current_user.id):
+    if not challenge.is_visible_to_user(current_user.id):
         return jsonify({'success': False, 'message': 'Challenge not found'}), 404
-    
+
+    if not challenge.is_enabled:
+        return jsonify({
+            'success': False,
+            'message': 'This challenge is temporarily disabled. Please try again later.'
+        }), 403
+
     # Check if already solved (must be solved to explore)
     already_solved = challenge.is_solved_by_user(current_user.id)
     
@@ -641,7 +635,7 @@ def explore_flag(challenge_id):
     
     # Check if this challenge has branching flags
     challenge_flags = ChallengeFlag.query.filter_by(challenge_id=challenge_id).all()
-    has_branching = len(challenge_flags) > 1
+    has_branching = len(challenge_flags) > 1 and not challenge.has_generated_flag(challenge_flags)
     
     if not has_branching:
         return jsonify({

@@ -23,12 +23,22 @@ export function AuthProvider({ children }) {
   const userId = user?.id;
   useEffect(() => {
     if (!userId) return;
+    const hideCachedPage = (event) => {
+      if (event.persisted) document.documentElement.hidden = true;
+    };
+    const reloadRestoredPage = (event) => {
+      if (event.persisted) window.location.reload();
+    };
     const updateVisibility = ({ visible }) => setSession(previous => ({
       ...previous, event: { ...previous.event, scoreboard_visible: visible },
     }));
+    window.addEventListener('pagehide', hideCachedPage);
+    window.addEventListener('pageshow', reloadRestoredPage);
     live.on('scoreboard_visibility', updateVisibility);
     live.connect();
     return () => {
+      window.removeEventListener('pagehide', hideCachedPage);
+      window.removeEventListener('pageshow', reloadRestoredPage);
       live.off('scoreboard_visibility', updateVisibility);
       live.disconnect();
     };
@@ -47,7 +57,15 @@ export function AuthProvider({ children }) {
     form.submit();
   }
 
-  return <AuthContext.Provider value={{ session, user, error, logout }}>{children}</AuthContext.Provider>;
+  function updateProfile({ public_name, avatar_url, first_name, initials }) {
+    setSession(previous => ({
+      ...previous,
+      user: { ...previous.user, display_name: public_name, avatar_url, first_name, initials },
+    }));
+  }
+
+  return <AuthContext.Provider value={{ session, user, error, logout, updateProfile }}>{children}</AuthContext.Provider>;
 }
 
+// eslint-disable-next-line react-refresh/only-export-components -- Keep the existing provider and hook API.
 export const useAuth = () => useContext(AuthContext);

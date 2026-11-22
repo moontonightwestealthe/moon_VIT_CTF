@@ -1,0 +1,74 @@
+.ca-landing {
+  min-block-size: 100vh;
+  background: var(--ca-bg);
+}
+
+.ca-landing-hero {
+  position: relative;
+  padding: clamp(5rem, 11vw, 8rem) 1rem clamp(3rem, 8vw, 6rem);
+  border-block-end: 1px solid var(--ca-border);
+  background: var(--ca-surface);
+  text-align: center;
+}
+
+.ca-landing-mode {
+  position: absolute;
+  inset-block-start: 1rem;
+  inset-inline-end: 1rem;
+}
+
+.ca-landing-intro {
+  display: grid;
+  justify-items: center;
+  gap: 1rem;
+  max-inline-size: 40rem;
+  margin-inline: auto;
+  overflow-wrap: anywhere;
+}
+
+.ca-landing-intro h1 {
+  margin: 0;
+}
+
+.ca-landing-intro p {
+  margin: 0;
+}
+
+.ca-landing-subtitle {
+  color: var(--ca-muted);
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.ca-landing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+  margin-block-start: 0.5rem;
+}
+
+.ca-landing-features {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.5rem;
+  inline-size: min(100% - 2rem, 70rem);
+  margin-inline: auto;
+  padding-block: 2rem 3rem;
+}
+
+.ca-landing-feature {
+  overflow-wrap: anywhere;
+}
+
+.ca-landing-feature p {
+  margin: 0;
+  color: var(--ca-muted);
+}
+
+@media (max-width: 47.99rem) {
+  .ca-landing-features {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

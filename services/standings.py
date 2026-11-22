@@ -1,6 +1,7 @@
 """One access policy for HTTP and socket standings, including durable freezes."""
 import json
 from datetime import datetime
+from sqlalchemy.orm import load_only
 from models.settings import Settings
 from models.user import User
 from services.scoring import ScoringService
@@ -8,12 +9,14 @@ from utils.identity import split_vit_name
 
 
 def _with_identity(row):
-    if 'display_name' in row and 'reg_no' in row:
+    if all(key in row for key in ('display_name', 'reg_no', 'username', 'avatar_url')):
         return row
     display_name, reg_no = split_vit_name(row.get('affiliation'), row['name'])
     row = dict(row)
     row.setdefault('display_name', display_name)
     row.setdefault('reg_no', reg_no)
+    row.setdefault('username', row['name'])
+    row.setdefault('avatar_url', None)
     return row
 
 
@@ -42,8 +45,17 @@ def standings_for(user):
     snapshot = frozen_snapshot()
     if snapshot and not user.is_admin:
         excluded = set(admin_ids)
-        participants = (row for row in snapshot.get('rows', []) if row['id'] not in excluded)
-        return [dict(_with_identity(row), rank=rank) for rank, row in enumerate(participants, 1)]
+        participants = [row for row in snapshot.get('rows', []) if row['id'] not in excluded]
+        profiles = {
+            user.id: user.public_profile()
+            for user in User.query.options(load_only(
+                User.id, User.username, User.full_name, User.display_name, User.avatar_filename,
+            )).filter(User.id.in_([row['id'] for row in participants]))
+        }
+        return [
+            {**_with_identity(row), **profiles.get(row['id'], {}), 'rank': rank}
+            for rank, row in enumerate(participants, 1)
+        ]
     from services.cache import cache_service
     key = 'scoreboard:individual'
     cached = cache_service.get(key)

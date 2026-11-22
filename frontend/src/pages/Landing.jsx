@@ -1,36 +1,59 @@
-import React, { useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import GlitchLogo from '../components/GlitchLogo';
-import Ticker from '../components/Ticker';
+import { useEffect } from 'react';
+import { Button, ColorModeToggle, Logo } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
+import './Landing.css';
+
+const features = [
+  {
+    title: 'Solve challenges',
+    description: 'Find and submit flags in individual challenges across several categories.',
+  },
+  {
+    title: 'Start live instances',
+    description: 'Launch a private copy of a challenge to work through at your own pace.',
+  },
+  {
+    title: 'Climb the leaderboard',
+    description: 'Earn points for your solves and see where you rank.',
+  },
+];
 
 export default function Landing() {
-  useEffect(() => {
-    document.title = "CyberArena | Welcome";
-  }, []);
-  const navigate = useNavigate();
   const { user, session } = useAuth();
+  const event = session?.event;
+
+  useEffect(() => {
+    document.title = 'CyberArena | Welcome';
+  }, []);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '2rem' }}>
-        <GlitchLogo text="CYBER" highlight="ARENA" tagline="CAPTURE THE FLAG PLATFORM" size="large" />
+    <main className="ca-landing">
+      <header className="ca-landing-hero">
+        <div className="ca-landing-mode"><ColorModeToggle compact /></div>
+        <div className="ca-landing-intro">
+          <Logo height={48} />
+          {event?.subtitle && <p className="ca-landing-subtitle">{event.subtitle}</p>}
+          <h1>{event?.name || 'Capture the flag at VIT'}</h1>
+          <p>{event?.description || 'Solve individual capture-the-flag challenges and track your progress on the leaderboard.'}</p>
+          <div className="ca-landing-actions">
+            <Button to={user ? '/challenges/' : '/login'}>
+              Enter the arena
+            </Button>
+            <Button variant="outline" to="/guide">
+              Read the guide
+            </Button>
+          </div>
+        </div>
+      </header>
 
-        <p className="mono" style={{ maxWidth: '600px', textAlign: 'center', margin: '2rem 0', lineHeight: 1.6 }}>
-          {session?.event.description || 'Solve individual capture-the-flag challenges and track your progress on the leaderboard.'}
-        </p>
-
-        <button
-          onClick={() => navigate(user ? '/challenges/' : '/login')}
-          className="mono"
-          style={{ background: 'var(--green)', color: 'black', border: 'none', padding: '1rem 2rem', fontSize: '1.2rem', cursor: 'pointer', fontWeight: 'bold' }}
-        >
-          [ ENTER THE ARENA ]
-        </button>
-        <a href="/about" className="arena-guide">Competition guide</a>
+      <div className="ca-landing-features">
+        {features.map(({ title, description }) => (
+          <section className="ca-landing-feature" key={title}>
+            <h3>{title}</h3>
+            <p>{description}</p>
+          </section>
+        ))}
       </div>
-
-      {session?.event.name !== 'CyberArena' && session?.event.name && <Ticker items={[session.event.name]} />}
-    </div>
+    </main>
   );
 }

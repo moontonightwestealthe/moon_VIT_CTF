@@ -1,191 +1,141 @@
 {% extends "base.html" %}
+{% from 'admin/_macros.html' import page_header, avatar, empty_state %}
 
-{% block title %}Manage Users - Admin - {{ ctf_name }}{% endblock %}
+{% block title %}Users - Admin - {{ ctf_name }}{% endblock %}
 
 {% block content %}
-<div class="row">
-    <div class="col-md-3">
-        {% include 'admin/_sidebar.html' %}
-    </div>
-    
-    <div class="col-md-9">
-        <div class="d-flex justify-content-between align-items-center mb-4">
-            <h2 class="mb-0">
-                <i class="bi bi-people"></i> Users
-            </h2>
-            <span class="text-muted">Total: {{ users|length }}</span>
-        </div>
-        
-        {% if users %}
-        <div class="card">
-            <div class="card-body">
-                <div class="table-responsive">
-                    <table class="table table-hover">
-                        <thead>
-                            <tr>
-                                <th>Username</th>
-                                <th>Full Name</th>
-                                <th>Email</th>
-                                <th>Score</th>
-                                <th>Admin</th>
-                                <th>Status</th>
-                                <th>Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for user in users %}
-                            <tr id="user-{{ user.id }}">
-                                <td>
-                                    <strong>{{ user.username }}</strong>
-                                </td>
-                                <td>
-                                    {% if user.full_name %}
-                                    {{ user.full_name }}
-                                    {% else %}
-                                    <span class="text-muted">-</span>
-                                    {% endif %}
-                                </td>
-                                <td>{{ user.email }}</td>
-                                    <span class="badge bg-primary">{{ user.get_score() }}</span>
-                                    <a href="{{ url_for('admin.user_activity', user_id=user.id) }}" 
-                                       class="btn btn-sm btn-link p-0 ms-1" 
-                                       title="View Detailed Activity">
-                                        <i class="bi bi-eye"></i>
-                                    </a>
-                                    <button class="btn btn-sm btn-link p-0 ms-1" 
-                                            onclick='showScoreModal({{ user.id }}, {{ user.username|tojson }}, {{ user.get_score() }})'
-                                            title="Quick Edit Score">
-                                        <i class="bi bi-pencil-square"></i>
-                                    </button>
-                                </td>
-                                <td>
-                                    <span class="badge {% if user.is_admin %}bg-danger{% else %}bg-secondary{% endif %}" 
-                                          id="admin-badge-{{ user.id }}">
-                                        {{ 'Yes' if user.is_admin else 'No' }}
-                                    </span>
-                                </td>
-                                <td>
-                                    <span class="badge {% if user.is_active %}bg-success{% else %}bg-warning{% endif %}" 
-                                          id="status-badge-{{ user.id }}">
-                                        {{ 'Active' if user.is_active else 'Inactive' }}
-                                    </span>
-                                </td>
-                                <td>
-                                    <div class="btn-group btn-group-sm" role="group">
-                                        <button type="button" class="btn btn-outline-primary" 
-                                                onclick="toggleAdmin({{ user.id }})" 
-                                                title="Toggle Admin"
-                                                {% if user.id == current_user.id or user.is_configured_admin or not user.google_sub %}disabled{% endif %}>
-                                            <i class="bi bi-shield"></i>
-                                        </button>
-                                        <button type="button" class="btn btn-outline-warning" 
-                                                onclick="toggleActive({{ user.id }})" 
-                                                title="Toggle Active"
-                                                {% if user.id == current_user.id %}disabled{% endif %}>
-                                            
-                                        </button>
-                                    </div>
-                                </td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
+<div class="ca-shell">
+    {% include 'admin/_sidebar.html' %}
+    <div class="ca-dashboard">
+        {% set participants = users|rejectattr('is_admin')|list|length %}
+        {% call page_header('Users', participants ~ ' registered participant' ~ ('s' if participants != 1 else '')) %}
+        <a class="ca-btn ca-btn--outline" href="{{ url_for('admin.export_users') }}">Export CSV</a>
+        {% endcall %}
+
+        <section class="ca-card" aria-label="User directory">
+            <div class="ca-toolbar ca-form mb-4">
+                <div class="flex-grow-1">
+                    <label for="user-search" class="visually-hidden">Search by name, username or reg. no.</label>
+                    <input type="search" id="user-search" class="w-100" placeholder="Search by name, username or reg. no.">
+                </div>
+                <div class="ca-toolbar">
+                    <label for="user-status">Status</label>
+                    <select id="user-status">
+                        <option value="all">All</option>
+                        <option value="active">Active</option>
+                        <option value="disabled">Disabled</option>
+                        <option value="admin">Admins</option>
+                    </select>
                 </div>
             </div>
-        </div>
-        {% else %}
-        <div class="alert alert-info">
-            <i class="bi bi-info-circle"></i> No users registered yet.
-        </div>
-        {% endif %}
+            <div class="table-responsive">
+                <table class="ca-table">
+                    <thead><tr>
+                        <th scope="col">User</th><th scope="col">Email</th><th scope="col" class="text-end">Score</th>
+                        <th scope="col">Role</th><th scope="col">Status</th><th scope="col">Actions</th>
+                    </tr></thead>
+                    <tbody>
+                        {% for user in users %}
+                        {% set original_name, reg_no = user.full_name|split_vit_name(user.username) %}
+                        {% set name = user.public_name %}
+                        {% set score = user.get_score() if not user.is_admin else none %}
+                        <tr id="user-{{ user.id }}" data-search="{{ (name ~ ' ' ~ original_name ~ ' ' ~ user.username ~ ' ' ~ (reg_no or '') ~ ' ' ~ user.email)|lower }}" data-role="{{ 'admin' if user.is_admin else 'participant' }}" data-status="{{ 'active' if user.is_active else 'disabled' }}">
+                            <td>
+                                <span class="ca-solve-user">
+                                    {{ avatar(name) }}
+                                    <span><strong>{{ name }}</strong><small class="d-block">{{ user.username }}{% if reg_no %} · {{ reg_no }}{% endif %}</small></span>
+                                </span>
+                            </td>
+                            <td>{{ user.email }}</td>
+                            <td class="text-end">{{ score if score is not none else '—' }}</td>
+                            <td><span id="admin-badge-{{ user.id }}" class="ca-tag{{ ' ca-tag--primary' if user.is_admin else '' }}">{{ 'Admin' if user.is_admin else 'Participant' }}</span></td>
+                            <td><span id="status-badge-{{ user.id }}" class="ca-status{{ ' ca-status--active' if user.is_active else '' }}">{{ 'Active' if user.is_active else 'Disabled' }}</span></td>
+                            <td>
+                                <div class="ca-toolbar flex-nowrap">
+                                    <a class="ca-btn ca-btn--outline ca-btn--icon" href="{{ url_for('admin.user_activity', user_id=user.id) }}" title="View activity" aria-label="View activity"><i class="bi bi-eye" aria-hidden="true"></i></a>
+                                    <button type="button" class="ca-btn ca-btn--outline ca-btn--icon" title="Adjust points" aria-label="Adjust points" {% if user.is_admin %}disabled{% else %}onclick='showScoreModal({{ user.id }}, {{ name|tojson }}, {{ score }})'{% endif %}><i class="bi bi-pencil" aria-hidden="true"></i></button>
+                                    {% set admin_action = 'Revoke admin access' if user.is_admin else 'Grant admin access' %}
+                                    <button type="button" class="ca-btn ca-btn--outline ca-btn--icon" title="{{ admin_action }}" aria-label="{{ admin_action }}" onclick="toggleAdmin({{ user.id }}, this)" {% if user.id == current_user.id or user.is_configured_admin or not user.google_sub %}disabled{% endif %}><i class="bi bi-shield" aria-hidden="true"></i></button>
+                                    {% set active_action = 'Disable account' if user.is_active else 'Enable account' %}
+                                    <button type="button" class="ca-btn ca-btn--outline ca-btn--icon" title="{{ active_action }}" aria-label="{{ active_action }}" onclick="toggleActive({{ user.id }}, this)" {% if user.id == current_user.id %}disabled{% endif %}><i class="bi bi-slash-circle" aria-hidden="true"></i></button>
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                        <tr id="no-matching-users"{% if users %} hidden{% endif %}><td colspan="6">{{ empty_state('No matching users' if users else 'No users registered') }}</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
     </div>
 </div>
 
-<!-- Score Management Modal -->
-<div class="modal fade" id="scoreModal" tabindex="-1">
-    <div class="modal-dialog modal-lg">
+<div class="modal fade" id="scoreModal" tabindex="-1" aria-labelledby="score-heading">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title">Manage Score - <span id="target-name"></span></h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                <h2 class="modal-title" id="score-heading">Adjust points for <span id="target-name"></span></h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
-                <div class="row mb-3">
-                    <div class="col-md-12">
-                        <div class="card bg-light">
-                            <div class="card-body">
-                                <h6 class="text-muted mb-2">Current Score</h6>
-                                <h3 class="mb-0"><span class="badge bg-primary" id="current-score"></span> points</h3>
-                            </div>
-                        </div>
+                <p>Current score <strong id="current-score"></strong></p>
+                <div id="score-feedback" class="ca-banner mb-3" role="status" hidden></div>
+                <form class="ca-form mb-4" onsubmit="adjustPoints(event)">
+                    <div class="mb-3">
+                        <label for="points-delta">Points to add or subtract</label>
+                        <input type="number" id="points-delta" value="0" step="1" required>
                     </div>
-                </div>
-                
-                <!-- Manual Points Adjustment -->
-                <div class="card mb-3">
-                    <div class="card-header">
-                        <i class="bi bi-plus-circle"></i> Manual Points Adjustment
+                    <div class="ca-toolbar mb-3" aria-label="Quick adjustments">
+                        {% for delta in [100, 50, -50, -100] %}
+                        <button type="button" class="ca-btn ca-btn--outline" onclick="setPointsDelta({{ delta }})">{{ '%+d'|format(delta) }}</button>
+                        {% endfor %}
                     </div>
-                    <div class="card-body">
-                        <div class="row">
-                            <div class="col-md-6 mb-3">
-                                <label for="points-delta" class="form-label">Points to Add/Subtract</label>
-                                <input type="number" class="form-control" id="points-delta" 
-                                       placeholder="Enter positive or negative number" value="0">
-                                <div class="form-text">
-                                    Positive numbers add points, negative subtract
-                                </div>
-                            </div>
-                            <div class="col-md-6 mb-3">
-                                <label class="form-label">Quick Actions</label>
-                                <div class="btn-group d-flex" role="group">
-                                    <button class="btn btn-outline-success btn-sm" onclick="setPointsDelta(100)">+100</button>
-                                    <button class="btn btn-outline-success btn-sm" onclick="setPointsDelta(50)">+50</button>
-                                    <button class="btn btn-outline-danger btn-sm" onclick="setPointsDelta(-50)">-50</button>
-                                    <button class="btn btn-outline-danger btn-sm" onclick="setPointsDelta(-100)">-100</button>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="mb-3">
-                            <label for="points-reason" class="form-label">Reason</label>
-                            <input type="text" class="form-control" id="points-reason" 
-                                   placeholder="e.g., Bonus for participation, Penalty for rule violation">
-                        </div>
-                        <button class="btn btn-primary w-100" onclick="adjustPoints()">
-                             Apply Point Adjustment
-                        </button>
+                    <div class="mb-3">
+                        <label for="points-reason">Reason</label>
+                        <input type="text" id="points-reason" class="w-100">
                     </div>
-                </div>
-                
-                <!-- Solve History -->
-                <div class="card">
-                    <div class="card-header">
-                         Recent Solves & Adjustments
-                    </div>
-                    <div class="card-body" id="solve-history">
-                        <div class="text-center text-muted">
-                            <div class="spinner-border spinner-border-sm" role="status">
-                                <span class="visually-hidden">Loading...</span>
-                            </div>
-                            Loading history...
-                        </div>
-                    </div>
-                </div>
+                    <button type="submit" class="ca-btn ca-btn--primary">Apply adjustment</button>
+                </form>
+                <h3>Recent solves and adjustments</h3>
+                <div id="solve-history"></div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                <button type="button" class="ca-btn ca-btn--outline" data-bs-dismiss="modal">Close</button>
             </div>
         </div>
     </div>
 </div>
+{% endblock %}
 
+{% block extra_js %}
 <script>
 let currentTargetId = null;
-let scoreModal = null;
+const search = document.getElementById('user-search');
+const statusFilter = document.getElementById('user-status');
+const userRows = document.querySelectorAll('tr[data-search]');
 
-document.addEventListener('DOMContentLoaded', function() {
-    scoreModal = new bootstrap.Modal(document.getElementById('scoreModal'));
-});
+function filterUsers() {
+    const term = search.value.trim().toLowerCase();
+    const status = statusFilter.value;
+    let matching = 0;
+    for (const row of userRows) {
+        const matchesStatus = status === 'all' || status === row.dataset.status || status === row.dataset.role;
+        row.hidden = !matchesStatus || !row.dataset.search.includes(term);
+        if (!row.hidden) matching++;
+    }
+    document.getElementById('no-matching-users').hidden = matching > 0;
+}
+
+search.addEventListener('input', filterUsers);
+statusFilter.addEventListener('change', filterUsers);
+const requestedUser = {{ request.args.get('user_id', type=int)|tojson }};
+if (requestedUser !== null) {
+    const row = document.getElementById('user-' + requestedUser);
+    if (row) {
+        row.scrollIntoView({ block: 'center' });
+        row.querySelector('a').focus({ preventScroll: true });
+    }
+}
 
 function showScoreModal(id, name, currentScore) {
     currentTargetId = id;
@@ -193,198 +143,134 @@ function showScoreModal(id, name, currentScore) {
     document.getElementById('current-score').textContent = currentScore;
     document.getElementById('points-delta').value = 0;
     document.getElementById('points-reason').value = '';
-    
-    // Load solve history
+    document.getElementById('score-feedback').hidden = true;
     loadSolveHistory(id);
-    
-    scoreModal.show();
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('scoreModal')).show();
 }
 
 function setPointsDelta(value) {
     document.getElementById('points-delta').value = value;
 }
 
-function loadSolveHistory(id) {
-    const endpoint = `/admin/users/${id}/solves`;
-    
-    fetchWithCSRF(endpoint)
-        .then(response => response.json())
-        .then(data => {
-            if (data.success) {
-                displaySolveHistory(data.solves);
-            } else {
-                document.getElementById('solve-history').innerHTML = 
-                    '<p class="text-muted">No solve history available</p>';
-            }
-        })
-        .catch(error => {
-            console.error('Error:', error);
-            document.getElementById('solve-history').innerHTML = 
-                '<p class="text-danger">Error loading history</p>';
-        });
+async function loadSolveHistory(id) {
+    const history = document.getElementById('solve-history');
+    history.textContent = 'Loading history…';
+    try {
+        const response = await fetchWithCSRF('/admin/users/' + id + '/solves');
+        const data = await response.json();
+        if (!data.success) throw new Error();
+        if (id === currentTargetId) displaySolveHistory(data.solves);
+    } catch {
+        if (id === currentTargetId) history.textContent = 'Error loading solve history';
+    }
 }
 
 function displaySolveHistory(solves) {
-    const container = document.getElementById('solve-history');
-    
-    if (solves.length === 0) {
-        container.innerHTML = '<p class="text-muted">No solves yet</p>';
+    const history = document.getElementById('solve-history');
+    history.textContent = solves.length ? '' : 'No solves yet';
+    for (const solve of solves.slice(0, 10)) {
+        const line = document.createElement('div');
+        line.className = 'border-bottom py-2';
+        const points = (solve.points >= 0 ? '+' : '') + solve.points;
+        line.textContent = (solve.challenge_name || 'Manual adjustment') + ' · ' + points + ' · ' + formatDate(solve.solved_at);
+        history.append(line);
+    }
+    if (solves.length > 10) history.append('Showing 10 of ' + solves.length + ' entries');
+}
+
+function formatDate(value) {
+    return new Date(value.endsWith('Z') || /[+-]\d\d:\d\d$/.test(value) ? value : value + 'Z').toLocaleString();
+}
+
+async function adjustPoints(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const id = currentTargetId;
+    const delta = document.getElementById('points-delta').valueAsNumber;
+    const reason = document.getElementById('points-reason').value.trim();
+    if (!Number.isSafeInteger(delta) || delta === 0) {
+        showFlash('Enter a nonzero whole number.', true, 'score-feedback');
         return;
     }
-    
-    let html = '<div class="list-group list-group-flush">';
-    solves.slice(0, 10).forEach(solve => {
-        const isAdjustment = !solve.challenge_name;
-        const icon = isAdjustment ? 'bi-gear' : 'bi-flag-fill';
-        const badgeClass = solve.points >= 0 ? 'bg-success' : 'bg-danger';
-        
-        html += `
-            <div class="list-group-item px-0">
-                <div class="d-flex justify-content-between align-items-center">
-                    <div>
-                        <i class="bi ${icon} me-2"></i>
-                        <strong>${isAdjustment ? 'Manual Adjustment' : solve.challenge_name}</strong>
-                        ${solve.reason ? '<br><small class="text-muted ms-4">' + solve.reason + '</small>' : ''}
-                    </div>
-                    <div class="text-end">
-                        <span class="badge ${badgeClass}">${solve.points >= 0 ? '+' : ''}${solve.points}</span>
-                        <br><small class="text-muted">${formatDate(solve.solved_at)}</small>
-                    </div>
-                </div>
-            </div>
-        `;
-    });
-    html += '</div>';
-    
-    if (solves.length > 10) {
-        html += `<p class="text-muted text-center mt-2 mb-0">Showing 10 of ${solves.length} solves</p>`;
-    }
-    
-    container.innerHTML = html;
-}
+    if (delta < 0 && !confirm('Subtract ' + Math.abs(delta) + ' points?')) return;
 
-function formatDate(dateString) {
-    const date = new Date(dateString);
-    const now = new Date();
-    const diff = now - date;
-    const days = Math.floor(diff / (1000 * 60 * 60 * 24));
-    
-    if (days === 0) {
-        const hours = Math.floor(diff / (1000 * 60 * 60));
-        if (hours === 0) {
-            const minutes = Math.floor(diff / (1000 * 60));
-            return minutes <= 1 ? 'Just now' : `${minutes}m ago`;
-        }
-        return `${hours}h ago`;
-    } else if (days === 1) {
-        return 'Yesterday';
-    } else if (days < 7) {
-        return `${days}d ago`;
-    }
-    return date.toLocaleDateString();
-}
-
-function adjustPoints() {
-    const delta = parseInt(document.getElementById('points-delta').value);
-    const reason = document.getElementById('points-reason').value;
-    
-    if (isNaN(delta) || delta === 0) {
-        alert('Please enter a valid non-zero number');
-        return;
-    }
-    
-    
-    fetchWithCSRF(`/admin/users/${currentTargetId}/adjust-points`, {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-            points: delta,
-            reason: reason || 'Manual adjustment by admin'
-        })
-    })
-    .then(response => response.json())
-    .then(data => {
+    const button = form.querySelector('[type="submit"]');
+    button.disabled = true;
+    try {
+        const response = await fetchWithCSRF('/admin/users/' + id + '/adjust-points', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ points: delta, reason: reason || 'Manual adjustment by admin' })
+        });
+        const data = await response.json();
         if (data.success) {
-            showFlash(data.message, 'success');
-            // Update current score display
-            document.getElementById('current-score').textContent = data.new_score;
-            // Reload solve history
-            loadSolveHistory(currentTargetId);
-            // Reset form
-            document.getElementById('points-delta').value = 0;
-            document.getElementById('points-reason').value = '';
-            // Reload page after 2 seconds to update table
-            setTimeout(() => location.reload(), 2000);
-        } else {
-            showFlash(data.message || 'Error adjusting points', 'danger');
+            const row = document.getElementById('user-' + id);
+            row.cells[2].textContent = data.new_score;
+            const scoreAction = row.querySelector('[aria-label="Adjust points"]');
+            scoreAction.onclick = () => showScoreModal(id, row.querySelector('strong').textContent, data.new_score);
         }
-    })
-    .catch(error => {
-        console.error('Error:', error);
-        showFlash('Error adjusting points', 'danger');
-    });
+        if (id === currentTargetId) {
+            showFlash(data.message || 'Error adjusting points', !data.success, 'score-feedback');
+            if (data.success) {
+                document.getElementById('current-score').textContent = data.new_score;
+                form.reset();
+                loadSolveHistory(id);
+            }
+        }
+    } catch {
+        if (id === currentTargetId) showFlash('Error adjusting points', true, 'score-feedback');
+    } finally {
+        button.disabled = false;
+    }
 }
 
-function toggleAdmin(userId) {
-    fetchWithCSRF(`/admin/users/${userId}/toggle-admin`, {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json'
-        }
-    })
-    .then(response => response.json())
-    .then(data => {
-        if (data.success) {
-            const badge = document.getElementById(`admin-badge-${userId}`);
-            badge.textContent = data.is_admin ? 'Yes' : 'No';
-            badge.className = `badge ${data.is_admin ? 'bg-danger' : 'bg-secondary'}`;
-            showFlash(data.message, 'success');
-        } else {
-            showFlash(data.message || 'Error updating admin status', 'danger');
-        }
-    })
-    .catch(error => {
-        console.error('Error:', error);
-        showFlash('Error updating admin status', 'danger');
-    });
+function toggleAdmin(userId, button) {
+    if (confirm(button.title + '?')) updateAccount(userId, 'toggle-admin', button);
 }
 
-function toggleActive(userId) {
-    fetchWithCSRF(`/admin/users/${userId}/toggle-active`, {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json'
-        }
-    })
-    .then(response => response.json())
-    .then(data => {
-        if (data.success) {
-            const badge = document.getElementById(`status-badge-${userId}`);
-            badge.textContent = data.is_active ? 'Active' : 'Inactive';
-            badge.className = `badge ${data.is_active ? 'bg-success' : 'bg-warning'}`;
-            showFlash(data.message, 'success');
-        } else {
-            showFlash(data.message || 'Error updating user status', 'danger');
-        }
-    })
-    .catch(error => {
-        console.error('Error:', error);
-        showFlash('Error updating user status', 'danger');
-    });
+function toggleActive(userId, button) {
+    if (confirm(button.title + '?')) updateAccount(userId, 'toggle-active', button);
 }
 
-function showFlash(message, type) {
-    const flashContainer = document.querySelector('.container');
-    const alert = document.createElement('div');
-    alert.className = `alert alert-${type} alert-dismissible fade show mt-3`;
-    alert.innerHTML = `
-        ${message}
-        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-    `;
-    flashContainer.insertBefore(alert, flashContainer.firstChild);
-    setTimeout(() => alert.remove(), 5000);
+async function updateAccount(userId, action, button) {
+    button.disabled = true;
+    try {
+        const response = await fetchWithCSRF('/admin/users/' + userId + '/' + action, { method: 'POST' });
+        const data = await response.json();
+        if (!data.success) {
+            showFlash(data.message || 'Error updating account', true);
+            return;
+        }
+        if (action === 'toggle-admin') {
+            location.reload();
+        } else {
+            const row = document.getElementById('user-' + userId);
+            const badge = document.getElementById('status-badge-' + userId);
+            row.dataset.status = data.is_active ? 'active' : 'disabled';
+            badge.textContent = data.is_active ? 'Active' : 'Disabled';
+            badge.classList.toggle('ca-status--active', data.is_active);
+            button.title = data.is_active ? 'Disable account' : 'Enable account';
+            button.setAttribute('aria-label', button.title);
+            filterUsers();
+            showFlash(data.message);
+        }
+    } catch {
+        showFlash('Error updating account', true);
+    } finally {
+        button.disabled = false;
+    }
+}
+
+function showFlash(message, isError = false, id) {
+    const alert = id ? document.getElementById(id) : document.createElement('div');
+    alert.className = 'ca-banner mb-3' + (isError ? ' ca-banner--error' : '');
+    alert.setAttribute('role', isError ? 'alert' : 'status');
+    alert.textContent = message;
+    alert.hidden = false;
+    if (!id) {
+        document.querySelector('.ca-dashboard').prepend(alert);
+        setTimeout(() => alert.remove(), 5000);
+    }
 }
 </script>
 {% endblock %}

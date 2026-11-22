@@ -1,346 +1,226 @@
 {% extends "base.html" %}
-
+{% from 'admin/_macros.html' import page_header %}
 {% block title %}Settings - Admin - {{ ctf_name }}{% endblock %}
-
 {% block content %}
-<div class="container-fluid mt-4">
-    <div class="row">
-        <!-- Sidebar -->
-        <div class="col-md-2">
-            {% include 'admin/_sidebar.html' %}
-        </div>
-        
-        <!-- Main Content -->
-        <div class="col-md-10">
-            <h2 class="mb-4">
-                <i class="bi bi-gear"></i> Settings
-            </h2>
-            
-            <!-- Event Configuration -->
-            <div class="card mb-4">
-                <div class="card-header bg-primary text-white">
-                    <h5 class="mb-0"><i class="bi bi-trophy"></i> Event Configuration</h5>
-                </div>
-                <div class="card-body">
-                    {% with messages = get_flashed_messages(with_categories=true) %}
-                        {% if messages %}
-                            {% for category, message in messages %}
-                                <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert">
-                                    {{ message }}
-                                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-                                </div>
-                            {% endfor %}
-                        {% endif %}
-                    {% endwith %}
-                    
-                    <form method="POST" action="{{ url_for('admin.update_event_config') }}" enctype="multipart/form-data">
-                        <div class="row">
-                            <div class="col-md-4 mb-3">
-                                <label for="ctf_name" class="form-label"><strong>CTF Name</strong></label>
-                                <input type="text" class="form-control" id="ctf_name" name="ctf_name" 
-                                       value="{{ settings.get('ctf_name', 'Capture The Flag') }}" required>
-                                <div class="form-text">The name of your CTF event</div>
-                            </div>
-                            
-                            <div class="col-md-4 mb-3">
-                                <label for="event_subtitle" class="form-label"><strong>Event subtitle</strong></label>
-                                <input type="text" class="form-control" id="event_subtitle" name="event_subtitle"
-                                       value="{{ settings.get('event_subtitle', '') }}" aria-describedby="event_subtitle_help">
-                                <div class="form-text" id="event_subtitle_help">Shown above the welcome heading, e.g. FALL SEMESTER 2026–27</div>
-                            </div>
-
-                            <div class="col-md-4 mb-3">
-                                <label for="ctf_logo" class="form-label"><strong>CTF Logo</strong></label>
-                                <input type="file" class="form-control" id="ctf_logo" name="ctf_logo" accept="image/*">
-                                <div class="form-text">
-                                    {% if settings.get('ctf_logo') %}
-                                        Current: <a href="{{ url_for('serve_logo', filename=settings.get('ctf_logo')) }}" target="_blank">View Logo</a>
-                                    {% else %}
-                                        No logo uploaded yet
-                                    {% endif %}
-                                </div>
-                            </div>
-                        </div>
-                        
-                        <div class="mb-3">
-                            <label for="ctf_description" class="form-label"><strong>CTF Description</strong></label>
-                            <textarea class="form-control" id="ctf_description" name="ctf_description" 
-                                      rows="3">{{ settings.get('ctf_description', 'Welcome to our CTF platform!') }}</textarea>
-                            <div class="form-text">A brief description displayed on the homepage</div>
-                        </div>
-                        <div class="row">
-                            
-                            <div class="col-md-6 mb-3">
-                                <label for="first_blood_bonus" class="form-label"><strong>First Blood Bonus Points</strong></label>
-                                <input type="number" class="form-control" id="first_blood_bonus" name="first_blood_bonus" 
-                                       value="{{ settings.get('first_blood_bonus', 0) }}" min="0" max="500">
-                                <div class="form-text">
-                                    <i class="bi bi-info-circle"></i> Extra points awarded to the first solver of each challenge. Set to 0 to disable.
-                                </div>
-                            </div>
-                            
-                            <div class="col-md-6 mb-3">
-                                <label for="decay_function" class="form-label"><strong>Dynamic Scoring Decay Function</strong></label>
-                                <select class="form-select" id="decay_function" name="decay_function">
-                                    {% set current_decay = settings.get('decay_function', 'logarithmic') %}
-                                    <option value="logarithmic" {% if current_decay == 'logarithmic' %}selected{% endif %}>Logarithmic (Smooth, gradual decay)</option>
-                                    <option value="parabolic" {% if current_decay == 'parabolic' %}selected{% endif %}>Parabolic (Steeper early decay)</option>
-                                </select>
-                                <div class="form-text">
-                                    <i class="bi bi-info-circle"></i> <strong>Logarithmic:</strong> Points decrease smoothly and gradually as more participants solve.<br>
-                                    <i class="bi bi-info-circle"></i> <strong>Parabolic:</strong> Steeper decrease initially, then levels out.
-                                </div>
-                            </div>
-                        </div>
-                        
-                        <div class="row">
-                            <div class="col-md-6 mb-3">
-                                <div class="form-check mb-3">
-<input class="form-check-input" type="checkbox" id="scoreboard_frozen" name="scoreboard_frozen" {% if settings.get('scoreboard_snapshot') %}checked{% endif %}>
-<label class="form-check-label" for="scoreboard_frozen">Freeze public scoreboard</label>
-<div class="form-text">Save to capture current standings. Participants see this snapshot until unfrozen; admins retain live standings. Submissions remain open.</div>
-</div>
-<div class="form-check form-switch">
-                                    <input class="form-check-input" type="checkbox" id="scoreboard_visible" name="scoreboard_visible" 
-                                           {% if settings.get('scoreboard_visible', True) %}checked{% endif %}>
-                                    <label class="form-check-label" for="scoreboard_visible">
-                                        <strong>Show Scoreboard to Users</strong>
-                                    </label>
-                                </div>
-                                <div class="form-text">
-                                    <i class="bi bi-info-circle"></i> When <strong>enabled</strong>: Scoreboard is visible to signed-in users.<br>
-                                    <i class="bi bi-info-circle"></i> When <strong>disabled</strong>: Scoreboard is hidden. Only admins can view it.
-                                </div>
-                            </div>
-                        </div>
-                        
-                        <button type="submit" class="btn btn-primary">
-                            <i class="bi bi-save"></i> Save Event Configuration
-                        </button>
-                    </form>
-                </div>
-            </div>
-            
-            <!-- System Features -->
-            <div class="card mb-4">
-                <div class="card-header">
-                    <h5 class="mb-0"><i class="bi bi-toggles"></i> System Features</h5>
-                </div>
-                <div class="card-body">
-                    <div class="row">
-                        <div class="col-md-6 mb-3">
-                            <div class="form-check form-switch">
-                                <input class="form-check-input" type="checkbox" checked disabled>
-                                <label class="form-check-label">
-                                    <strong>Redis Caching</strong>
-                                </label>
-                                <div class="form-text">Active - Configured in docker-compose.yml</div>
-                            </div>
-                        </div>
-                        
-                        <div class="col-md-6 mb-3">
-                            <div class="form-check form-switch">
-                                <input class="form-check-input" type="checkbox" checked disabled>
-                                <label class="form-check-label">
-                                    <strong>Real-time Updates (Socket.IO)</strong>
-                                </label>
-                                <div class="form-text">Active - Live scoreboard enabled</div>
-                            </div>
-                        </div>
+<div class="ca-shell">
+    {% include 'admin/_sidebar.html' %}
+    <div class="ca-dashboard">
+        {{ page_header('Settings') }}
+        <form method="post" action="{{ url_for('admin.update_event_config') }}" enctype="multipart/form-data" class="ca-dashboard">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="config_section" value="event">
+            <section class="ca-card ca-card--accent ca-form">
+                <h2>Event</h2>
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label for="ctf_name">Event name</label>
+                        <input type="text" id="ctf_name" name="ctf_name" value="{{ settings.get('ctf_name', 'Capture The Flag') }}" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="event_subtitle">Event subtitle</label>
+                        <input type="text" id="event_subtitle" name="event_subtitle" value="{{ settings.get('event_subtitle', '') }}" aria-describedby="event_subtitle_help">
+                        <div class="form-text" id="event_subtitle_help">Shown above the welcome heading, e.g. FALL SEMESTER 2026–27</div>
                     </div>
                 </div>
-            </div>
-            
-            <!-- System Settings (Timezone & Backup) -->
-            <div class="card mb-4" id="system-settings">
-                <div class="card-header bg-warning text-dark">
-                    <h5 class="mb-0"><i class="bi bi-clock-history"></i> System Settings</h5>
+                <div class="mb-3">
+                    <label for="ctf_description">Description</label>
+                    <textarea id="ctf_description" name="ctf_description" rows="3">{{ settings.get('ctf_description', 'Welcome to our CTF platform!') }}</textarea>
                 </div>
-                <div class="card-body">
-                    <form method="POST" action="{{ url_for('admin.update_system_settings') }}">
-                        
-                        <div class="row">
-                            <div class="col-md-6 mb-3">
-                                <label for="timezone" class="form-label"><strong>Platform Timezone</strong></label>
-                                <select class="form-select" id="timezone" name="timezone" required>
-                                    {% set current_tz = settings.get('timezone', 'UTC') %}
-                                    <option value="UTC" {% if current_tz == 'UTC' %}selected{% endif %}>UTC (Coordinated Universal Time)</option>
-                                    <option value="US/Eastern" {% if current_tz == 'US/Eastern' %}selected{% endif %}>US Eastern (New York)</option>
-                                    <option value="US/Central" {% if current_tz == 'US/Central' %}selected{% endif %}>US Central (Chicago)</option>
-                                    <option value="US/Mountain" {% if current_tz == 'US/Mountain' %}selected{% endif %}>US Mountain (Denver)</option>
-                                    <option value="US/Pacific" {% if current_tz == 'US/Pacific' %}selected{% endif %}>US Pacific (Los Angeles)</option>
-                                    <option value="Europe/London" {% if current_tz == 'Europe/London' %}selected{% endif %}>Europe/London (GMT)</option>
-                                    <option value="Europe/Paris" {% if current_tz == 'Europe/Paris' %}selected{% endif %}>Europe/Paris (CET)</option>
-                                    <option value="Europe/Berlin" {% if current_tz == 'Europe/Berlin' %}selected{% endif %}>Europe/Berlin (CET)</option>
-                                    <option value="Europe/Moscow" {% if current_tz == 'Europe/Moscow' %}selected{% endif %}>Europe/Moscow (MSK)</option>
-                                    <option value="Asia/Dubai" {% if current_tz == 'Asia/Dubai' %}selected{% endif %}>Asia/Dubai (GST)</option>
-                                    <option value="Asia/Kolkata" {% if current_tz == 'Asia/Kolkata' %}selected{% endif %}>Asia/Kolkata (IST)</option>
-                                    <option value="Asia/Shanghai" {% if current_tz == 'Asia/Shanghai' %}selected{% endif %}>Asia/Shanghai (CST)</option>
-                                    <option value="Asia/Tokyo" {% if current_tz == 'Asia/Tokyo' %}selected{% endif %}>Asia/Tokyo (JST)</option>
-                                    <option value="Asia/Singapore" {% if current_tz == 'Asia/Singapore' %}selected{% endif %}>Asia/Singapore (SGT)</option>
-                                    <option value="Australia/Sydney" {% if current_tz == 'Australia/Sydney' %}selected{% endif %}>Australia/Sydney (AEDT)</option>
-                                    <option value="Pacific/Auckland" {% if current_tz == 'Pacific/Auckland' %}selected{% endif %}>Pacific/Auckland (NZDT)</option>
-                                </select>
-                                <div class="form-text">
-                                    <i class="bi bi-info-circle"></i> All timestamps (CTF times, backups, submissions) will display in this timezone.
-                                </div>
-                            </div>
-                            
-                            <div class="col-md-6 mb-3">
-                                <label for="backup_frequency" class="form-label"><strong>Automatic Backup Frequency</strong></label>
-                                <select class="form-select" id="backup_frequency" name="backup_frequency" required>
-                                    {% set current_freq = settings.get('backup_frequency', 'disabled') %}
-                                    <option value="disabled" {% if current_freq == 'disabled' %}selected{% endif %}>Disabled (Manual only)</option>
-                                    <option value="hourly" {% if current_freq == 'hourly' %}selected{% endif %}>Every Hour</option>
-                                    <option value="daily" {% if current_freq == 'daily' %}selected{% endif %}>Daily (2:00 AM)</option>
-                                    <option value="weekly" {% if current_freq == 'weekly' %}selected{% endif %}>Weekly (Sunday 2:00 AM)</option>
-                                    <option value="monthly" {% if current_freq == 'monthly' %}selected{% endif %}>Monthly (1st day, 2:00 AM)</option>
-                                </select>
-                                <div class="form-text">
-                                    <i class="bi bi-info-circle"></i> Automatic database backups. Times are in the configured timezone above.
-                                    {% set last_backup = settings.get('last_auto_backup') %}
-                                    {% if last_backup %}
-                                        <br><strong>Last auto backup:</strong> {{ last_backup|format_datetime('%Y-%m-%d %H:%M:%S') }}
-                                    {% endif %}
-                                </div>
-                            </div>
-                        </div>
-                        
-                        <button type="submit" class="btn btn-warning">
-                            <i class="bi bi-save"></i> Save System Settings
-                        </button>
-                    </form>
+                <label for="ctf_logo">Event logo</label>
+                <input type="file" class="form-control" id="ctf_logo" name="ctf_logo" accept="image/*">
+                {% set logo = settings.get('ctf_logo') %}
+                <img id="logo-preview" class="img-fluid mt-3" width="160" alt="Event logo preview"
+                     {% if logo %}src="{{ url_for('serve_logo', filename=settings.get('ctf_logo')) }}"{% else %}hidden{% endif %}>
+                {% if logo %}
+                <p class="mt-2 mb-0"><a href="{{ url_for('serve_logo', filename=settings.get('ctf_logo')) }}" target="_blank" rel="noopener">View current logo</a></p>
+                {% endif %}
+            </section>
+            <section class="ca-card ca-form">
+                <h2>Scoring</h2>
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label for="first_blood_bonus">First-blood bonus points</label>
+                        <input type="number" id="first_blood_bonus" name="first_blood_bonus"
+                               value="{{ settings.get('first_blood_bonus', 0) }}" min="0" max="500">
+                        <p class="form-text mb-0">Awarded to the first solver of each challenge. Set to zero to disable.</p>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="decay_function">Dynamic scoring decay</label>
+                        {% set decay = settings.get('decay_function', 'logarithmic') %}
+                        <select id="decay_function" name="decay_function">
+                            <option value="logarithmic" {% if decay == 'logarithmic' %}selected{% endif %}>Logarithmic</option>
+                            <option value="parabolic" {% if decay == 'parabolic' %}selected{% endif %}>Parabolic</option>
+                        </select>
+                        <p class="form-text mb-0">Challenge points fall as solves accumulate. Logarithmic decay is gradual. Parabolic decay drops faster at first and then levels off.</p>
+                    </div>
                 </div>
-            </div>
-            
-            <!-- Custom Background Theme -->
-            <div class="card mb-4">
-                <div class="card-header bg-info text-white">
-                    <h5 class="mb-0"><i class="bi bi-palette"></i> Custom Background Theme</h5>
+                <button class="ca-btn ca-btn--primary mt-3" type="submit">Save event and scoring settings</button>
+            </section>
+        </form>
+        <section class="ca-card">
+            <h2>Appearance</h2>
+            <form method="post" action="{{ url_for('admin.update_background_theme') }}" class="ca-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <fieldset id="adminThemeSelect" aria-describedby="adminThemeNotice" class="mb-3">
+                    <legend class="fs-6">Colour palette</legend>
+                    <div class="d-flex flex-wrap gap-3">
+                        {% for value, label in [('default', 'Default'), ('graphite', 'Graphite'), ('forest', 'Forest'), ('copper', 'Copper'), ('paper', 'Paper')] %}
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" id="palette-{{ value }}" name="site_theme" value="{{ value }}"
+                                   {% if settings.get('site_theme', 'default') == value %}checked{% endif %}>
+                            <label for="palette-{{ value }}">
+                                <span class="d-inline-block border bg-primary p-2 align-middle" aria-hidden="true"></span>
+                                {{ label }}
+                            </label>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    <p class="form-text mb-0" id="adminThemeNotice" role="status">The participant site uses the CyberArena brand colours for every palette.</p>
+                </fieldset>
+                <details class="mb-3">
+                    <summary>Advanced</summary>
+                    <div class="form-check form-switch my-3">
+                        <input class="form-check-input" type="checkbox" id="custom_background_enabled" name="custom_background_enabled"
+                               {% if settings.get('custom_background_enabled', False) %}checked{% endif %}>
+                        <label for="custom_background_enabled">Enable custom background</label>
+                    </div>
+                    <label for="custom_background_css">Custom background CSS</label>
+                    <textarea id="custom_background_css" name="custom_background_css" class="ca-code" rows="5">{{ settings.get('custom_background_css', '') }}</textarea>
+                    <div class="ca-toolbar my-2">
+                        <button type="button" class="ca-btn ca-btn--ghost" onclick="applyExample(1)">Default preset</button>
+                        <button type="button" class="ca-btn ca-btn--ghost" onclick="applyExample(2)">Forest preset</button>
+                        <button type="button" class="ca-btn ca-btn--ghost" onclick="applyExample(3)">Copper preset</button>
+                        <button type="button" class="ca-btn ca-btn--ghost" onclick="applyExample(4)">Paper preset</button>
+                        <button type="button" class="ca-btn ca-btn--ghost" onclick="applyExample(5)">Graphite preset</button>
+                    </div>
+                    <button type="button" class="ca-btn ca-btn--outline" onclick="previewBackground()">Preview custom background</button>
+                </details>
+                <button class="ca-btn ca-btn--primary" type="submit">Save appearance</button>
+            </form>
+        </section>
+        <section class="ca-card" id="system-settings">
+            <h2>System</h2>
+            <form method="post" action="{{ url_for('admin.update_system_settings') }}" class="ca-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label for="timezone">Platform timezone</label>
+                        <select class="form-select" id="timezone" name="timezone" required>
+                        {% set current_tz = settings.get('timezone', 'UTC') %}
+                        <option value="UTC" {% if current_tz == 'UTC' %}selected{% endif %}>UTC (Coordinated Universal Time)</option>
+                        <option value="US/Eastern" {% if current_tz == 'US/Eastern' %}selected{% endif %}>US Eastern (New York)</option>
+                        <option value="US/Central" {% if current_tz == 'US/Central' %}selected{% endif %}>US Central (Chicago)</option>
+                        <option value="US/Mountain" {% if current_tz == 'US/Mountain' %}selected{% endif %}>US Mountain (Denver)</option>
+                        <option value="US/Pacific" {% if current_tz == 'US/Pacific' %}selected{% endif %}>US Pacific (Los Angeles)</option>
+                        <option value="Europe/London" {% if current_tz == 'Europe/London' %}selected{% endif %}>Europe/London (GMT)</option>
+                        <option value="Europe/Paris" {% if current_tz == 'Europe/Paris' %}selected{% endif %}>Europe/Paris (CET)</option>
+                        <option value="Europe/Berlin" {% if current_tz == 'Europe/Berlin' %}selected{% endif %}>Europe/Berlin (CET)</option>
+                        <option value="Europe/Moscow" {% if current_tz == 'Europe/Moscow' %}selected{% endif %}>Europe/Moscow (MSK)</option>
+                        <option value="Asia/Dubai" {% if current_tz == 'Asia/Dubai' %}selected{% endif %}>Asia/Dubai (GST)</option>
+                        <option value="Asia/Kolkata" {% if current_tz == 'Asia/Kolkata' %}selected{% endif %}>Asia/Kolkata (IST)</option>
+                        <option value="Asia/Shanghai" {% if current_tz == 'Asia/Shanghai' %}selected{% endif %}>Asia/Shanghai (CST)</option>
+                        <option value="Asia/Tokyo" {% if current_tz == 'Asia/Tokyo' %}selected{% endif %}>Asia/Tokyo (JST)</option>
+                        <option value="Asia/Singapore" {% if current_tz == 'Asia/Singapore' %}selected{% endif %}>Asia/Singapore (SGT)</option>
+                        <option value="Australia/Sydney" {% if current_tz == 'Australia/Sydney' %}selected{% endif %}>Australia/Sydney (AEDT)</option>
+                        <option value="Pacific/Auckland" {% if current_tz == 'Pacific/Auckland' %}selected{% endif %}>Pacific/Auckland (NZDT)</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="backup_frequency">Automatic backup frequency</label>
+                        {% set frequency = settings.get('backup_frequency', 'disabled') %}
+                        <select id="backup_frequency" name="backup_frequency" required>
+                            {% for value, label in [('disabled', 'Disabled (manual only)'), ('hourly', 'Every hour'), ('daily', 'Daily at 2:00 AM'), ('weekly', 'Sunday at 2:00 AM'), ('monthly', 'First day of the month at 2:00 AM')] %}
+                            <option value="{{ value }}" {% if frequency == value %}selected{% endif %}>{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                        <p class="form-text mb-0">Backup times use the platform timezone.</p>
+                        {% if settings.get('last_auto_backup') %}
+                        <p class="form-text mb-0">Last automatic backup {{ settings.get('last_auto_backup')|format_datetime }}</p>
+                        {% endif %}
+                    </div>
                 </div>
-                <div class="card-body">
-                    <form method="POST" action="{{ url_for('admin.update_background_theme') }}">
-                        <div class="mb-3">
-                            <label for="adminThemeSelect" class="form-label"><strong>Colour palette</strong></label>
-                            <select class="form-select" id="adminThemeSelect" name="site_theme">
-                                {% for value, label in [('default', 'Default'), ('graphite', 'Graphite'), ('forest', 'Forest'), ('copper', 'Copper'), ('paper', 'Paper')] %}
-                                <option value="{{ value }}" {% if settings.get('site_theme', 'default') == value %}selected{% endif %}>{{ label }}</option>
-                                {% endfor %}
-                            </select>
-                            <div class="form-text" id="adminThemeNotice" role="status">The saved palette applies to the participant site.</div>
-                        </div>
-                        <div class="mb-3">
-                            <div class="form-check form-switch">
-                                <input class="form-check-input" type="checkbox" id="custom_background_enabled" name="custom_background_enabled" 
-                                       {% if settings.get('custom_background_enabled', False) %}checked{% endif %}>
-                                <label class="form-check-label" for="custom_background_enabled">
-                                    <strong>Enable Custom Background</strong>
-                                </label>
-                            </div>
-                            <div class="form-text">Enable custom background styling for the entire platform</div>
-                        </div>
-                        
-                        <div class="mb-3">
-                            <label for="custom_background_css" class="form-label"><strong>Custom Background CSS</strong></label>
-                            <textarea class="form-control font-monospace" id="custom_background_css" name="custom_background_css" rows="5" placeholder="body { background-color: #11171d; }">{{ settings.get('custom_background_css', '') }}</textarea>
-                            <div class="form-text">Optional custom background CSS. The selected palette controls text and surfaces throughout the site.</div>
-                        </div>
-                        <div class="mb-3">
-                            <p>Theme presets</p>
-                            <div class="d-flex flex-wrap gap-2">
-                                <button type="button" class="btn btn-outline-secondary" onclick="applyExample(1)">Default</button>
-                                <button type="button" class="btn btn-outline-secondary" onclick="applyExample(2)">Forest</button>
-                                <button type="button" class="btn btn-outline-secondary" onclick="applyExample(3)">Copper</button>
-                                <button type="button" class="btn btn-outline-secondary" onclick="applyExample(4)">Paper</button>
-                                <button type="button" class="btn btn-outline-secondary" onclick="applyExample(5)">Graphite</button>
-                            </div>
-                        </div>
-                        <button type="submit" class="btn btn-primary">
-                            <i class="bi bi-save"></i> Save Background Theme
-                        </button>
-                        <button type="button" class="btn btn-secondary" onclick="previewBackground()">
-                            <i class="bi bi-eye"></i> Preview
-                        </button>
-                    </form>
-                </div>
-            </div>
-        
-        <div class="card mb-4">
-            <div class="card-header">
-                <h5 class="mb-0"><i class="bi bi-info-circle"></i> System Information</h5>
-            </div>
-            <div class="card-body">
-                <dl class="row mb-0">
-                    <dt class="col-sm-4">Flask Version</dt>
-                    <dd class="col-sm-8">{{ get_flask_version() }}</dd>
-                    
-                    <dt class="col-sm-4">Database</dt>
-                    <dd class="col-sm-8">MySQL/MariaDB</dd>
-                    
-                    <dt class="col-sm-4">Cache</dt>
-                    <dd class="col-sm-8">Redis</dd>
-                    
-                    <dt class="col-sm-4">Web Server</dt>
-                    <dd class="col-sm-8">Gunicorn with Gevent</dd>
-                </dl>
-            </div>
-        </div>
-        </div>
+                <button class="ca-btn ca-btn--primary" type="submit">Save system settings</button>
+            </form>
+        </section>
+        <section class="ca-card">
+            <h2>About</h2>
+            <dl class="row mb-0">
+                <dt class="col-sm-4">Flask version</dt>
+                <dd class="col-sm-8">{{ flask_version }}</dd>
+                <dt class="col-sm-4">App version</dt>
+                <dd class="col-sm-8">{{ app_version }}</dd>
+            </dl>
+        </section>
     </div>
 </div>
-
 {% endblock %}
 {% block extra_js %}
 <script>
-// Helper function to get Flask version
 function getFlaskVersion() {
-    return '{{ flask_version }}';
+    return {{ flask_version|tojson }};
 }
 
-// Background theme examples
-const examples = {
-    1: 'body { background-color: var(--canvas); }',
-    2: 'body { background-color: var(--canvas); }',
-    3: 'body { background-color: var(--canvas); }',
-    4: 'body { background-color: var(--canvas); }'
-};
+const examples = ['default', 'forest', 'copper', 'paper', 'graphite'];
 
 function applyExample(num) {
-    const palette = ['default', 'forest', 'copper', 'paper', 'graphite'][num - 1];
+    const palette = examples[num - 1];
     const selector = document.getElementById('adminThemeSelect');
-    selector.value = palette;
-    selector.dispatchEvent(new Event('change'));
-    document.getElementById('custom_background_css').value = examples[num];
+    const choice = selector.querySelector(`input[value="${palette}"]`);
+    choice.checked = true;
+    choice.dispatchEvent(new Event('change', {bubbles: true}));
+    document.getElementById('custom_background_css').value = 'body { background-color: var(--canvas); }';
     document.getElementById('custom_background_enabled').checked = true;
 }
 
 function previewBackground() {
     const css = document.getElementById('custom_background_css').value;
     const enabled = document.getElementById('custom_background_enabled').checked;
-    
+
     if (!enabled) {
         alert('Enable "Custom Background" first to preview.');
         return;
     }
-    
+
     if (!css.trim()) {
         alert('Enter some CSS code to preview.');
         return;
     }
-    
+
     // Remove existing preview style
     const existingStyle = document.getElementById('preview-background-style');
     if (existingStyle) {
         existingStyle.remove();
     }
-    
+
     // Apply preview
     const style = document.createElement('style');
     style.id = 'preview-background-style';
     style.textContent = css;
     document.head.appendChild(style);
-    
+
     alert('Preview applied! Scroll around to see the effect. Save to make it permanent.');
 }
+
+const logoInput = document.getElementById('ctf_logo');
+const logoPreview = document.getElementById('logo-preview');
+const savedLogo = logoPreview.getAttribute('src');
+function showLogoPreview(src) {
+    if (src) {
+        logoPreview.src = src;
+    } else {
+        logoPreview.removeAttribute('src');
+    }
+    logoPreview.hidden = !src;
+}
+logoInput.addEventListener('change', () => {
+    const file = logoInput.files[0];
+    showLogoPreview(savedLogo);
+    if (!file) return;
+    const reader = new FileReader();
+    reader.addEventListener('load', () => {
+        if (logoInput.files[0] === file) showLogoPreview(reader.result);
+    });
+    reader.readAsDataURL(file);
+});
 </script>
 {% endblock %}

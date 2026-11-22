@@ -1,7 +1,7 @@
 import gevent.monkey
 gevent.monkey.patch_all()
 
-from flask import Flask, render_template, send_from_directory, send_file, abort, request, jsonify, redirect, url_for
+from flask import Flask, Request, render_template, send_from_directory, send_file, abort, request, jsonify, redirect, url_for, current_app
 from flask_login import LoginManager, current_user, login_required
 from flask.json.provider import DefaultJSONProvider
 from config import config
@@ -12,8 +12,23 @@ from services.cache import cache_service
 from services.websocket import WebSocketService, socketio
 from services.file_storage import file_storage
 from security_utils import init_security
+from utils.identity import initials, split_vit_name
 import os
 from decimal import Decimal
+
+class UploadLimitedRequest(Request):
+    @property
+    def max_content_length(self):
+        if self.endpoint == 'admin.start_docker_upload':
+            # Leave room for multipart fields and boundaries. The route caps the archive itself.
+            return current_app.config['DOCKER_UPLOAD_MAX_MB'] * 1024 ** 2 + 64 * 1024
+        if self.endpoint == 'auth.profile_settings':
+            return current_app.config['AVATAR_MAX_BYTES'] + 64 * 1024
+        limit = super().max_content_length
+        if limit is None:
+            return None
+        return min(limit, current_app.config['DEFAULT_MAX_CONTENT_LENGTH'])
+
 
 class DecimalJSONProvider(DefaultJSONProvider):
     """Custom JSON provider to handle Decimal objects"""
@@ -32,7 +47,10 @@ def create_app(config_name=None):
     static_folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static')
     
     app = Flask(__name__, static_folder=static_folder, static_url_path='/static')
+    app.request_class = UploadLimitedRequest
     app.config.from_object(config[config_name])
+    app.add_template_filter(initials)
+    app.add_template_filter(split_vit_name)
     if not app.testing:
         with app.app_context():
             migrate_legacy_backups()
@@ -82,6 +100,16 @@ def create_app(config_name=None):
         if request.accept_mimetypes.best == 'application/json':
             return jsonify(success=False, message='Sign in to continue.'), 401
         return redirect(url_for('auth.login', next=request.full_path.rstrip('?')))
+
+    @app.after_request
+    def prevent_caching_signed_in_responses(response):
+        if (
+            request.method in ('GET', 'HEAD')
+            and request.endpoint not in ('static', 'arena.assets', 'serve_logo', 'favicon')
+            and current_user.is_authenticated
+        ):
+            response.headers['Cache-Control'] = 'no-store'
+        return response
     
     # Register blueprints
     from routes.auth import auth_bp, oauth
@@ -118,9 +146,15 @@ def create_app(config_name=None):
         from models.settings import Settings
         return app.json.response(started=Settings.is_ctf_started())
 
-    @app.route('/about')
+    @app.get('/about')
     def about():
-        """About page"""
+        return redirect(url_for('guide'), code=301)
+
+    @app.get('/guide')
+    def guide():
+        page = arena_page()
+        if page is not None:
+            return page
         from models.settings import Settings
         act_system_enabled = Settings.get('act_system_enabled', default=False, type='bool')
         return render_template('about.html', act_system_enabled=act_system_enabled)
@@ -154,7 +188,7 @@ def create_app(config_name=None):
             current_user.is_admin or (
                 challenge.is_enabled
                 and Settings.is_ctf_running()
-                and challenge.is_unlocked_for_user(current_user.id)
+                and challenge.is_visible_to_user(current_user.id)
             )
         ):
             abort(404)

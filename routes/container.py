@@ -22,7 +22,7 @@ def container_access_error(challenge_id):
     if not Settings.is_ctf_running():
         return jsonify(success=False, error='The event is currently unavailable.'), 403
     challenge = db.session.get(Challenge, challenge_id)
-    if not challenge or not challenge.is_enabled or not challenge.is_unlocked_for_user(current_user.id):
+    if not challenge or not challenge.is_enabled or not challenge.is_visible_to_user(current_user.id):
         return jsonify(success=False, error='Challenge not found'), 404
     return None
 
@@ -133,6 +133,10 @@ def get_status():
         if not challenge_id:
             return jsonify({'success': False, 'error': 'Missing challenge_id'}), 400
         
+        error = container_access_error(challenge_id)
+        if error:
+            return error
+
         result = container_orchestrator.get_container_status(
             challenge_id=challenge_id,
             user_id=current_user.id
@@ -160,7 +164,11 @@ def list_my_containers():
         
         result = []
         for container in containers:
-            challenge = Challenge.query.get(container.challenge_id)
+            challenge = container.challenge
+            if not current_user.is_admin and (
+                not challenge or not challenge.is_enabled or not challenge.is_visible_to_user(current_user.id)
+            ):
+                continue
             connection_info = container_orchestrator._build_connection_info(
                 challenge,
                 container.host_ip,
