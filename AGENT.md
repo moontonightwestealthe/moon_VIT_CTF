@@ -79,6 +79,7 @@
 
 ## Future handoff
 
+- Google sign-in now uses a registration number found in the Google profile name as the username, including for existing accounts at their next login. If the number is absent or already taken, a unique existing or email-derived username is retained. Admin bootstrap addresses remain in `GOOGLE_ADMIN_EMAILS` in `.env`.
 - Before a future upgrade of an existing event, take a database backup and complete the individual migration. Restart any challenge instances launched with shared flags. For a public deployment, register its HTTPS callback and enable the production Flask configuration.
 - The source repository also bundles SQL injection, cookie-tampering, and IDOR exploit lab images. Those intentionally vulnerable images were excluded from the deployed catalog.
 - For future features, update this file with the changed entry points, commands, outcomes, and pending work. Keep verified results and actual blockers distinguishable from planned work.
