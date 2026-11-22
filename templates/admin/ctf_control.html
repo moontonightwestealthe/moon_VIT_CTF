@@ -23,6 +23,51 @@
                 <button class="ca-btn ca-btn--primary" type="submit">{{ 'Resume CTF' if ctf_settings.is_paused else 'Pause CTF' }}</button>
             </form>
         </section>
+        <section class="ca-card" id="exclusive-access">
+            <h2>Exclusive Access</h2>
+            <p>When on, only the email addresses on the access list (and admins) can use the site. Everyone else sees
+               “Event going on right now, you don't have access.” and is treated as signed out.</p>
+            <form method="post" action="{{ url_for('admin.update_exclusive_access') }}" class="mb-3"
+                  {% if not exclusive_enabled and not allowlist_count %}onsubmit="return confirm('The access list is empty, so only admins will be able to use the site. Turn on anyway?')"{% endif %}>
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="action" value="{{ 'disable' if exclusive_enabled else 'enable' }}">
+                <button type="submit" class="ca-btn ca-btn--{{ 'primary' if exclusive_enabled else 'outline' }}"
+                        title="{{ 'Turn Exclusive Access off' if exclusive_enabled else 'Turn Exclusive Access on' }}">
+                    <i class="bi bi-{{ 'lock-fill' if exclusive_enabled else 'unlock' }}" aria-hidden="true"></i>
+                    Exclusive Access: {{ 'On' if exclusive_enabled else 'Off' }}
+                </button>
+            </form>
+
+            <form method="post" action="{{ url_for('admin.update_exclusive_access') }}" enctype="multipart/form-data" class="ca-form mb-3">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="action" value="upload">
+                <label for="allowlist_file">Access list (Excel .xlsx or CSV)</label>
+                <input type="file" class="form-control" id="allowlist_file" name="allowlist_file" required
+                       accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv">
+                <div class="form-text">Email addresses are picked up from any cell on any sheet. Only @vitstudent.ac.in addresses are kept.</div>
+                <div class="form-check form-switch my-2">
+                    <input class="form-check-input" type="checkbox" id="keep_existing" name="keep_existing">
+                    <label for="keep_existing">Add to the current list instead of replacing it</label>
+                </div>
+                <button class="ca-btn ca-btn--primary" type="submit">Upload list</button>
+            </form>
+
+            <p class="mb-2"><strong>{{ allowlist_count }}</strong> {{ 'address' if allowlist_count == 1 else 'addresses' }} on the list.</p>
+            {% if allowlist_count %}
+            <details class="mb-3">
+                <summary>Show list{% if allowlist_count > allowlist|length %} (first {{ allowlist|length }}){% endif %}</summary>
+                <ul class="ca-allowlist mt-2">
+                    {% for entry in allowlist %}<li>{{ entry.email }}</li>{% endfor %}
+                </ul>
+            </details>
+            <form method="post" action="{{ url_for('admin.update_exclusive_access') }}"
+                  onsubmit="return confirm('Remove every address from the access list?')">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="action" value="clear">
+                <button class="ca-btn ca-btn--outline" type="submit">Clear list</button>
+            </form>
+            {% endif %}
+        </section>
         <section class="ca-card">
             <h2>Schedule</h2>
             <p>Platform timezone {{ settings.get('timezone', 'UTC') }}</p>

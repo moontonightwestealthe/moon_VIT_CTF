@@ -1437,7 +1437,57 @@ def ctf_control():
         'status': Settings.get_ctf_status()
     }
     
-    return render_template('admin/ctf_control.html', ctf_settings=ctf_settings)
+    from models.access_allowlist import AccessAllowlistEntry
+    from services import exclusive_access
+
+    allowlist = AccessAllowlistEntry.query.order_by(AccessAllowlistEntry.email)
+    return render_template('admin/ctf_control.html', ctf_settings=ctf_settings,
+                           exclusive_enabled=exclusive_access.is_enabled(),
+                           allowlist_count=allowlist.count(), allowlist=allowlist.limit(500).all())
+
+
+@admin_bp.post('/exclusive-access')
+@login_required
+@admin_required
+def update_exclusive_access():
+    """Turn Exclusive Access on or off, or replace / extend / clear its allowlist."""
+    from services import exclusive_access
+
+    action = request.form.get('action')
+    if action in ('enable', 'disable'):
+        exclusive_access.set_enabled(action == 'enable')
+        log_audit_event(user_id=current_user.id, action=f'EXCLUSIVE_ACCESS_{action.upper()}')
+        flash('Exclusive Access is on. Only listed emails and admins can use the site.'
+              if action == 'enable' else 'Exclusive Access is off. Everyone can use the site.', 'success')
+    elif action == 'upload':
+        upload = request.files.get('allowlist_file')
+        if upload is None or not upload.filename:
+            flash('Choose an Excel (.xlsx) or CSV file to upload.', 'error')
+            return redirect(url_for('admin.ctf_control') + '#exclusive-access')
+        try:
+            emails, skipped = exclusive_access.parse_allowlist(
+                upload.filename, upload.stream.read(exclusive_access.MAX_UPLOAD_BYTES + 1))
+        except exclusive_access.AllowlistError as error:
+            flash(str(error), 'error')
+            return redirect(url_for('admin.ctf_control') + '#exclusive-access')
+        if not emails:
+            flash('No @vitstudent.ac.in email addresses were found in that file.', 'error')
+            return redirect(url_for('admin.ctf_control') + '#exclusive-access')
+        keep = request.form.get('keep_existing') == 'on'
+        total = exclusive_access.replace_allowlist(emails, keep_existing=keep)
+        log_audit_event(user_id=current_user.id, action='EXCLUSIVE_ACCESS_LIST_UPLOAD',
+                        details=f'{len(emails)} emails, total {total}, keep_existing={keep}')
+        message = f'Loaded {len(emails)} email addresses. The list now has {total}.'
+        if skipped:
+            message += f' Skipped {len(skipped)} address(es) outside @vitstudent.ac.in, which cannot sign in.'
+        flash(message, 'success')
+    elif action == 'clear':
+        exclusive_access.clear_allowlist()
+        log_audit_event(user_id=current_user.id, action='EXCLUSIVE_ACCESS_LIST_CLEAR')
+        flash('The access list is empty.', 'success')
+    else:
+        abort(400)
+    return redirect(url_for('admin.ctf_control') + '#exclusive-access')
 
 
 # Hint Management

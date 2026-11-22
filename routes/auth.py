@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from authlib.integrations.flask_client import OAuth
 from authlib.integrations.base_client import OAuthError
-from flask import Blueprint, abort, current_app, flash, get_flashed_messages, jsonify, redirect, render_template, request, send_from_directory, session, url_for
+from flask import Blueprint, abort, current_app, flash, g, get_flashed_messages, jsonify, redirect, render_template, request, send_from_directory, session, url_for
 from flask_login import current_user, login_required, login_user, logout_user
 from joserfc.errors import JoseError
 from redis.exceptions import RedisError
@@ -137,6 +137,10 @@ def session_info():
             'created_at': current_user.created_at.isoformat() if current_user.created_at else None,
             'first_name': first_name(name), 'initials': initials(name),
         }
+    if g.get('exclusive_access_blocked'):
+        from services.exclusive_access import BLOCKED_MESSAGE
+        if ('error', BLOCKED_MESSAGE) not in messages:
+            messages.append(('error', BLOCKED_MESSAGE))
     logo = Settings.get('ctf_logo', '')
     event = {
         'name': Settings.get('ctf_name', current_app.config['CTF_NAME']),
@@ -189,6 +193,12 @@ def google_callback():
     if user is None:
         log_audit_event(action='LOGIN_FAILED')
         flash('This account cannot sign in. Contact an event administrator.', 'error')
+        return redirect(url_for('auth.login'))
+
+    from services.exclusive_access import BLOCKED_MESSAGE, blocks
+    if blocks(user):
+        log_audit_event(user_id=user.id, action='LOGIN_FAILED')
+        flash(BLOCKED_MESSAGE, 'error')
         return redirect(url_for('auth.login'))
 
     session.clear()

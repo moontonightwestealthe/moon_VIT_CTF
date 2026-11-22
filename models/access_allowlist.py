@@ -1,0 +1,12 @@
+from datetime import datetime
+
+from models import db
+
+
+class AccessAllowlistEntry(db.Model):
+    """An email address allowed in while Exclusive Access mode is on."""
+    __tablename__ = 'access_allowlist'
+
+    id = db.Column(db.Integer, primary_key=True)
+    email = db.Column(db.String(120), unique=True, nullable=False, index=True)
+    added_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)

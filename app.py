@@ -1,7 +1,7 @@
 import gevent.monkey
 gevent.monkey.patch_all()
 
-from flask import Flask, Request, render_template, send_from_directory, send_file, abort, request, jsonify, redirect, url_for, current_app
+from flask import Flask, Request, g, render_template, send_from_directory, send_file, abort, request, jsonify, redirect, url_for, current_app
 from flask_login import LoginManager, current_user, login_required
 from flask.json.provider import DefaultJSONProvider
 from config import config
@@ -93,10 +93,23 @@ def create_app(config_name=None):
         user_id, separator, subject = identity.partition(':')
         if not separator or not subject or not user_id.isdecimal():
             return None
-        return User.query.filter_by(id=int(user_id), google_sub=subject, is_active=True).first()
+        user = User.query.filter_by(id=int(user_id), google_sub=subject, is_active=True).first()
+        if user is not None:
+            from services.exclusive_access import blocks
+            if blocks(user):
+                # Exclusive Access mode: treat the account as signed out everywhere.
+                # The session cookie is kept so access returns when the mode is turned off.
+                g.exclusive_access_blocked = True
+                return None
+        return user
 
     @login_manager.unauthorized_handler
     def login_required_response():
+        if g.get('exclusive_access_blocked'):
+            from services.exclusive_access import BLOCKED_MESSAGE
+            if request.accept_mimetypes.best == 'application/json' or request.path.startswith('/api/'):
+                return jsonify(success=False, message=BLOCKED_MESSAGE), 403
+            return redirect(url_for('auth.login'))
         if request.accept_mimetypes.best == 'application/json':
             return jsonify(success=False, message='Sign in to continue.'), 401
         return redirect(url_for('auth.login', next=request.full_path.rstrip('?')))

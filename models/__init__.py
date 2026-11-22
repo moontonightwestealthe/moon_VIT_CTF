@@ -6,3 +6,4 @@ db = SQLAlchemy()
 from models.branching import ChallengeFlag
 from models.notification import Notification
 from models.audit_log import AuditLog
+from models.access_allowlist import AccessAllowlistEntry
