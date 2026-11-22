@@ -93,19 +93,6 @@
                         <label for="author">Author</label>
                         <input id="author" name="author" maxlength="100">
                     </div>
-                    {% if act_system_enabled %}
-                    <div class="col-md-6">
-                        <label for="act">ACT</label>
-                        <select id="act" name="act">{% for act in ('ACT I', 'ACT II', 'ACT III') %}<option>{{ act }}</option>{% endfor %}</select>
-                    </div>
-                    <div class="col-md-6">
-                        <label for="unlocks_act">Unlocks ACT</label>
-                        <select id="unlocks_act" name="unlocks_act">
-                            <option value="">None</option>
-                            {% for act in ('ACT I', 'ACT II', 'ACT III') %}<option>{{ act }}</option>{% endfor %}
-                        </select>
-                    </div>
-                    {% endif %}
                 </section>
                 <section class="row g-3">
                     <div class="col-md-6">

@@ -40,7 +40,6 @@
                     <label for="sortSelect">Sort by</label>
                     <select id="sortSelect" name="sort">
                         <option value="name" {% if current_sort == 'name' %}selected{% endif %}>Name</option>
-                        <option value="act" {% if current_sort == 'act' %}selected{% endif %}>Act</option>
                     </select>
                 </div>
                 <input type="hidden" name="order" id="orderInput" value="{{ current_order or 'asc' }}">
@@ -55,7 +54,6 @@
                         <tr>
                             <th scope="col">Name</th>
                             <th scope="col">Category</th>
-                            <th scope="col">Act</th>
                             <th scope="col">Points (current / initial)</th>
                             <th scope="col">Solves</th>
                             <th scope="col">Enabled</th>
@@ -71,7 +69,6 @@
                                 {% if not challenge.is_visible %}{{ tag('Hidden') }}{% endif %}
                             </td>
                             <td>{{ tag(challenge.category) }}</td>
-                            <td>{{ challenge.act or '—' }}</td>
                             <td>{{ challenge.get_current_points() }} / {{ challenge.initial_points }}</td>
                             <td>{{ challenge.solve_count }}</td>
                             <td>

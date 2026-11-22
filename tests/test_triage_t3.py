@@ -6,7 +6,6 @@ from unittest.mock import patch
 
 from tests.ui_fixture import app, seed
 from models import db
-from models.branching import ChallengePrerequisite
 from models.challenge import Challenge
 from models.container import ContainerInstance
 from models.file import ChallengeFile
@@ -83,14 +82,9 @@ class PhaseF2ChallengesAndStandings(unittest.TestCase):
             targets = []
             for name, state in (
                 ('Unpublished', {'is_visible': False}),
-                ('Hidden', {'is_hidden': True}),
                 ('Disabled', {'is_enabled': False}),
-                ('Prerequisite', {'is_hidden': True, 'is_visible': False, 'unlock_mode': 'prerequisite'}),
-                ('Flag unlock', {'is_hidden': True, 'is_visible': False, 'unlock_mode': 'flag_unlock'}),
             ):
                 challenge, hint_id, filename = self.challenge(name, **state)
-                if name == 'Prerequisite':
-                    db.session.add(ChallengePrerequisite(challenge_id=challenge.id, prerequisite_challenge_id=1))
                 db.session.add(ContainerInstance(
                     challenge_id=challenge.id, user_id=2, container_id=f'fixture-{challenge.id}',
                     container_name=f'fixture-{challenge.id}', docker_image='fixture:image',
@@ -112,34 +106,20 @@ class PhaseF2ChallengesAndStandings(unittest.TestCase):
                 status = self.admin.get(f'/container/status?challenge_id={challenge_id}')
                 self.assertEqual(status.status_code, 200)
 
-    def test_act_setting_controls_grouping_and_solve_unlocks_the_next_act(self):
+    def test_every_published_challenge_is_open_without_solving_another(self):
         with app.app_context():
-            next_act, hint_id, filename = self.challenge('Next act challenge', act='ACT II')
-            next_id = next_act.id
-            db.session.get(Challenge, 1).unlocks_act = 'ACT II'
+            second, _, _ = self.challenge('Second challenge')
+            second_id = second.id
             db.session.commit()
 
-        self.assertFalse(self.catalog(self.player)['act_system'])
-        self.assertEqual(self.catalog_ids(self.player), {1, next_id})
-        ungrouped = self.player.get('/challenges/').text
-        self.assertIn('Next act challenge', ungrouped)
-        self.assertNotIn('id="content-ACT-II"', ungrouped)
-        self.assertEqual(self.player.get(f'/challenges/{next_id}/api').status_code, 200)
-
-        with app.app_context():
-            Settings.set('act_system_enabled', True, 'bool')
-        self.assertTrue(self.catalog(self.player)['act_system'])
-        self.assertEqual(self.catalog_ids(self.player), {1})
-        self.assertEqual(self.catalog_ids(self.admin), {1, next_id})
-        self.assert_player_cannot_access_challenge(next_id, hint_id, filename)
-        self.assertEqual(self.post(self.player, f'/challenges/{next_id}/submit', data={'flag': FLAG}).status_code, 404)
-
-        response = self.post(self.player, '/challenges/1/submit', data={'flag': FLAG})
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json['unlocked_act'], 'ACT II')
-        self.assertEqual(self.catalog_ids(self.player), {1, next_id})
-        self.assertIn('id="content-ACT-II"', self.player.get('/challenges/').text)
-        self.assertEqual(self.player.get(f'/challenges/{next_id}/api').status_code, 200)
+        catalog = self.catalog(self.player)
+        self.assertNotIn('act_system', catalog)
+        self.assertEqual(self.catalog_ids(self.player), {1, second_id})
+        self.assertIn('Second challenge', self.player.get('/challenges/').text)
+        self.assertEqual(self.player.get(f'/challenges/{second_id}/api').status_code, 200)
+        response = self.post(self.player, f'/challenges/{second_id}/submit', data={'flag': 'wrong'})
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json['message'], 'Incorrect flag')
 
     def test_inactive_events_show_status_and_block_player_actions_but_allow_admin_preview(self):
         future = datetime.utcnow() + timedelta(days=1)

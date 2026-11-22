@@ -10,7 +10,6 @@ class Challenge(db.Model):
     name = db.Column(db.String(100), nullable=False, index=True)
     description = db.Column(db.Text, nullable=False)
     category = db.Column(db.String(50), nullable=False, index=True)
-    act = db.Column(db.String(20), default='ACT I', index=True)  # Story act grouping
     
     # Challenge content
     flag = db.Column(db.String(255), nullable=False)
@@ -37,9 +36,6 @@ class Challenge(db.Model):
     
     # Challenge state
     is_visible = db.Column(db.Boolean, default=True)
-    is_hidden = db.Column(db.Boolean, default=False)  # Hidden until unlocked
-    unlock_mode = db.Column(db.String(20), default='none')  # none, prerequisite, flag_unlock
-    unlocks_act = db.Column(db.String(20), nullable=True)  # Which ACT this challenge unlocks when solved
     is_enabled = db.Column(db.Boolean, default=True)  # Temporarily disable challenge
     is_dynamic = db.Column(db.Boolean, default=True)  # Use dynamic scoring
     
@@ -137,7 +133,7 @@ class Challenge(db.Model):
                         flag_matched = submitted_flag.lower() == cached_flag.lower()
 
             if flag_matched:
-                # Downstream scoring and unlock logic expects a flag-like object.
+                # Downstream scoring expects a flag-like object.
                 class _DynamicFlagMatch:
                     def __init__(self, value, case_sensitive):
                         self.id = None
@@ -145,7 +141,6 @@ class Challenge(db.Model):
                         self.is_case_sensitive = case_sensitive
                         self.flag_value = value
                         self.points_override = None
-                        self.unlocks_challenge_id = None
                         self.flag_label = None
 
                 return _DynamicFlagMatch(submitted_flag, case_sens)
@@ -166,61 +161,9 @@ class Challenge(db.Model):
         return self.solves.filter_by(user_id=user_id).first() is not None
 
     def is_visible_to_user(self, user_id):
-        """Apply ACT and challenge visibility rules to direct participant access."""
-        from models.act_unlock import ActUnlock
-        from models.settings import Settings
+        """Every published challenge is open to every participant (callers check is_enabled)."""
+        return bool(self.is_visible)
 
-        if Settings.get('act_system_enabled', False, type='bool'):
-            if self.act not in ActUnlock.get_unlocked_acts(user_id):
-                return False
-        return self.is_unlocked_for_user(user_id)
-    
-    def is_unlocked_for_user(self, user_id):
-        """Check if challenge is unlocked for user based on prerequisites and flags"""
-        from models.branching import ChallengePrerequisite, ChallengeUnlock
-        
-        # Challenges outside the unlock system still need to be published.
-        if not self.is_hidden:
-            return bool(self.is_visible)
-            
-        # If hidden and no unlock mode, it's hidden (unless admin, checked by caller)
-        if self.unlock_mode == 'none':
-            return False
-        
-        # Check prerequisite mode
-        if self.unlock_mode == 'prerequisite':
-            # Check if all prerequisites are solved
-            prerequisites = ChallengePrerequisite.query.filter_by(challenge_id=self.id).all()
-            if not prerequisites:
-                return True  # No prerequisites defined, so unlocked
-            
-            for prereq in prerequisites:
-                if not prereq.prerequisite_challenge.is_solved_by_user(user_id):
-                    return False
-            return True  # All prerequisites met
-        
-        # Check flag unlock mode
-        if self.unlock_mode == 'flag_unlock':
-            return ChallengeUnlock.query.filter_by(challenge_id=self.id, user_id=user_id).first() is not None
-        
-        return False
-    
-    def get_missing_prerequisites(self, user_id):
-        """Get list of prerequisite challenges that are not yet solved"""
-        from models.branching import ChallengePrerequisite
-        
-        if self.unlock_mode != 'prerequisite':
-            return []
-        
-        prerequisites = ChallengePrerequisite.query.filter_by(challenge_id=self.id).all()
-        missing = []
-        
-        for prereq in prerequisites:
-            if not prereq.prerequisite_challenge.is_solved_by_user(user_id):
-                missing.append(prereq.prerequisite_challenge)
-        
-        return missing
-    
     def to_dict(self, include_flag=False, include_solves=True):
         """Convert challenge to dictionary"""
         data = {
@@ -228,7 +171,6 @@ class Challenge(db.Model):
             'name': self.name,
             'description': self.description,
             'category': self.category,
-            'act': self.act,
             'points': self.get_current_points(),
             'initial_points': self.initial_points,
             'minimum_points': self.minimum_points,
@@ -245,7 +187,6 @@ class Challenge(db.Model):
             'docker_image': self.docker_image,
             'docker_connection_info': self.docker_connection_info,
             'docker_flag_path': self.docker_flag_path,
-            'unlocks_act': self.unlocks_act
         }
         
         if include_solves:

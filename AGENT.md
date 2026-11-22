@@ -41,7 +41,7 @@ For the operator and developer handoff, see `documentation.md`; keep it aligned 
 | Admin navigation and common page header | `templates/admin/_sidebar.html`, `templates/base.html` |
 | Admin light and dark styles, colour-mode controls, and shared components | `static/css/cyberarena.css`, `static/js/app.js`, `templates/admin/_macros.html` |
 | Admin dashboard metrics and recent solves | `templates/admin/dashboard.html`, `routes/admin.py` → `dashboard` |
-| Admin challenge configuration, file upload, flags, and prerequisites | `templates/admin/create_challenge.html`, `templates/admin/edit_challenge.html`, `templates/admin/branching.html`; `routes/admin.py` → `create_challenge`, `edit_challenge`, `manage_branching` |
+| Admin challenge configuration, file upload, and flags | `templates/admin/create_challenge.html`, `templates/admin/edit_challenge.html`; `routes/admin.py` → `create_challenge`, `edit_challenge` |
 | Admin event settings, theme, visibility, and scheduling | `templates/admin/settings.html`, `templates/admin/ctf_control.html`; `routes/admin.py` → `update_event_config`, `update_background_theme`, `ctf_control` |
 | Admin backup and restore | `templates/admin/backups.html`; `routes/admin.py` → `list_backups`, `create_backup`, `restore_backup`; `services/backup_scheduler.py` |
 | Admin submission inspector and CSV | `templates/admin/submissions.html`; `routes/admin.py` → `submissions`, `export_submissions` |
@@ -51,7 +51,7 @@ For the operator and developer handoff, see `documentation.md`; keep it aligned 
 | Account linking and Google claims | `routes/auth.py` → `_google_identity`, `_sign_in_google_user`, `google_callback` |
 | Admin permissions and score adjustments | `models/user.py` → `User.is_admin`, `routes/admin.py` → `toggle_admin`, `adjust_user_points` |
 | Challenge visibility, catalog, and detail | `routes/challenges.py` → `list_challenges`, `view_challenge`; `models/challenge.py` → `is_unlocked_for_user` |
-| Flag validation, solve scoring, and branch unlocks | `routes/challenges.py` → `submit_flag`, `explore_flag`; `models/challenge.py` → `check_flag`; `models/branching.py` |
+| Flag validation and solve scoring (challenges are linear: no prerequisites, flag unlocks, or ACTs) | `routes/challenges.py` → `submit_flag`; `models/challenge.py` → `check_flag`; `models/branching.py` (accepted flags) |
 | HMAC contract | `utils/flag_hmac.py` → `generate_hmac_flag`, `verify_hmac_flag`; user-scoped callers in `services/container_manager.py` and `models/challenge.py` |
 | Container lifecycle and cleanup | `routes/container.py`, `services/container_manager.py`, `services/container_reconciliation.py` |
 | Hint content, purchase, and logs | `routes/hints.py` → `get_challenge_hints`, `unlock_hint`; `models/hint.py`; `templates/admin/hint_logs.html` |

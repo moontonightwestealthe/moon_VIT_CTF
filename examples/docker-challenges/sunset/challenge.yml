@@ -1,0 +1,16 @@
+name: Sunset
+category: Forensics
+difficulty: easy
+author: CyberArena
+description: >-
+  A traveller hid a note inside a holiday photo. Every image viewer shows only a sunset.
+  Look at the file, not the picture.
+points: 100
+flag_mode: dynamic
+flag_prefix: CYS
+connection: http://{host}:{port}
+hints:
+  - content: Image viewers stop reading at the end-of-image marker. Tools like strings or a hex editor do not.
+    cost: 10
+  - content: The note is not in plain text, but its encoding is a common one.
+    cost: 20

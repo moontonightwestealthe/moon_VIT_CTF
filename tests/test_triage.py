@@ -38,14 +38,14 @@ class TriageTests(unittest.TestCase):
         path.write_bytes(contents)
         return path
 
-    def challenge_file(self, *, enabled=True, hidden=False):
+    def challenge_file(self, *, enabled=True, published=True):
         contents = b'Attachment for the fixture challenge'
         relative_path = Path('challenges/1/stored.txt')
         path = self.write_upload(relative_path, contents)
         with app.app_context():
             challenge = db.session.get(Challenge, 1)
             challenge.is_enabled = enabled
-            challenge.is_hidden = hidden
+            challenge.is_visible = published
             file_record = ChallengeFile(
                 challenge=challenge, relative_path=str(relative_path), filepath=str(path),
                 original_filename='challenge.txt', stored_filename=path.name, mime_type='text/plain',
@@ -82,7 +82,7 @@ class TriageTests(unittest.TestCase):
         self.assertEqual(response.status_code, 401)
         self.assertFalse(response.json['success'])
 
-    def test_player_can_download_enabled_unlocked_challenge_file(self):
+    def test_player_can_download_enabled_published_challenge_file(self):
         url, contents = self.challenge_file()
         self.login()
 
@@ -96,8 +96,8 @@ class TriageTests(unittest.TestCase):
         self.login()
         self.assertEqual(self.client.get(url).status_code, 404)
 
-    def test_player_cannot_download_locked_challenge_file(self):
-        url, _ = self.challenge_file(hidden=True)
+    def test_player_cannot_download_unpublished_challenge_file(self):
+        url, _ = self.challenge_file(published=False)
         self.login()
         self.assertEqual(self.client.get(url).status_code, 404)
 

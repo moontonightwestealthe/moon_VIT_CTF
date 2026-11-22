@@ -8,7 +8,6 @@ from unittest.mock import patch
 from tests.ui_fixture import app, seed
 from models import db
 from models.audit_log import AuditLog
-from models.branching import ChallengeFlag, ChallengeUnlock
 from models.challenge import Challenge
 from models.hint import HintUnlock
 from models.settings import Settings
@@ -44,7 +43,7 @@ class AdminParticipationTests(unittest.TestCase):
         with app.app_context():
             challenge = db.session.get(Challenge, 1)
             challenge.docker_enabled = True
-            challenge.is_hidden = True
+            challenge.is_visible = False
             challenge.is_enabled = False
             Settings.set('ctf_paused', True, 'bool')
             db.session.commit()
@@ -71,27 +70,10 @@ class AdminParticipationTests(unittest.TestCase):
                 ('ADMIN_TEST_FLAG', {'challenge_id': 1, 'is_correct': False}),
             ])
 
-    def test_admin_can_test_explore_flags_without_unlocking_paths(self):
+    def test_explore_endpoint_is_gone(self):
         self.login(admin=True)
         headers = {'X-CSRF-Token': self.token('/profile')}
-        with app.app_context():
-            target = Challenge(name='Hidden path', description='Preview', category='Web', flag='path')
-            db.session.add(target)
-            db.session.flush()
-            db.session.add_all([
-                ChallengeFlag(challenge_id=1, flag_value=FLAG, unlocks_challenge_id=target.id),
-                ChallengeFlag(challenge_id=1, flag_value='another_flag'),
-            ])
-            db.session.commit()
-
-        result = self.client.post('/challenges/1/explore', data={'flag': FLAG}, headers=headers)
-        self.assertEqual(result.status_code, 200)
-        self.assertEqual(result.json, {'success': True, 'message': 'Correct flag (admin test, not scored)', 'test': True})
-        with app.app_context():
-            self.assertEqual(ChallengeUnlock.query.count(), 0)
-            self.assertEqual(Solve.query.count(), 0)
-            self.assertEqual(Submission.query.count(), 0)
-            self.assertEqual(AuditLog.query.filter_by(user_id=1, action='ADMIN_TEST_FLAG').count(), 1)
+        self.assertEqual(self.client.post('/challenges/1/explore', data={'flag': FLAG}, headers=headers).status_code, 404)
 
     def test_standings_use_current_admin_roles_and_require_a_google_identity(self):
         with app.app_context():

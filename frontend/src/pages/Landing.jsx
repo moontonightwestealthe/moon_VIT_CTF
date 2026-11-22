@@ -16,6 +16,18 @@ const features = [
     title: 'Climb the leaderboard',
     description: 'Earn points for your solves and see where you rank.',
   },
+  {
+    title: 'Unlock hints',
+    description: 'Stuck on a challenge? Spend some of your points to reveal a hint.',
+  },
+  {
+    title: 'Claim first blood',
+    description: 'Be the first to solve a challenge and get recognised for it.',
+  },
+  {
+    title: 'Get your own flag',
+    description: 'Every live instance carries a flag made just for you, so each solve is your own.',
+  },
 ];
 
 export default function Landing() {
@@ -31,9 +43,9 @@ export default function Landing() {
       <header className="ca-landing-hero">
         <div className="ca-landing-mode"><ColorModeToggle compact /></div>
         <div className="ca-landing-intro">
-          <Logo height={48} />
+          {/* The wordmark already reads "CyberArena", so it is the page heading. */}
+          <h1><Logo height={48} /></h1>
           {event?.subtitle && <p className="ca-landing-subtitle">{event.subtitle}</p>}
-          <h1>{event?.name || 'Capture the flag at VIT'}</h1>
           <p>{event?.description || 'Solve individual capture-the-flag challenges and track your progress on the leaderboard.'}</p>
           <div className="ca-landing-actions">
             <Button to={user ? '/challenges/' : '/login'}>

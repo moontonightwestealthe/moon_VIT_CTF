@@ -14,7 +14,6 @@
                 <div id="collapseOne" class="accordion-collapse collapse show" aria-labelledby="headingOne" data-bs-parent="#about-accordion"><div class="accordion-body">
                     <p>Each challenge gives you a problem to investigate. Your goal is to find a flag and submit it on the challenge page.</p>
                     <p>Some challenges include downloadable files. Others provide a website, network service, or an isolated container. Read the challenge brief for connection details and any limits.</p>
-                    {% if act_system_enabled %}<p>Story progression is enabled for this event. Complete the required challenges to unlock the next act.</p>{% endif %}
                     <a href="{{ url_for('challenges.list_challenges') }}" class="guide-inline-link">Explore the challenges <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
                 </div></div>
             </section>

@@ -65,7 +65,7 @@ def run():
         expect(player.get_by_text('Standings frozen since', exact=False)).to_be_visible(timeout=35000)
 
         for path in ('challenges', 'challenges/create', 'challenges/1/edit', 'users', 'users/2/activity',
-                     'branching', 'notifications', 'hint-logs', 'backups', 'submissions',
+                     'notifications', 'hint-logs', 'backups', 'submissions',
                      'ctf-control', 'docker/status', 'docker/settings', 'dynamic-flags'):
             response = admin.goto(BASE + '/admin/' + path)
             assert response.status == 200, path

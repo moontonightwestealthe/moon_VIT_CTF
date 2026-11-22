@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Download, TriangleAlert } from 'lucide-react';
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { apiClient } from '../api/client';
 import FlagSubmit from '../components/FlagSubmit';
 import HintsCard from '../components/HintsCard';
@@ -119,9 +119,9 @@ function ChallengeDetailContent({ id }) {
     return () => { document.title = previousTitle; };
   }, [challengeName]);
 
-  async function submitFlag(flag, explore) {
+  async function submitFlag(flag) {
     // The shared client throws away JSON fields on rejected flags, including attempts_remaining.
-    const response = await fetch(`${challengeUrl}/${explore ? 'explore' : 'submit'}`, {
+    const response = await fetch(`${challengeUrl}/submit`, {
       method: 'POST',
       headers: { Accept: 'application/json', 'X-CSRF-Token': session.csrf_token },
       body: new URLSearchParams({ flag }),
@@ -136,7 +136,7 @@ function ChallengeDetailContent({ id }) {
     };
 
     if (result.success) {
-      if (!explore && !user.is_admin && !result.test) setSolveResult(result);
+      if (!user.is_admin && !result.test) setSolveResult(result);
       await Promise.allSettled([fetchDetail(), refreshProgress(), refreshInstances()]);
     }
 
@@ -153,12 +153,7 @@ function ChallengeDetailContent({ id }) {
   }
 
   const { challenge, files = [], images = [], hints = [] } = detail ?? {};
-  const act = challenge?.act?.trim().replace(/^act\b/i, 'Act').replace(/\b[ivxlcdm]+$/i, numeral => numeral.toUpperCase());
-  const breadcrumbs = [
-    challengesCrumb,
-    ...(act ? [{ label: act }] : []),
-    { label: challengeName ?? 'Challenge' },
-  ];
+  const breadcrumbs = [challengesCrumb, { label: challengeName ?? 'Challenge' }];
   const isAdmin = user.is_admin;
   const solved = !isAdmin && Boolean(challenge?.solved || solveResult);
   const solve = solves.find(entry => entry.challenge_id === challenge?.id);
@@ -195,27 +190,8 @@ function ChallengeDetailContent({ id }) {
                 </Card>
               )}
             </div>
-            {(!solved || challenge.has_branching) && (
-              <FlagSubmit
-                key={String(solved)}
-                challenge={challenge}
-                isAdmin={isAdmin}
-                explore={solved}
-                onSubmit={flag => submitFlag(flag, solved)}
-              />
-            )}
+            {!solved && <FlagSubmit challenge={challenge} isAdmin={isAdmin} onSubmit={submitFlag} />}
 
-            {challenge.unlocked_paths?.length > 0 && (
-              <Card title="Unlocked paths">
-                <ul className="challenge-list">
-                  {challenge.unlocked_paths.map(path => (
-                    <li key={`${path.id}:${path.flag_label}`}>
-                      <Link to={`/challenges/${path.id}`}>{path.challenge_name}</Link>
-                    </li>
-                  ))}
-                </ul>
-              </Card>
-            )}
             {challenge.solvers?.length > 0 && (
               <Card title={`Solvers (${challenge.solver_count ?? challenge.solvers.length})`}>
                 <ul className="challenge-list">

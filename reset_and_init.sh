@@ -59,7 +59,6 @@ echo ""
 echo "Running database migrations..."
 
 # Pipe SQL files from the host into the DB container's mysql client (avoid running mysql inside blackbox)
-docker compose exec -T db mysql -u root -proot_password ctf_platform < migrations/add_challenge_branching.sql 2>/dev/null || true
 docker compose exec -T db mysql -u root -proot_password ctf_platform < migrations/add_ctf_control.sql 2>/dev/null || true
 docker compose exec -T db mysql -u root -proot_password ctf_platform < migrations/add_event_config.sql 2>/dev/null || true
 docker compose exec -T db mysql -u root -proot_password ctf_platform < migrations/add_first_blood_and_dynamic_scoring.sql 2>/dev/null || true

@@ -29,6 +29,7 @@ services:
       - FLAG_HMAC_SECRET=${FLAG_HMAC_SECRET:-change-this-in-env}
       - PUBLIC_IP=${PUBLIC_IP:-localhost}
       - CHALLENGE_BIND_ADDRESS=${CHALLENGE_BIND_ADDRESS:-${APP_BIND_ADDRESS:-0.0.0.0}}
+      - CHALLENGE_HOST=${CHALLENGE_HOST:-}
     volumes:
       - uploads:/var/uploads
       - backups:/var/backups/cyberarena
