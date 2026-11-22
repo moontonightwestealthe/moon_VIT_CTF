@@ -25,6 +25,7 @@
                         <option value="active">Active</option>
                         <option value="disabled">Disabled</option>
                         <option value="admin">Admins</option>
+                        <option value="player">Players</option>
                     </select>
                 </div>
             </div>
@@ -39,7 +40,7 @@
                         {% set name = user.public_name %}
                         {% set reg_no = user.reg_no or '' %}
                         {% set score = user.get_score() if not user.is_admin else none %}
-                        <tr id="user-{{ user.id }}" data-search="{{ (name ~ ' ' ~ user.username ~ ' ' ~ reg_no ~ ' ' ~ user.email)|lower }}" data-role="{{ 'admin' if user.is_admin else 'participant' }}" data-status="{{ 'active' if user.is_active else 'disabled' }}">
+                        <tr id="user-{{ user.id }}" data-search="{{ (name ~ ' ' ~ user.username ~ ' ' ~ reg_no ~ ' ' ~ user.email)|lower }}" data-role="{{ 'admin' if user.is_admin else 'player' }}"{% if user.is_admin %} class="ca-user-row--admin"{% endif %} data-status="{{ 'active' if user.is_active else 'disabled' }}">
                             <td>
                                 <span class="ca-solve-user">
                                     {{ avatar(name) }}
@@ -48,7 +49,7 @@
                             </td>
                             <td>{{ reg_no }}</td>
                             <td class="text-end">{{ score if score is not none else '—' }}</td>
-                            <td><span id="admin-badge-{{ user.id }}" class="ca-tag{{ ' ca-tag--primary' if user.is_admin else '' }}">{{ 'Admin' if user.is_admin else 'Participant' }}</span></td>
+                            <td>{% if user.is_admin %}<span id="admin-badge-{{ user.id }}" class="ca-role ca-role--admin"><i class="bi bi-shield-fill-check" aria-hidden="true"></i> Admin</span>{% else %}<span id="admin-badge-{{ user.id }}" class="ca-role ca-role--player"><i class="bi bi-person" aria-hidden="true"></i> Player</span>{% endif %}</td>
                             <td><span id="status-badge-{{ user.id }}" class="ca-status{{ ' ca-status--active' if user.is_active else '' }}">{{ 'Active' if user.is_active else 'Disabled' }}</span></td>
                             <td>
                                 <div class="ca-toolbar flex-nowrap">

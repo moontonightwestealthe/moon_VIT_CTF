@@ -657,3 +657,35 @@ code, pre, kbd, samp, input[name="flag"], .flag-input, .ca-code { font-family: v
 }
 .guide-topic small { display: block; color: var(--ca-muted); }
 .guide-number { margin-inline-end: .75rem; }
+
+.ca-allowlist {
+    max-height: 260px;
+    overflow: auto;
+    margin: 0;
+    padding: 8px 12px;
+    border: 1px solid var(--ca-border);
+    columns: 2 280px;
+    font-family: var(--ca-font-mono);
+    font-size: 13px;
+    list-style: none;
+}
+
+/* Admin users: make admins and players impossible to confuse. */
+.ca-role {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 10px;
+    border: 1px solid var(--ca-border);
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.ca-role--admin {
+    border-color: var(--ca-primary-fill, var(--ca-primary));
+    background: var(--ca-primary-fill, var(--ca-primary));
+    color: var(--ca-on-primary);
+}
+.ca-role--player { color: var(--ca-muted); background: transparent; }
+.ca-user-directory tr.ca-user-row--admin > td:first-child { box-shadow: inset 3px 0 0 var(--ca-primary); }
