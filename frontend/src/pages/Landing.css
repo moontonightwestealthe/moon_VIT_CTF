@@ -113,7 +113,7 @@
 }
 
 .ca-credits-track li::after {
-  content: "2";
+  content: "•";
   margin-inline: 1.25rem;
   color: var(--ca-primary);
 }
