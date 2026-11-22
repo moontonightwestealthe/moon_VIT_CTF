@@ -215,7 +215,7 @@ export default function Challenges() {
       {showResults && [...groups].map(([name, { items, availablePoints }], index) => (
         <section className="challenges-group" key={name}>
           <header className="challenges-group-header">
-            <h2>{actLabel(name)}</h2>
+            <h2>{name}</h2>
             <p>{items.length} {items.length === 1 ? 'challenge' : 'challenges'} · {availablePoints} pts available</p>
           </header>
           <div className="challenges-grid">
