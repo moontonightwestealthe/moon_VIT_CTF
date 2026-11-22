@@ -1277,16 +1277,15 @@ def update_event_config():
         if request.form.get('config_section') != 'event':
             update_scoreboard_config()
 
-        # Update first blood bonus
-        first_blood_bonus = request.form.get('first_blood_bonus', '0')
-        try:
-            first_blood_bonus = int(first_blood_bonus)
-            Settings.set('first_blood_bonus', first_blood_bonus, 'int', 'Bonus points for first blood')
-        except ValueError:
-            pass  # Ignore invalid values
-        
-        # Update decay function
-        decay_function = request.form.get('decay_function', 'logarithmic')
+        # Each settings card posts only its own fields; leave the others untouched.
+        if 'first_blood_bonus' in request.form:
+            try:
+                first_blood_bonus = max(0, min(500, int(request.form['first_blood_bonus'])))
+                Settings.set('first_blood_bonus', first_blood_bonus, 'int', 'Bonus points for first blood')
+            except ValueError:
+                pass  # Ignore invalid values
+
+        decay_function = request.form.get('decay_function')
         if decay_function in ['logarithmic', 'parabolic']:
             Settings.set('decay_function', decay_function, 'string', 'Dynamic scoring decay function')
         cache_service.invalidate_scoreboard()

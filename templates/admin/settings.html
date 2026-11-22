@@ -34,7 +34,12 @@
                 {% if logo %}
                 <p class="mt-2 mb-0"><a href="{{ url_for('serve_logo', filename=settings.get('ctf_logo')) }}" target="_blank" rel="noopener">View current logo</a></p>
                 {% endif %}
+                <button class="ca-btn ca-btn--primary mt-3" type="submit">Save event settings</button>
             </section>
+        </form>
+        <form method="post" action="{{ url_for('admin.update_event_config') }}" class="ca-dashboard">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="config_section" value="event">
             <section class="ca-card ca-form">
                 <h2>Scoring</h2>
                 <div class="row g-3">
@@ -54,7 +59,7 @@
                         <p class="form-text mb-0">Challenge points fall as solves accumulate. Logarithmic decay is gradual. Parabolic decay drops faster at first and then levels off.</p>
                     </div>
                 </div>
-                <button class="ca-btn ca-btn--primary mt-3" type="submit">Save event and scoring settings</button>
+                <button class="ca-btn ca-btn--primary mt-3" type="submit">Save scoring settings</button>
             </section>
         </form>
         <section class="ca-card">
