@@ -1,12 +1,7 @@
-body:has(.challenges-page:not([data-custom-background])) {
-  background-color: var(--ca-bg);
-  background-image: var(--ca-scanlines);
-}
-
 .challenges-page {
   display: grid;
   gap: 1.5rem;
-  inline-size: min(100% - 2rem, 70rem);
+  inline-size: calc(100% - 2 * var(--ca-page-gutter));
   margin-inline: auto;
   padding-block: 2.25rem 3rem;
   color: var(--ca-text);

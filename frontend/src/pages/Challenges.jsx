@@ -124,7 +124,7 @@ export default function Challenges() {
   );
 
   return (
-    <main className="challenges-page" data-custom-background={session?.event?.background_css ? '' : undefined}>
+    <main className="challenges-page">
       <div className="challenges-hero">
         <header className="challenges-intro">
           {subtitle && <p className="challenges-eyebrow">{subtitle.toUpperCase()}</p>}

@@ -53,7 +53,7 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 1.5rem;
-  inline-size: min(100% - 2rem, 70rem);
+  inline-size: calc(100% - 2 * var(--ca-page-gutter));
   margin-inline: auto;
   padding-block: 2rem 3rem;
 }

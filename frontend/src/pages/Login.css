@@ -4,7 +4,7 @@
   place-items: center;
   min-block-size: 100vh;
   min-block-size: 100dvh;
-  padding: 4.5rem 1rem;
+  padding: 4.5rem var(--ca-page-gutter);
   background: var(--ca-scanlines) var(--ca-bg);
 }
 
@@ -17,7 +17,7 @@
 .ca-card.ca-login-card {
   display: grid;
   gap: 1rem;
-  inline-size: min(100%, 27.5rem);
+  inline-size: 100%;
   text-align: center;
 }
 
@@ -47,6 +47,7 @@
 
 .ca-google-button {
   gap: 0.75rem;
+  justify-self: center;
 }
 
 .ca-google-logo {

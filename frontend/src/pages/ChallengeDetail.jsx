@@ -160,7 +160,7 @@ function ChallengeDetailContent({ id }) {
   const firstBlood = solve?.is_first_blood || solveResult?.first_blood;
 
   return (
-    <main className="challenge-detail" data-custom-background={session.event?.background_css ? '' : undefined}>
+    <main className="challenge-detail">
       <Breadcrumbs items={breadcrumbs} />
       {loadError ? (
         <Banner tone="danger" icon={TriangleAlert} title="Could not load challenge">{loadError}</Banner>
