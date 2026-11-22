@@ -10,9 +10,9 @@ function normalizePreference(value) {
 
 function readPreference() {
   try {
-    return normalizePreference(window.localStorage.getItem(storageKey));
+    return normalizePreference(window.localStorage.getItem(storageKey) ?? 'dark');
   } catch {
-    return 'system';
+    return 'dark';
   }
 }
 

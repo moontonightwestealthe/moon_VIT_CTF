@@ -80,8 +80,9 @@ def _sign_in_google_user(subject, email, name):
             return None
         user = user or existing
         try:
+            _, reg_no = split_vit_name(name if isinstance(name, str) else None, '')
             if user is None:
-                username = email.split('@', 1)[0][:80]
+                username = reg_no or email.split('@', 1)[0][:80]
                 if User.query.filter_by(username=username).first():
                     username = f'{username[:67]}-{uuid4().hex[:12]}'
                 user = User(username=username, email=email, google_sub=subject)
@@ -97,6 +98,10 @@ def _sign_in_google_user(subject, email, name):
                     continue
 
             user.email = email
+            if reg_no and user.username != reg_no:
+                owner = User.query.filter_by(username=reg_no).first()
+                if owner is None or owner.id == user.id:
+                    user.username = reg_no
             if isinstance(name, str) and name.strip():
                 user.full_name = name.strip()[:120]
             user.last_login = datetime.utcnow()

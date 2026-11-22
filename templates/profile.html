@@ -1,26 +1,22 @@
 {% extends "base.html" %}
 {% block title %}Profile - {{ ctf_name }}{% endblock %}
 {% block content %}
-<header class="profile-heading">
-    <div><p class="eyebrow">Your account</p><h1>Profile</h1><p class="text-muted mb-0">Account details and your challenge history.</p></div>
-    <a class="btn btn-outline-primary" href="{{ url_for('challenges.list_challenges') }}">Open challenges</a>
-</header>
-<div class="profile-layout">
-    <aside class="profile-account" aria-label="Account details">
-        <div class="profile-identity"><div><h2>{{ user.username }}</h2><span class="text-muted">{{ 'Administrator' if user.is_admin else 'Participant' }}</span></div></div>
-        <dl class="profile-details">
-            {% if user.full_name %}<div><dt>Full name</dt><dd>{{ user.full_name }}</dd></div>{% endif %}
+{% set _, reg_no = user.full_name|split_vit_name(user.username) %}
+<div class="operator-profile">
+    <header><h1>{{ user.public_name }}{% if reg_no and reg_no not in user.public_name %} {{ reg_no }}{% endif %}</h1></header>
+    <section class="ca-card" aria-labelledby="operator-title">
+        <h2 id="operator-title">Operator profile</h2>
+        <dl class="operator-metrics">
+            <div><dt>Username</dt><dd>{{ user.username }}</dd></div>
             <div><dt>Email</dt><dd>{{ user.email }}</dd></div>
-            <div><dt>Joined</dt><dd>{{ user.created_at|format_datetime('%d %b %Y') if user.created_at else 'Unknown' }}</dd></div>
+            <div><dt>Joined</dt><dd>{{ user.created_at|format_datetime('%d/%m/%Y') if user.created_at else 'Unknown' }}</dd></div>
+            <div><dt>Score</dt><dd>{{ progress.total_score }}</dd></div>
+            <div><dt>Solves</dt><dd>{{ progress.solves|length }}</dd></div>
+            <div><dt>First bloods</dt><dd>{{ progress.solves|selectattr('is_first_blood')|list|length }}</dd></div>
         </dl>
-    </aside>
-    <section class="profile-progress" aria-label="Challenge progress">
-        <dl class="profile-metrics">
-            <div><dt>Total points</dt><dd>{{ progress.total_score }}</dd><small>Current score, including adjustments and hint costs</small></div>
-            <div><dt>Your challenges solved</dt><dd>{{ progress.solves|length }}</dd><small>Challenges you have personally completed</small></div>
-        </dl>
-        <section class="profile-history" aria-labelledby="history-title">
-            <div class="profile-history-heading"><h2 id="history-title">Solved challenges</h2><span class="text-muted">{{ progress.solves|length }} completed</span></div>
+    </section>
+    <section class="ca-card" aria-labelledby="history-title">
+        <h2 id="history-title">Solve history</h2>
             {% if progress.solves %}
             <div class="table-responsive">
                 <table class="table mb-0 profile-table">
@@ -36,9 +32,8 @@
             </div>
             <p class="profile-history-note">Points awarded show the value at submission time. Challenges with variable scoring can change your current total.</p>
             {% else %}
-            <div class="profile-empty"><h3>Your first solve starts here.</h3><p class="text-muted">Choose a challenge, read the brief, and submit a flag. Your completed challenges will appear here.</p><a class="btn btn-outline-primary" href="{{ url_for('challenges.list_challenges') }}">Browse challenges</a></div>
+            <p class="operator-empty">No challenges solved yet.</p>
             {% endif %}
-        </section>
     </section>
 </div>
 {% endblock %}

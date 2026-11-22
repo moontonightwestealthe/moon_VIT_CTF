@@ -48,6 +48,20 @@ class GoogleLogin(unittest.TestCase):
                 self.assertEqual(self.callback(**overrides).location, '/login')
                 self.assertIsNone(self.client.get('/api/session').json['user'])
 
+    def test_registration_number_becomes_username_on_sign_in(self):
+        self.assertEqual(self.callback().location, '/challenges/')
+        csrf = self.client.get('/api/session').json['csrf_token']
+        self.client.post('/logout', headers={'X-CSRF-Token': csrf})
+        self.assertEqual(self.callback(name='Student Name (24bce1234)').location, '/challenges/')
+        self.assertEqual(self.client.get('/api/session').json['user']['username'], '24BCE1234')
+
+    def test_registration_number_collision_does_not_prevent_sign_in(self):
+        with app.app_context():
+            db.session.add(User(username='24BCE1234', email='other@vitstudent.ac.in'))
+            db.session.commit()
+        self.assertEqual(self.callback(name='Student Name (24BCE1234)').location, '/challenges/')
+        self.assertTrue(self.client.get('/api/session').json['user']['username'].startswith('24BCE1234-'))
+
     def test_legacy_link_resets_role_and_config_controls_bootstrap(self):
         with app.app_context():
             old = User(username='existing', email='student@vitstudent.ac.in', admin_granted=True)

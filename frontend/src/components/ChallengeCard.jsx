@@ -17,12 +17,14 @@ export default function ChallengeCard({ challenge, running, onStop, stoppingAll 
 
   return (
     <Card as="article" className="ca-challenge-card">
+      <header className="ca-card-header">
+        <h3 className="ca-card-title">{challenge.name}</h3>
+      </header>
       <div className="ca-challenge-card-chips">
         <Chip>{challenge.category}</Chip>
         <Chip>{difficulty}</Chip>
       </div>
 
-      <h3>{challenge.name}</h3>
       <p className="ca-challenge-card-description">{challenge.description}</p>
 
       <p className="ca-challenge-card-meta">

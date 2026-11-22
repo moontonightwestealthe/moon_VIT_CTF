@@ -1,0 +1,161 @@
+/* Shared by the Vite bundle and the server-rendered pages. */
+:root,
+[data-mode="light"] {
+  color-scheme: light;
+  --ca-bg: #f3f6f3;
+  --ca-surface: #fff;
+  --ca-faint: #e7eee9;
+  --ca-text: #15231d;
+  --ca-text-rgb: 21, 35, 29;
+  --ca-muted: #506259;
+  --ca-muted-rgb: 80, 98, 89;
+  --ca-primary: #11623b;
+  --ca-link-rgb: 17, 98, 59;
+  --ca-link-hover: #084627;
+  --ca-link-hover-rgb: 8, 70, 39;
+  --ca-primary-soft: #deeee4;
+  --ca-primary-fill: #11623b;
+  --ca-primary-hover: #0c5030;
+  --ca-on-primary: #fff;
+  --ca-amber: #805000;
+  --ca-amber-soft: #faf0d8;
+  --ca-danger: #a22b31;
+  --ca-danger-soft: #fae9e9;
+  --ca-border: #becfc4;
+  --ca-control-border: #728b7b;
+  --ca-frame: #398056;
+  --ca-glow: none;
+  --ca-scanlines: none;
+  --ca-backdrop: rgb(9 26 17 / 55%);
+}
+
+[data-mode="dark"] {
+  color-scheme: dark;
+  --ca-bg: #05080a;
+  --ca-surface: #0a1014;
+  --ca-faint: #18221e;
+  --ca-text: #e0e0e0;
+  --ca-text-rgb: 224, 224, 224;
+  --ca-muted: #a3aebb;
+  --ca-muted-rgb: 163, 174, 187;
+  --ca-primary: #39ff88;
+  --ca-link-rgb: 57, 255, 136;
+  --ca-link-hover: #93ffbe;
+  --ca-link-hover-rgb: 147, 255, 190;
+  --ca-primary-soft: #123322;
+  --ca-primary-fill: #39ff88;
+  --ca-primary-hover: #80ffb1;
+  --ca-on-primary: #07170e;
+  --ca-amber: #ffb000;
+  --ca-amber-soft: #312615;
+  --ca-danger: #ff8184;
+  --ca-danger-soft: #341b22;
+  --ca-border: #30503d;
+  --ca-control-border: #678a73;
+  --ca-frame: var(--ca-primary);
+  --ca-scanlines: repeating-linear-gradient(0deg, rgb(0 0 0 / 15%) 0 1px, transparent 1px 3px);
+  --ca-glow: 0 0 10px rgb(57 255 136 / 20%);
+  --ca-backdrop: rgb(0 0 0 / 76%);
+}
+
+:where(:root, [data-mode]) {
+  --ca-surface-muted: var(--ca-faint);
+  --ca-link: var(--ca-primary);
+  --ca-success: var(--ca-primary);
+  --ca-success-soft: var(--ca-primary-soft);
+  --ca-warning: var(--ca-amber);
+  --ca-warning-soft: var(--ca-amber-soft);
+  --ca-info: var(--ca-primary);
+  --ca-info-soft: var(--ca-primary-soft);
+  --ca-amber-ink: var(--ca-amber);
+  --ca-panel-inset: 14px;
+  --ca-terminal-font: "JetBrains Mono", ui-monospace, Consolas, monospace;
+}
+
+.ca-card,
+.card,
+.ca-landing-feature {
+  border: 1px solid var(--ca-frame);
+  background-color: var(--ca-surface);
+  box-shadow: var(--ca-glow);
+}
+
+.ca-card > .ca-card-header,
+.ca-card > h2:first-child,
+.ca-landing-feature > h3,
+.card > .card-header {
+  border-block-end: 1px solid var(--ca-frame);
+  color: var(--ca-primary);
+}
+
+.ca-card-title,
+.ca-card > h2:first-child,
+.ca-landing-feature > h3 {
+  color: var(--ca-primary);
+  font-size: 14px;
+  line-height: 21px;
+  letter-spacing: normal;
+  text-transform: uppercase;
+}
+
+/* Keep the window lights decorative and clear of header actions. */
+.ca-card-header:has(> .ca-card-title:only-child)::after,
+.ca-card > h2:first-child::after,
+.ca-landing-feature > h3::after {
+  content: "";
+  flex: 0 0 40px;
+  block-size: 10px;
+  margin-inline-start: auto;
+  background:
+    radial-gradient(circle at center, #ff3333 4.5px, transparent 5px) left / 10px 10px no-repeat,
+    radial-gradient(circle at center, #ffb000 4.5px, transparent 5px) center / 10px 10px no-repeat,
+    radial-gradient(circle at center, #39ff88 4.5px, transparent 5px) right / 10px 10px no-repeat;
+  pointer-events: none;
+}
+
+/* Panels use the original terminal typography. Page headings keep Inter. */
+:is(.ca-card, .card, .ca-landing-feature, .ca-table, .leaderboard-standing,
+    .modal-content, .ca-sidebar, .ca-banner, .ca-header-panel, .competition-desk,
+    .action-panel, .guide-reference, .leaderboard-panel) {
+  font-family: var(--ca-terminal-font);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.ca-card :is(h1, h2:not(.ca-card-title):not(:first-child)) { font-family: var(--ca-font); }
+.ca-card .ca-card-title, .ca-card > h2:first-child { font-family: var(--ca-terminal-font); }
+.ca-card :is(button, input, textarea, select), .ca-card .ca-button,
+.ca-shell :is(.ca-btn, .btn, input, textarea, select) { font-family: var(--ca-terminal-font); }
+/* Both profile renderers share the screenshot's six-field grid and panel geometry. */
+.operator-profile {
+  display: grid;
+  gap: 14px;
+  width: min(100% - 2rem, 1000px);
+  margin-inline: auto;
+  padding-block: 1.5rem 3rem;
+  color: var(--ca-text);
+  overflow-wrap: anywhere;
+}
+.operator-profile > header h1 {
+  margin: 0;
+  color: var(--ca-primary);
+  font: 700 28px/1.25 var(--ca-font);
+}
+.operator-profile > .ca-card { margin: 0; padding: 0; }
+.operator-profile > .ca-card > :is(.ca-card-header, h2:first-child) {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0;
+  padding: 7px 14px;
+  border-bottom: 1px solid var(--ca-frame);
+}
+.operator-profile .operator-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  gap: 14px 16px;
+  margin: 0;
+  padding: 26px 14px;
+}
+.operator-metrics dt { color: var(--ca-amber); font-weight: 400; }
+.operator-metrics dd { margin: 3px 0 0; }
+.operator-profile .operator-empty { margin: 0; padding: 27px 14px; }

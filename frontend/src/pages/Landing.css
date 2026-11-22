@@ -1,6 +1,6 @@
 .ca-landing {
   min-block-size: 100vh;
-  background: var(--ca-bg);
+  background: var(--ca-scanlines) var(--ca-bg);
 }
 
 .ca-landing-hero {
@@ -59,7 +59,16 @@
 }
 
 .ca-landing-feature {
+  padding: var(--ca-panel-inset);
   overflow-wrap: anywhere;
+}
+
+.ca-landing-feature > h3 {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  margin: calc(-1 * var(--ca-panel-inset)) calc(-1 * var(--ca-panel-inset)) 1rem;
+  padding: .5rem var(--ca-panel-inset);
 }
 
 .ca-landing-feature p {
