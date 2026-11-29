@@ -1,49 +1,124 @@
 # CyberArena
 
-CyberArena is an individual capture-the-flag competition platform. The participant interface is the CyberArena React application. Blackbox supplies the Flask backend, admin console, MariaDB data model, Redis cache, Socket.IO events, and Docker challenge orchestration.
+CyberArena is a capture-the-flag platform where each participant competes on their own. Participants sign in with their VIT Google Workspace account, start a personal instance of a challenge, submit flags unique to them, unlock hints and climb a live leaderboard. Organizers run the event from an admin console. From there they can manage challenges, users, Docker instances, event access and backups.
 
-See [AGENT.md](AGENT.md) for the implementation map, test coverage, and handoff status.
+![CyberArena landing page](docs/screenshots/landing.png)
 
-## Run locally with Docker Desktop
+## Features
 
-1. Copy `.env.example` to `.env` if the local deployment has not created one. Use a random `SECRET_KEY` of at least 32 characters and a persistent random `FLAG_HMAC_SECRET`. Preserve the HMAC secret on an existing deployment.
-2. For this local Docker profile, set `FLASK_ENV=development`, `APP_BIND_ADDRESS=127.0.0.1`, and `GOOGLE_REDIRECT_URI=http://localhost:8000/auth/google/callback`.
-3. Start the application, database, and cache:
+**For participants**
+
+- **Google sign-in** for verified `@vitstudent.ac.in` accounts only. There are no passwords to manage.
+- **Challenge catalog** you can search and filter by category or by unsolved.
+- **Live instances.** Launch a private Docker copy of a challenge, then stop or revert it whenever you like.
+- **Per-user dynamic flags** (`VIT{...}`) generated with an HMAC, so one participant's flag doesn't work for anyone else.
+- **Hints** paid for with points, **first-blood** bonuses, and a **live leaderboard** updated over Socket.IO.
+- **Profile** with your solve history and an optional profile picture. Every upload is sanitized.
+- **Light and dark modes.**
+
+**For organizers**
+
+- **Dashboard** with participant, challenge, submission, solve and instance counts.
+- **CTF control:** pause or resume the event, set a schedule, freeze the scoreboard or change who can see it.
+- **Exclusive Access:** restrict the site to an uploaded `.xlsx` or CSV list of participant emails.
+- **Challenge management.** Static or dynamic scoring, files, flags, hints, and Docker instance settings. You can also upload a zip containing a `Dockerfile` and `challenge.yml` to add a Docker challenge.
+- **Users:** grant or revoke admin access, activate or deactivate accounts, and adjust points.
+- **Submissions, hint logs, notifications and dynamic-flag diagnostics.**
+- **Backups and restore**, run by hand or on a schedule.
+- **Technology versions:** a live list of every runtime, service and package version, for checking against security advisories.
+- **Appearance:** a site-wide colour palette (Navy or Neon) and font.
+
+## Screenshots
+
+| Challenges (participant) | Admin dashboard |
+| --- | --- |
+| ![Challenge catalog](docs/screenshots/challenges.png) | ![Admin dashboard](docs/screenshots/admin-dashboard.png) |
+
+**CTF control in light mode**, showing event status and Exclusive Access:
+
+![CTF control, light mode](docs/screenshots/ctf-control-light.png)
+
+## Architecture
+
+```mermaid
+flowchart LR
+  Browser[Browser: React UI / admin pages] --> Proxy[Caddy or Nginx]
+  Proxy --> App[Flask + Gunicorn/gevent + Socket.IO]
+  Browser --> Google[Google sign-in]
+  Google --> App
+  App --> DB[(MariaDB)]
+  App --> Redis[(Redis)]
+  App --> Docker[Docker engine]
+  Docker --> Instances[Per-user challenge instances]
+```
+
+- **Participant UI:** React 19, React Router 7 and Vite. Flask serves the built bundle from the same origin as the API.
+- **Admin console:** server-rendered Jinja templates that use the same theme as the participant UI.
+- **Backend:** Python 3.11, Flask 2.3, SQLAlchemy 2.0, Flask-Login, Authlib and Flask-SocketIO, running on Gunicorn with gevent.
+- **Data:** MariaDB 10.11 stores the records. Redis 7 handles caching, standings and Socket.IO.
+- **Challenges:** the app starts per-user containers through the Docker socket.
+
+## Quick start (Docker)
+
+**Prerequisites:** Docker Desktop with Compose, and a Google OAuth client of type **Web application**.
+
+1. **Configure the environment.** Copy `.env.example` to `.env` and set at least these values:
+
+   ```dotenv
+   FLASK_ENV=development
+   APP_BIND_ADDRESS=127.0.0.1
+   SECRET_KEY=<random, at least 32 characters>
+   FLAG_HMAC_SECRET=<separate random secret; never change it once set>
+   GOOGLE_CLIENT_ID=<client id>
+   GOOGLE_CLIENT_SECRET=<client secret>
+   GOOGLE_REDIRECT_URI=http://localhost:8000/auth/google/callback
+   GOOGLE_ADMIN_EMAILS=<organizer@vitstudent.ac.in>
+   ```
+
+   Also change the database credentials and `MYSQL_ROOT_PASSWORD` from their defaults. Never commit `.env`.
+
+2. **Build and start** the app, database and cache:
 
    ```sh
-   docker compose up -d --build blackbox
+   docker compose up -d --build --wait blackbox
    docker compose ps
    ```
 
-4. Open [CyberArena](http://localhost:8000). Verify the app, database, and Redis via [health](http://localhost:8000/health). The web image builds the React bundle and serves it through Flask on the same origin as the API.
+3. **Open** <http://localhost:8000>. To check that the app, database and Redis are all up, open <http://localhost:8000/health>.
 
-### Google sign-in and administrators
+4. **Sign in** with an address listed in `GOOGLE_ADMIN_EMAILS`, then open `/admin/`.
 
-1. Create or select a Google Cloud project. In **Google Auth Platform → Branding**, configure the app name and support email. Under **Audience**, choose Internal for a project in the VIT Workspace organization or External for a project outside it. [Google consent setup](https://developers.google.com/workspace/guides/configure-oauth-consent)
-2. In **Clients**, create an OAuth client of type **Web application**. Add your exact `GOOGLE_REDIRECT_URI` to **Authorized redirect URIs**. For the local profile, use `http://localhost:8000/auth/google/callback` and open the site using `localhost`. [Google web server OAuth guide](https://developers.google.com/identity/protocols/oauth2/web-server#createcred)
-3. Copy the credentials to your local `.env` as `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Set `GOOGLE_ADMIN_EMAILS` to a comma-separated list of actual `@vitstudent.ac.in` addresses.
-4. Reload the app configuration with `docker compose up -d --force-recreate blackbox`. An allowlisted organizer can sign in and open `/admin/`. Signed-in organizers can grant or revoke the admin role of other linked accounts from **Users**.
+Routine operations:
 
-The app requires a verified `@vitstudent.ac.in` email and a matching Google Workspace hosted-domain claim. It links returning accounts by Google subject. The web app requests only the OpenID, email, and profile scopes.
+| Situation | Command |
+| --- | --- |
+| After a code change | `docker compose up -d --build --wait blackbox` |
+| After changing `.env` only | `docker compose up -d --force-recreate --wait blackbox` |
+| View app logs | `docker compose logs --tail=60 blackbox` |
 
-For a hosted deployment, set the callback to the exact public HTTPS URL and use `FLASK_ENV=production` behind an HTTPS reverse proxy. Configure the application bind and trusted proxy counts for the deployment.
+> **Never run `docker compose down -v`** for routine maintenance. It deletes the database, uploads and backup volumes. Keep `FLAG_HMAC_SECRET` stable, because changing it changes every dynamic flag. Changing `SECRET_KEY` signs everyone out.
 
-### Upgrade an existing database
+### Google sign-in setup
 
-Back up the database before upgrading. The Docker entrypoint runs `scripts/ensure_docker_schema.py`, which creates missing tables and calls the individual/OAuth schema migration. That migration adds the unique Google subject column, drops password hashes and the retired flag-abuse table, and rebuilds any legacy frozen scoreboard as an individual snapshot.
+1. In Google Cloud, go to **Google Auth Platform → Branding** and set the app name and support email. Under **Audience**, pick **Internal** if the project is inside the VIT Workspace organization, or **External** if it isn't.
+2. Under **Clients**, create a **Web application** client. Register the exact `GOOGLE_REDIRECT_URI` as an authorized redirect URI. No JavaScript origin is needed.
+3. Put the client ID and secret in `.env`, then recreate the app.
 
-A matching verified Workspace email can link an existing participant row once. Solves, submissions, and hint purchases follow their recorded user ID. Historical records with only shared ownership have no individual recipient. Start new instances for participants with containers launched before the individual cutover.
+An account is accepted only if its Google email is verified, ends in `@vitstudent.ac.in` and has a matching hosted-domain claim. Returning users are recognised by their Google subject ID, even if their email changes. You can grant extra admins from **Admin → Users**. Addresses in `GOOGLE_ADMIN_EMAILS` are always admins.
 
-### Docker challenges
+> Admin solves are test-only: they don't score and don't appear on the leaderboard. Test real solves with a separate non-admin account.
 
-- In **Admin → Docker Config**, configure the engine, allowed image names, resource limits, instance lifetimes, and port range. For a locally mounted Docker socket, `DOCKER_GID` must match the socket's group.
-- Build or load your challenge images into the configured Docker engine. Then use **Admin → Challenges** to select the image, challenge port, connection string, and optional path for the generated flag.
-- The orchestrator starts and stops each instance and publishes the assigned host port. **Docker Status** shows instances. **Dynamic Flags** displays and verifies container flags. Keep `FLAG_HMAC_SECRET` fixed across restarts.
-- Use **Backups** for manual backups and restore, and **Settings → System Settings** for the scheduled backup interval.
+## Docker challenges
 
-### Import Roman Challenge
+1. In **Admin → Docker config**, set the engine, allowed images, resource limits, instance lifetimes and port range. For a mounted Docker socket, `DOCKER_GID` must match the socket's group.
+2. Add challenges in one of two ways:
+   - Build or load an image and configure it in **Admin → Challenges**.
+   - Upload a zip with a `Dockerfile` and `challenge.yml` in **Admin → Upload Docker challenge**. [static/docker/challenge.yml.example](static/docker/challenge.yml.example) shows the format.
+3. Each instance gets its participant's flag in the `FLAG` environment variable.
 
-The Roman archive puzzle comes from `backend/roman-challenge.tar` in the CyberArena source repository. The local image adapter preserves the puzzle and reads the individual flag that Blackbox supplies to each instance.
+Example challenges you can upload are in [examples/docker-challenges/](examples/docker-challenges/): Backstage (web), Postcard (crypto), Sunset (forensics) and Harbor Lane (OSINT). Each one comes with a `SOLUTION.md`.
+
+To import the bundled **Roman Challenge** (crypto, 50 points), run:
 
 ```sh
 docker load -i /path/to/roman-challenge.tar
@@ -51,16 +126,62 @@ docker build -t ctf-cyberarena-roman:local challenges/roman
 docker compose exec -T blackbox python scripts/import_roman_challenge.py
 ```
 
-The importer registers a visible 50-point Crypto challenge and adds its image to the allowlist if needed. Repeating the import keeps the existing challenge and its scores. Compose uses `APP_BIND_ADDRESS` for challenge ports by default. Set `CHALLENGE_BIND_ADDRESS` to override it.
+Challenge connection links use the hostname from Docker config. If that is empty, they fall back to `CHALLENGE_HOST`, then to the request host. The port range must match the ports your firewall opens.
 
-## Development and verification
+## Development
+
+On Windows, with Python and Node installed:
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 npm --prefix frontend ci
 npm --prefix frontend run build
-.\.venv\Scripts\python.exe -m unittest discover -v
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_*.py"
 ```
 
-See [UI verification](docs/ui-requirements.md) for the disposable browser preview.
+- The tests run against a SQLite fixture with a fake Redis ([tests/ui_fixture.py](tests/ui_fixture.py)). They don't need MariaDB.
+- Before deploying frontend changes, run `npx eslint src` in `frontend/`. The Vite build does not catch undefined variables in JSX.
+- To preview the UI without Google, see [docs/ui-requirements.md](docs/ui-requirements.md). It covers the disposable preview server and the browser smoke tests.
+
+### Project layout
+
+| Path | Contents |
+| --- | --- |
+| [app.py](app.py), [config.py](config.py) | App factory, configuration, session loader, health check |
+| [routes/](routes/) | Auth, challenges, scoreboard, admin, hints, notifications, containers |
+| [models/](models/) | SQLAlchemy models |
+| [services/](services/) | Scoring, standings, Docker orchestration, backups, Exclusive Access, image sanitizing |
+| [frontend/src/](frontend/src/) | React participant app |
+| [templates/admin/](templates/admin/), [static/](static/) | Admin console templates, shared CSS and JS |
+| [scripts/](scripts/) | Schema upgrades, import utilities, [deploy.sh](scripts/deploy.sh) |
+| [tests/](tests/) | Unit, integration and browser tests |
+
+## Deployment
+
+For a real event:
+
+- Serve the site over HTTPS on a stable hostname, with `FLASK_ENV=production`.
+- Register the exact HTTPS callback URL with Google.
+- Put the app behind a reverse proxy. Compose trusts one forwarded hop.
+- Review the firewall, the challenge port range, resource limits and backups.
+- Turn on **Exclusive Access** with the participant list before opening the event.
+
+[scripts/deploy.sh](scripts/deploy.sh) deploys the committed `main` branch to the test server. Section 10 of [documentation.md](documentation.md#10-deployment) has the details, including how to take a database dump first.
+
+## Security notes
+
+- Uploaded images are checked by magic bytes, then re-encoded with Pillow. This strips appended payloads and metadata. They are stored under random names and served with a strict Content Security Policy.
+- Exclusive Access spreadsheets are size-capped and parsed with `defusedxml`.
+- The app can control the Docker host through the Docker socket, so isolate untrusted challenge images.
+- Before an event, check the versions under **Admin → Technology versions** against current security advisories.
+
+## Documentation
+
+- [documentation.md](documentation.md): full operations handoff, covering identity, admin features, flags, backups, deployment and troubleshooting.
+- [AGENT.md](AGENT.md): map of which file or function to edit for each feature.
+- [docs/ui-requirements.md](docs/ui-requirements.md): local UI preview and browser tests.
+
+## License
+
+[GNU General Public License v3.0](LICENSE)
