@@ -2,7 +2,7 @@
   --guide-shell-offset: 0px;
   --guide-anchor-offset: calc(var(--guide-shell-offset) + 1rem);
   min-block-size: 100vh;
-  background: var(--ca-scanlines) var(--ca-bg);
+  background: transparent;
   color: var(--ca-text);
 }
 

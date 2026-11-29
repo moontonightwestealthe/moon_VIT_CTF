@@ -147,7 +147,7 @@
 .card,
 .ca-landing-feature {
   border: 1px solid var(--ca-frame);
-  background-color: var(--ca-surface);
+  background-color: color-mix(in srgb, var(--ca-surface) 20%, transparent);
   box-shadow: var(--ca-glow);
 }
 

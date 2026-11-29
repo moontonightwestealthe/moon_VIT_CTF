@@ -6,7 +6,10 @@
 .ca-ui-kit {
   margin: 0;
   background-color: var(--ca-bg);
-  background-image: var(--ca-scanlines);
+  background-image: linear-gradient(color-mix(in srgb, var(--ca-bg) 45%, transparent), color-mix(in srgb, var(--ca-bg) 45%, transparent)), url('../assets/challenges-background.png');
+  background-position: center;
+  background-size: cover;
+  background-attachment: fixed;
   color: var(--ca-text);
   font: var(--ca-font-size-body) / 1.55 var(--ca-font);
 }

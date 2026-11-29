@@ -72,7 +72,7 @@
   padding: var(--ca-panel-inset);
   border: 1px solid var(--ca-frame);
   border-radius: var(--ca-radius);
-  background: var(--ca-surface);
+  background: color-mix(in srgb, var(--ca-surface) 20%, transparent);
   color: var(--ca-text);
 }
 

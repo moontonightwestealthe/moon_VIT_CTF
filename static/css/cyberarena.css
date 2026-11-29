@@ -60,7 +60,12 @@
 
 [data-mode="light"], [data-mode="dark"] { --bs-body-bg-rgb: var(--ca-bg-rgb); }
 
-body { background-image: var(--ca-scanlines); }
+body {
+    background-image: linear-gradient(color-mix(in srgb, var(--ca-bg) 45%, transparent), color-mix(in srgb, var(--ca-bg) 45%, transparent)), url('../images/challenges-background.png');
+    background-position: center;
+    background-size: cover;
+    background-attachment: fixed;
+}
 h1, h2, h3, h4, h5, h6 { font-weight: 700; }
 h1 { font-size: 34px; }
 h2 { font-size: 22px; }
@@ -316,7 +321,7 @@ a, button, input, select, textarea { transition: var(--ca-interaction); }
 .ca-page-header p { color: var(--ca-muted); margin-top: 4px; }
 
 .ca-card {
-    background: var(--ca-surface);
+    background: color-mix(in srgb, var(--ca-surface) 20%, transparent);
     border: 1px solid var(--ca-frame);
     padding: var(--ca-panel-inset);
 }

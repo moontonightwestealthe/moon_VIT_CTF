@@ -5,7 +5,7 @@
   min-block-size: 100vh;
   min-block-size: 100dvh;
   padding: 4.5rem var(--ca-page-gutter);
-  background: var(--ca-scanlines) var(--ca-bg);
+  background: transparent;
 }
 
 .ca-login-mode {
