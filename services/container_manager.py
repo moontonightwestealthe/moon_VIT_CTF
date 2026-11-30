@@ -21,6 +21,27 @@ from models.settings import DockerSettings
 from services.cache import cache_service
 from utils.flag_hmac import DEFAULT_FLAG_PREFIX, generate_hmac_flag
 
+# Challenge containers live on their own bridge. The app is not attached to it,
+# containers on it cannot talk to each other (enable_icc=false), and the host
+# firewall (scripts/harden_challenge_network.sh) blocks outbound traffic and the
+# cloud metadata address from this bridge by its fixed interface name.
+CHALLENGE_NETWORK = 'ctf_challenges'
+CHALLENGE_BRIDGE = 'ctf-chal0'
+CHALLENGE_NETWORK_OPTIONS = {
+    'com.docker.network.bridge.name': CHALLENGE_BRIDGE,
+    'com.docker.network.bridge.enable_icc': 'false',
+}
+
+
+def ensure_challenge_network(client):
+    """Create the isolated challenge network if it does not exist yet."""
+    try:
+        return client.networks.get(CHALLENGE_NETWORK)
+    except docker.errors.NotFound:
+        return client.networks.create(
+            CHALLENGE_NETWORK, driver='bridge', options=CHALLENGE_NETWORK_OPTIONS,
+            labels={'ctf.role': 'challenges'})
+
 
 def dynamic_flag_prefix(challenge) -> str:
     flag = getattr(challenge, 'flag', None) or ''
@@ -282,7 +303,7 @@ class ContainerOrchestrator:
                     name=container_name,
                     detach=True,
                     ports={target_port: (current_app.config['CHALLENGE_BIND_ADDRESS'], port)},
-                    network='ctf_challenges',  # Connect to challenge network
+                    network=CHALLENGE_NETWORK,
                     environment=env_vars,
                     labels={
                         'ctf.challenge_id': str(challenge_id),
@@ -298,6 +319,7 @@ class ContainerOrchestrator:
                 if settings.max_cpu_percent is not None and settings.max_cpu_percent > 0:
                     run_options['nano_cpus'] = int(settings.max_cpu_percent / 100 * 1e9)
 
+                ensure_challenge_network(self.docker_client)
                 launch_attempted = True
                 try:
                     container = self.docker_client.containers.run(challenge.docker_image, **run_options)

@@ -12,7 +12,7 @@ if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
 fi
 
 git push aws "$BRANCH"
-ssh blackbox-aws "cd ~/Blackbox && docker compose up -d --build blackbox && docker image prune -f >/dev/null"
+ssh blackbox-aws "cd ~/Blackbox && docker compose up -d --build blackbox && sudo bash scripts/harden_challenge_network.sh && docker image prune -f >/dev/null"
 
 echo "Waiting for health check..."
 for _ in $(seq 1 30); do

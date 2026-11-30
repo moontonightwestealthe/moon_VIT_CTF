@@ -481,7 +481,8 @@ def replace_challenge_image(job_id, challenge_id):
 @admin_required
 def test_docker_upload(job_id):
     import docker
-    from services.container_manager import container_orchestrator
+    from services.container_manager import (CHALLENGE_NETWORK, container_orchestrator,
+                                            ensure_challenge_network)
 
     job = _docker_upload_job(job_id, require_done=True)
     if not job.get('exposed_ports'):
@@ -496,8 +497,9 @@ def test_docker_upload(job_id):
     challenge = SimpleNamespace(docker_connection_info=template)
     try:
         client = docker_builder._docker_client()
+        ensure_challenge_network(client)
         container = client.containers.create(
-            job['image'], detach=True, pids_limit=256,
+            job['image'], detach=True, pids_limit=256, network=CHALLENGE_NETWORK,
             ports={target_port: (current_app.config['CHALLENGE_BIND_ADDRESS'], None)},
             environment={'FLAG': probe_flag, 'CTF_USER_ID': str(current_user.id)},
         )
