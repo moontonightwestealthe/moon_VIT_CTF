@@ -70,6 +70,24 @@ class ChallengeAndAdminCorrectness(unittest.TestCase):
         self.assertEqual(response.json['message'], 'Correct flag! Challenge solved!')
         self.assertNotIn('unlocked_challenges', response.json)
 
+    def test_challenge_description_can_be_omitted_and_cleared(self):
+        response = self.post('/admin/challenges/create', data={
+            'name': 'No description', 'category': 'Web', 'flag': 'flag{test}',
+        })
+        self.assertEqual(response.status_code, 302)
+        with app.app_context():
+            challenge = Challenge.query.filter_by(name='No description').one()
+            self.assertEqual(challenge.description, '')
+            challenge_id = challenge.id
+            challenge.description = 'Existing description'
+            db.session.commit()
+        response = self.post(f'/admin/challenges/{challenge_id}/edit', data={
+            'name': 'No description', 'category': 'Web', 'flag': 'flag{test}',
+        })
+        self.assertEqual(response.status_code, 302)
+        with app.app_context():
+            self.assertEqual(db.session.get(Challenge, challenge_id).description, '')
+
     def test_points_adjustment_requires_integer_and_records_reason(self):
         path = '/admin/users/2/adjust-points'
         for points in (1.5, 'invalid', None, True):

@@ -178,7 +178,7 @@ def _create_challenge_from_form(data, files):
     
     challenge = Challenge(
         name=data.get('name'),
-        description=data.get('description'),
+        description=data.get('description') or '',
         category=data.get('category'),
         flag=flag_value,
         flag_case_sensitive=data.get('flag_case_sensitive') == 'true',
@@ -447,7 +447,7 @@ def create_challenge_from_docker_upload(job_id):
     if flag_mode == 'static' and not data.get('flag', '').strip():
         abort(400, 'Enter the static flag.')
     data['flag_type'] = 'per_participant' if flag_mode == 'dynamic' else 'static'
-    for field, limit in (('name', 100), ('category', 50), ('description', None)):
+    for field, limit in (('name', 100), ('category', 50)):
         value = data.get(field, '').strip()
         if not value or (limit is not None and len(value) > limit):
             abort(400, f'Enter a valid {field}.')
@@ -555,7 +555,7 @@ def edit_challenge(challenge_id):
             return _render_edit_challenge(challenge)
         
         challenge.name = data.get('name')
-        challenge.description = data.get('description')
+        challenge.description = data.get('description') or ''
         challenge.category = data.get('category')
         challenge.flag = flag_value
         challenge.flag_case_sensitive = data.get('flag_case_sensitive') == 'true'

@@ -184,6 +184,15 @@ class DockerUploadRoutesTests(unittest.TestCase):
         self.assertIn('Example build error', job['log'][-1])
         self.assertEqual(self.client.post(path + '/challenge', data={'csrf_token': token}).status_code, 409)
 
+    def test_create_without_description(self):
+        upload, token = self.upload()
+        response = self.client.post(f"{UPLOAD}/{upload['job_id']}/challenge", data={
+            'csrf_token': token, 'name': 'No description', 'category': 'Web',
+        })
+        self.assertEqual(response.status_code, 302)
+        with app.app_context():
+            self.assertEqual(Challenge.query.filter_by(name='No description').one().description, '')
+
     def test_replace_image_requires_confirmation(self):
         with app.app_context():
             challenge = db.session.get(Challenge, 1)
