@@ -64,12 +64,11 @@ ENV ARENA_DIST=/opt/arena/dist
 
 RUN useradd -m -u 1001 blackbox
 
-RUN groupadd -g 999 docker || true && \
-    usermod -aG docker blackbox || true
-
+# The app reaches Docker through the docker-proxy service (see docker-compose.yml),
+# so it is not added to a docker group. Upload and log directories belong to the
+# app user alone; nothing else in the container needs to read them.
 RUN mkdir -p /var/uploads/logos /var/uploads/avatars /var/uploads/challenges /var/uploads/temp /var/docker_uploads /var/log/blackbox /opt/blackbox/logs && \
-    chmod -R 777 /var/uploads && \
-    chmod -R 755 /var/log/blackbox /opt/blackbox/logs
+    chmod -R 750 /var/uploads /var/docker_uploads /var/log/blackbox /opt/blackbox/logs
 
 RUN chmod +x /opt/blackbox/docker-entrypoint.sh
 
