@@ -48,7 +48,9 @@ class ChallengeContainerConfinement(AdminClientMixin, unittest.TestCase):
         self.docker = self.enterContext(patch.object(container_orchestrator, 'docker_client', MagicMock()))
         self.enterContext(patch.object(container_orchestrator, '_ensure_docker_client', return_value=None))
         self.docker.images.get.return_value = SimpleNamespace(attrs={'Config': {'ExposedPorts': {'8000/tcp': {}}}})
-        self.docker.containers.run.return_value = MagicMock(id='container-1', short_id='short-1')
+        container = MagicMock(id='container-1', short_id='short-1')
+        container.name = 'challenge-instance'
+        self.docker.containers.run.return_value = container
         self.docker.containers.get.side_effect = NotFound('Container not found')
         with app.app_context():
             from models.challenge import Challenge

@@ -80,6 +80,8 @@ GOOGLE_REDIRECT_URI=http://localhost:8000/auth/google/callback
 GOOGLE_ADMIN_EMAILS=<organizer@vitstudent.ac.in>
 # Optional: host shown in challenge connection links (defaults to the Docker host).
 CHALLENGE_HOST=
+# Required by Compose. Locally, localhost gives nginx a self-signed certificate.
+DOMAIN=localhost
 ```
 
 Also set non-default database credentials and `MYSQL_ROOT_PASSWORD`; [docker-compose.yml](docker-compose.yml) lists the full set of Compose variables. Never publish `.env` or credentials. Transfer secrets through a secure channel, separately from the source code and backups.
@@ -98,7 +100,7 @@ Open `http://localhost:8000` and check `http://localhost:8000/health`.
 - **`SECRET_KEY`:** changing it signs everyone out.
 - **Volumes:** never run `docker compose down -v` for routine maintenance. It deletes the database, uploads and backup volumes.
 
-The local Flask port is bound to `APP_BIND_ADDRESS`, but Compose also publishes Nginx on ports 80 and 443. Check those and your host firewall before assuming the stack is loopback-only. Challenge ports follow `CHALLENGE_BIND_ADDRESS`, which defaults to `APP_BIND_ADDRESS`.
+The Flask port is bound to `APP_BIND_ADDRESS`, which defaults to `127.0.0.1`; keep it on loopback anywhere public, because a client reaching port 8000 directly skips nginx and can forge `X-Forwarded-*` headers. Compose publishes nginx on ports 80 and 443. Challenge ports follow `CHALLENGE_BIND_ADDRESS`, which defaults to `0.0.0.0` because participants connect to them.
 
 ## 5. Google sign-in and identity
 
@@ -211,7 +213,12 @@ Scores are individual. `services/scoring.py`, `models/submission.py`, `models/hi
 - On startup, `scripts/individual_schema.py` converts stored dynamic seeds from the old `CYS{...}` prefix to `VIT{...}`. Static flags are not rewritten.
 - Instances started before a prefix change keep their old flag until restarted.
 
-**Security.** Preserve `FLAG_HMAC_SECRET` when restoring or moving the service. Access to the Docker socket gives the app control over the host, so isolate untrusted challenges.
+**Security.** Preserve `FLAG_HMAC_SECRET` when restoring or moving the service.
+
+- **Docker API proxy.** The app has no Docker socket. It reaches Docker through the `docker-proxy` service (`tecnativa/docker-socket-proxy`) on the internal `docker_api` network, which allows only containers, images, builds, exec, networks, info and version. Volumes, swarm, plugins, secrets, registry auth and system endpoints return 403. This narrows what a compromised app can do, but container creation is still allowed, so the app remains a high-value target: keep the admin list short. For stronger isolation, point **Admin → Docker config** at a separate Docker host over TLS.
+- **Challenge containers** (`challenge_security_options` in `services/container_manager.py`, used for instances and admin test runs) start with every capability dropped except `CHALLENGE_CAPABILITIES` (default `CHOWN,DAC_OVERRIDE,FOWNER,SETGID,SETUID,NET_BIND_SERVICE,KILL`, which removes `NET_RAW`, `MKNOD` and other defaults), with `no-new-privileges`, a 256-process limit and no swap beyond the memory limit. They sit on the `ctf_challenges` bridge with inter-container traffic off.
+- **Privilege-escalation challenges** that rely on `sudo`, `su` or SUID binaries need `CHALLENGE_NO_NEW_PRIVILEGES=false` in `.env`; the setting applies to every challenge, so prefer running such challenges on a separate Docker host.
+- **Network isolation** comes from `scripts/harden_challenge_network.sh`, which blocks outbound traffic and access to the host from the challenge bridge. It is Linux-only (iptables); `scripts/deploy.sh` runs it on every deploy, and `--install` re-applies it at boot.
 
 **Roman challenge import:**
 
@@ -249,9 +256,11 @@ Students on this platform study security, so treat every upload as hostile.
 
 **Admin backups:** the admin UI can create, list, download, upload and restore backups (`routes/admin.py`, `services/backup_scheduler.py`).
 
-**Sidecar backups:** Compose's `backup` service runs [backup.sh](backup.sh) hourly and keeps 168 backups by default.
+**Hourly backups:** Compose's `backup` service runs [backup.sh](backup.sh) every hour. It writes the same flat layout as the admin backups (`backup_hourly_<time>.sql.gz` with `.json`, `_redis.rdb` and, only when uploads changed, `_uploads.tar.gz`), so these also appear in **Admin → Backups** and can be downloaded or restored there. It keeps `MAX_BACKUPS` (default 48) hourly backups and `MAX_UPLOAD_ARCHIVES` (default 6) uploads archives. Files are mode 600 and owned by the app user. Older backups in per-directory form still restore with `restore.sh`.
 
-**Verify, don't assume.** The two mechanisms are separate, and neither has been verified end to end; test a restore on an isolated stack before relying on them.
+**Restore from the command line:** `docker exec -it blackbox-backup bash /usr/local/bin/restore.sh <backup_name>`. The backup service mounts uploads and Redis read-only, so the script prints the command for restoring uploads through the app container.
+
+**Verify, don't assume.** Test a restore on an isolated stack before relying on it.
 
 **Before risky deploys on EC2,** take a dump:
 
@@ -295,10 +304,18 @@ It pushes `main` to the server, rebuilds the `blackbox` service and waits for `/
 
 ### Production hosting
 
-For a real event:
+**HTTPS (Linux).** Compose serves the site over HTTPS through nginx with a Let's Encrypt certificate:
 
-- **HTTPS and callback:** use HTTPS with a stable hostname, register the exact HTTPS callback with Google, and set `FLASK_ENV=production`. Production uses secure cookies, so plain HTTP won't work.
-- **Reverse proxy:** review the proxy setup. Compose trusts one forwarded hop via `PROXY_FIX_X_*`.
+1. Point a DNS name at the server and open ports 80 and 443 (plus the challenge port range).
+2. In `.env`, set `DOMAIN=<that name>`, optionally `LETSENCRYPT_EMAIL=<address>` for expiry notices, `FLASK_ENV=production`, and `GOOGLE_REDIRECT_URI=https://<DOMAIN>/auth/google/callback` (register the same URI with Google). Set `LETSENCRYPT_STAGING=1` for a first trial run to avoid Let's Encrypt rate limits, then remove it and delete the staging certificate with `docker compose run --rm --entrypoint sh certbot -c 'rm -rf /etc/letsencrypt/live/cyberarena /etc/letsencrypt/archive/cyberarena /etc/letsencrypt/renewal/cyberarena.conf'`.
+3. Run `sudo bash scripts/harden_challenge_network.sh --install`, then `docker compose up -d --build`.
+
+`certbot-init` writes a temporary self-signed certificate so nginx can start; the `certbot` service then obtains the real one through the port-80 webroot (retrying hourly on failure) and renews it twice a day. nginx reloads itself within five minutes of a certificate change. Port 80 only serves ACME challenges and redirects to `https://<DOMAIN>`. TLS 1.2 and 1.3 are accepted; any other host name, and the raw IP, is refused at the TLS handshake.
+
+**If an older Caddy override is present** (the EC2 test server's `docker-compose.override.yml`), remove its Caddy service before deploying: Caddy and nginx both need ports 80 and 443.
+
+- **Callback and cookies:** production uses secure cookies, so plain HTTP won't work.
+- **Reverse proxy:** nginx overwrites `X-Forwarded-For`, `-Proto`, `-Host` and `-Port` and strips `X-Forwarded-Prefix`; the app trusts exactly that one hop (`PROXY_FIX_X_*`, prefix off). Security headers are set once by nginx (shared in `conf/nginx/snippets/`); the app's Content Security Policy passes through. Static files are cached for one hour, so a redeploy reaches every browser within that time.
 - **Infrastructure:** review the firewall, challenge port range, resource limits, backups, credentials and logging.
 - **Before opening:** turn on Exclusive Access with the participant list.
 
@@ -331,7 +348,7 @@ npm --prefix frontend run build
 | "Event going on right now, you don't have access" | Exclusive Access is on and the account's email isn't on the list. Add it in Admin → CTF control, or turn the mode off. |
 | Admin page inaccessible | Check the address in `GOOGLE_ADMIN_EMAILS` and recreate the app, or check grants in Admin → Users. |
 | Challenge link "not reachable" | Check that the instance port is inside the Docker config port range and open in the firewall or security group. Check that the link uses `http://` and the raw IP (`CHALLENGE_HOST`), not the HTTPS hostname. |
-| Challenge instance fails | Check the Docker engine, image existence and allowlist, socket permissions (`DOCKER_GID`), resource and port limits, and `docker compose logs blackbox`. |
+| Challenge instance fails | Check the Docker engine, image existence and allowlist, resource and port limits, `docker compose logs blackbox`, and `docker compose logs docker-proxy` (a 403 there means the app used a Docker API section the proxy does not allow). |
 | Old `CYS{...}` flag shown | The instance predates the prefix change. Stop and restart it. |
 | Page blank after a frontend change | Open the browser console. Usually a runtime error in a React component; run ESLint. |
 | UI changes not visible | Rebuild the image (the React bundle is built into it), then hard-refresh the browser. |
