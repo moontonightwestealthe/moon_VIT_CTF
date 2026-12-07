@@ -308,12 +308,14 @@ class BackupScheduler:
             )
             
             for backup_file in auto_backups[max_backups:]:
-                metadata_file = backup_file.with_suffix('.json')
-                
-                backup_file.unlink()
-                if metadata_file.exists():
-                    metadata_file.unlink()
-                
+                # with_suffix() on "name.sql.gz" gives "name.sql.json", so build the
+                # companion names from the backup name instead. The uploads archive and
+                # Redis snapshot were never removed before, and filled the disk.
+                name = backup_file.name.removesuffix('.sql.gz')
+                for companion in (f'{name}.json', f'{name}_uploads.tar.gz', f'{name}_redis.rdb'):
+                    (backup_dir / companion).unlink(missing_ok=True)
+                backup_file.unlink(missing_ok=True)
+
                 logger.info(f"Removed old automatic backup: {backup_file.name}")
         
         except Exception as e:

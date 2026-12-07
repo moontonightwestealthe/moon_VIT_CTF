@@ -43,6 +43,25 @@ def ensure_challenge_network(client):
             labels={'ctf.role': 'challenges'})
 
 
+def challenge_security_options(config, settings=None) -> dict:
+    """Docker run options that confine a participant challenge container.
+
+    Capabilities are dropped to config['CHALLENGE_CAPABILITIES'], setuid escalation is
+    blocked unless CHALLENGE_NO_NEW_PRIVILEGES is false, and when a memory limit is set
+    the container may not use swap beyond it.
+    """
+    options = {
+        'cap_drop': ['ALL'],
+        'cap_add': list(config.get('CHALLENGE_CAPABILITIES') or []),
+    }
+    if config.get('CHALLENGE_NO_NEW_PRIVILEGES', True):
+        options['security_opt'] = ['no-new-privileges:true']
+    memory = getattr(settings, 'max_memory_mb', None)
+    if memory is not None and memory > 0:
+        options['memswap_limit'] = f'{memory}m'
+    return options
+
+
 def dynamic_flag_prefix(challenge) -> str:
     flag = getattr(challenge, 'flag', None) or ''
     if '{' in flag:
@@ -318,6 +337,7 @@ class ContainerOrchestrator:
                     run_options['mem_limit'] = f'{settings.max_memory_mb}m'
                 if settings.max_cpu_percent is not None and settings.max_cpu_percent > 0:
                     run_options['nano_cpus'] = int(settings.max_cpu_percent / 100 * 1e9)
+                run_options.update(challenge_security_options(current_app.config, settings))
 
                 ensure_challenge_network(self.docker_client)
                 launch_attempted = True

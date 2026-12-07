@@ -110,7 +110,7 @@ An account is accepted only if its Google email is verified, ends in `@vitstuden
 
 ## Docker challenges
 
-1. In **Admin → Docker config**, set the engine, allowed images, resource limits, instance lifetimes and port range. For a mounted Docker socket, `DOCKER_GID` must match the socket's group.
+1. In **Admin → Docker config**, set the engine, allowed images, resource limits, instance lifetimes and port range. The app reaches the local engine through the `docker-proxy` service; leave the engine field empty to use it.
 2. Add challenges in one of two ways:
    - Build or load an image and configure it in **Admin → Challenges**.
    - Upload a zip with a `Dockerfile` and `challenge.yml` in **Admin → Upload Docker challenge**. [static/docker/challenge.yml.example](static/docker/challenge.yml.example) shows the format.

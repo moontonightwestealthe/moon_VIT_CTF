@@ -1,0 +1,70 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt 'fakeredis>=2.28,<3'
+      - name: Run test suite
+        env:
+          FLASK_ENV: testing
+        run: python -m unittest discover -s tests -p "test_*.py" -v
+
+  # Builds and starts the full production stack (HTTPS nginx, certbot, Docker API
+  # proxy, app, database, cache, backups) and probes it from outside.
+  stack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Shell syntax
+        run: |
+          bash -n backup.sh restore.sh docker-entrypoint.sh scripts/harden_challenge_network.sh .github/ci/stack-checks.sh
+          sh -n conf/certbot/run.sh conf/nginx/entrypoint/40-reload-on-cert-change.sh
+      - name: Write .env
+        run: |
+          cat > .env <<EOF
+          DOMAIN=arena.ci.test
+          LETSENCRYPT_STAGING=1
+          FLASK_ENV=production
+          SECRET_KEY=$(openssl rand -hex 32)
+          FLAG_HMAC_SECRET=$(openssl rand -hex 32)
+          DATABASE_PASSWORD=$(openssl rand -hex 16)
+          MYSQL_ROOT_PASSWORD=$(openssl rand -hex 16)
+          EOF
+      - name: Validate compose file
+        run: docker compose config -q
+      - name: Isolate the challenge network
+        run: sudo bash scripts/harden_challenge_network.sh
+      - name: Start the stack
+        run: docker compose up -d --build
+      - name: Wait for the app
+        run: |
+          for i in $(seq 1 60); do
+            status=$(docker inspect -f '{{.State.Health.Status}}' blackbox-ctf 2>/dev/null || true)
+            [ "$status" = healthy ] && exit 0
+            sleep 5
+          done
+          echo "App did not become healthy"; exit 1
+      - name: Stack checks
+        run: bash .github/ci/stack-checks.sh
+      - name: Logs on failure
+        if: failure()
+        run: |
+          docker compose ps -a
+          docker compose logs --tail 80
