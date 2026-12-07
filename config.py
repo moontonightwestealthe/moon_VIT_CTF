@@ -86,6 +86,17 @@ class Config:
     # Public host shown in challenge connection links. Empty means "the host the visitor used".
     # Set it to the server's IP when the site's domain sends HSTS, which would force https on challenge ports.
     CHALLENGE_HOST = os.getenv('CHALLENGE_HOST', '').strip()
+    # Participant challenge containers start with every Linux capability dropped except
+    # this list (Docker's default set minus NET_RAW, MKNOD, SYS_CHROOT, AUDIT_WRITE,
+    # SETPCAP, SETFCAP and FSETID). Add one back here if a challenge image needs it.
+    CHALLENGE_CAPABILITIES = [
+        cap.strip().upper() for cap in os.getenv(
+            'CHALLENGE_CAPABILITIES', 'CHOWN,DAC_OVERRIDE,FOWNER,SETGID,SETUID,NET_BIND_SERVICE,KILL'
+        ).split(',') if cap.strip()
+    ]
+    # no-new-privileges stops setuid binaries (sudo, su, SUID files) from gaining
+    # privileges. Set to false only for privilege-escalation challenges that need it.
+    CHALLENGE_NO_NEW_PRIVILEGES = os.getenv('CHALLENGE_NO_NEW_PRIVILEGES', 'true').strip().lower() != 'false'
     
     # File Upload
     UPLOAD_FOLDER = os.getenv('UPLOAD_FOLDER', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'uploads'))

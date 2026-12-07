@@ -1,0 +1,138 @@
+# Rendered by the nginx image at start-up into /etc/nginx/conf.d/cyberarena.conf.
+# Only ${DOMAIN} is substituted (NGINX_ENVSUBST_FILTER in docker-compose.yml);
+# nginx's own $variables are left alone.
+
+# Plain HTTP: answer Let's Encrypt HTTP-01 challenges, redirect everything else.
+server {
+    listen 80 default_server;
+    server_name _;
+
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+        default_type text/plain;
+        try_files $uri =404;
+    }
+
+    location / {
+        # Redirect to the configured name, never to the client-supplied Host header.
+        return 301 https://${DOMAIN}$request_uri;
+    }
+}
+
+# HTTPS for any name other than DOMAIN (raw IP, forged Host/SNI): refuse the TLS
+# handshake instead of serving the site under a name we do not own.
+server {
+    listen 443 ssl default_server;
+    http2 on;
+    server_name _;
+    ssl_reject_handshake on;
+}
+
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name ${DOMAIN};
+
+    # Issued by the certbot service (cert name "cyberarena"). Until the first
+    # certificate arrives, certbot-init leaves a short-lived self-signed one here.
+    ssl_certificate     /etc/letsencrypt/live/cyberarena/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/cyberarena/privkey.pem;
+
+    include /etc/nginx/snippets/security-headers.conf;
+
+    # The app uses no other methods (PUT/DELETE are used by the hint admin API).
+    if ($request_method !~ ^(GET|HEAD|POST|PUT|DELETE|OPTIONS)$) {
+        return 405;
+    }
+
+    # File upload size
+    client_max_body_size 50M;
+    client_body_buffer_size 128k;
+
+    # Increased timeouts for high load (prevent 504 Gateway Timeout)
+    proxy_connect_timeout 300s;
+    proxy_send_timeout 300s;
+    proxy_read_timeout 300s;
+    proxy_buffering off;
+
+    # Custom Error Page for 502 Bad Gateway
+    error_page 500 502 503 504 /50x.html;
+    location = /50x.html {
+        root /usr/share/nginx/html;
+        internal;
+    }
+
+    # Never serve dotfiles (.git, .env and the like) even if a route ever exposed them.
+    location ~ /\.(?!well-known/) {
+        return 404;
+    }
+
+    # Favicon
+    location = /favicon.ico {
+        include /etc/nginx/snippets/proxy.conf;
+        proxy_pass http://ctf_backend;
+        expires 7d;
+        access_log off;
+    }
+
+    # Static files - proxy to Flask. File names are not versioned, so cache for an
+    # hour only: a redeploy reaches every browser within that time.
+    location /static/ {
+        include /etc/nginx/snippets/proxy.conf;
+        proxy_hide_header Cache-Control;
+        proxy_hide_header Expires;
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "public, max-age=3600" always;
+        proxy_pass http://ctf_backend;
+    }
+
+    # Socket.IO WebSocket
+    location /socket.io/ {
+        include /etc/nginx/snippets/proxy.conf;
+        proxy_buffering off;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+        proxy_pass http://ctf_backend/socket.io/;
+    }
+
+    # Login endpoint - rate limited
+    location /login {
+        limit_req zone=login burst=10 nodelay;
+        include /etc/nginx/snippets/proxy.conf;
+        proxy_pass http://ctf_backend;
+    }
+
+    location = /auth/google/callback {
+        access_log off;
+        limit_req zone=login burst=10 nodelay;
+        include /etc/nginx/snippets/proxy.conf;
+        proxy_pass http://ctf_backend;
+    }
+
+    location = /auth/google {
+        limit_req zone=login burst=10 nodelay;
+        include /etc/nginx/snippets/proxy.conf;
+        proxy_pass http://ctf_backend;
+    }
+
+    location = /admin/docker/uploads {
+        client_max_body_size 500M;
+        limit_req zone=general burst=50 nodelay;
+        include /etc/nginx/snippets/proxy.conf;
+        proxy_pass http://ctf_backend;
+    }
+
+    # All other requests
+    location / {
+        limit_req zone=general burst=50 nodelay;
+        include /etc/nginx/snippets/proxy.conf;
+        proxy_pass http://ctf_backend;
+    }
+
+    # Health check
+    location = /health {
+        access_log off;
+        default_type text/plain;
+        return 200 "healthy\n";
+    }
+}

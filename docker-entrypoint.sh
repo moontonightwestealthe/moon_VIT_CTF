@@ -51,6 +51,9 @@ until nc -z "$REDIS_HOST" "$REDIS_PORT" 2>/dev/null; do
 done
 echo -e "${GREEN}  Redis is ready${NC}"
 
+# Nothing this process creates should be readable or writable by other users.
+umask 027
+
 # Create upload directories (with error handling for permission issues)
 echo -e "${YELLOW}Setting up upload directories...${NC}"
 UPLOAD_DIR="${UPLOAD_FOLDER:-/var/uploads}"
@@ -68,6 +71,14 @@ if [ -w "$UPLOAD_DIR" ]; then
 else
     echo -e "${YELLOW}  Upload directory has limited permissions, but may work with volume mount${NC}"
 fi
+
+# Earlier releases created these files world-writable (gunicorn umask 0 and
+# chmod 777). Tighten everything this user owns in the persistent volumes.
+for dir in "$UPLOAD_DIR" "${BACKUP_FOLDER:-}" "$LOG_DIR" "${DOCKER_UPLOAD_FOLDER:-/var/docker_uploads}"; do
+    if [ -n "$dir" ] && [ -d "$dir" ]; then
+        find "$dir" -xdev -user "$(id -u)" -perm /o=rwx,g=w -exec chmod g-w,o-rwx {} + 2>/dev/null || true
+    fi
+done
 
 echo -e "${GREEN}  Directories setup complete${NC}"
 
@@ -103,7 +114,5 @@ exec gunicorn \
     --access-logfile "${ACCESS_LOG:--}" \
     --error-logfile "${ERROR_LOG:--}" \
     --log-level info \
-    --max-requests 10000 \
-    --max-requests-jitter 500 \
     --preload \
     "app:create_app()"

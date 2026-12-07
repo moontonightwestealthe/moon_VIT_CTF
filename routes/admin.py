@@ -481,8 +481,8 @@ def replace_challenge_image(job_id, challenge_id):
 @admin_required
 def test_docker_upload(job_id):
     import docker
-    from services.container_manager import (CHALLENGE_NETWORK, container_orchestrator,
-                                            ensure_challenge_network)
+    from services.container_manager import (CHALLENGE_NETWORK, challenge_security_options,
+                                            container_orchestrator, ensure_challenge_network)
 
     job = _docker_upload_job(job_id, require_done=True)
     if not job.get('exposed_ports'):
@@ -502,6 +502,7 @@ def test_docker_upload(job_id):
             job['image'], detach=True, pids_limit=256, network=CHALLENGE_NETWORK,
             ports={target_port: (current_app.config['CHALLENGE_BIND_ADDRESS'], None)},
             environment={'FLAG': probe_flag, 'CTF_USER_ID': str(current_user.id)},
+            **challenge_security_options(current_app.config),
         )
         try:
             container.start()
@@ -2029,12 +2030,14 @@ def delete_backup():
         backup_file = backup_dir / f'{backup_name}.sql.gz'
         metadata_file = backup_dir / f'{backup_name}.json'
         
-        # Delete files
+        # Delete files, including the uploads archive and Redis snapshot taken with it
         if backup_file.exists():
             backup_file.unlink()
         if metadata_file.exists():
             metadata_file.unlink()
-        
+        for companion in (f'{backup_name}_uploads.tar.gz', f'{backup_name}_redis.rdb'):
+            (backup_dir / companion).unlink(missing_ok=True)
+
         return jsonify({'success': True, 'message': 'Backup deleted successfully'})
             
     except Exception as e:

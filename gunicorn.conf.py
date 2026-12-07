@@ -14,8 +14,10 @@ worker_class = 'geventwebsocket.gunicorn.workers.GeventWebSocketWorker'
 worker_connections = 2000  
 timeout = 300 
 keepalive = 10  
-max_requests = 5000  
-max_requests_jitter = 500  
+# Never recycle the worker: with WORKERS=1, a restart drops every Socket.IO
+# connection and the in-memory rate-limit counters, with a gap in service.
+max_requests = 0
+max_requests_jitter = 0
 
 # Logging
 accesslog = os.getenv('ACCESS_LOG', '-')
@@ -28,7 +30,8 @@ proc_name = 'ctf_platform'
 # Server mechanics
 daemon = False
 pidfile = None
-umask = 0
+# Files the app creates (uploads, backups, logs) are not world-readable or writable.
+umask = 0o027
 user = None
 group = None
 tmp_upload_dir = None
@@ -39,8 +42,6 @@ tmp_upload_dir = None
 
 # Performance
 preload_app = True
-max_requests = 50000  
-max_requests_jitter = 5000 
 
 graceful_timeout = 30
 
