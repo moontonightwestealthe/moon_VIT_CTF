@@ -40,3 +40,11 @@ def seed():
         Settings.set('ctf_description', 'Capture the flag. Solve challenges, compare techniques, and follow the standings.')
         Settings.set('scoreboard_visible', True, 'bool')
     return app
+
+
+def register_test_session(session):
+    """Give manually constructed fixture sessions the same registry entry as a login."""
+    import secrets
+    token = secrets.token_urlsafe(32)
+    cache_service.redis_client.set('auth:session:' + token, session['_user_id'], ex=86400)
+    session['login_session_id'] = token

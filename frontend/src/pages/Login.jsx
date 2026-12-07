@@ -21,7 +21,7 @@ export default function Login() {
       <Card accent className="ca-login-card" aria-labelledby="sign-in-title">
         <Logo height={44} className="ca-login-logo" />
         <h1 id="sign-in-title">Sign in</h1>
-        <p>Use your VIT Google Workspace account ending in <strong>@vitstudent.ac.in</strong>.</p>
+        <p>Use your VIT Google Workspace account ending in <strong>@vitstudent.ac.in</strong> or <strong>@vit.ac.in</strong>.</p>
 
         {session?.messages?.map(([category, message], index) => (
           <Banner key={index} tone={category === 'error' ? 'danger' : 'neutral'}>{message}</Banner>

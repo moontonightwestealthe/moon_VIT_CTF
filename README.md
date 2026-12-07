@@ -8,7 +8,7 @@ CyberArena is a capture-the-flag platform where each participant competes on the
 
 **For participants**
 
-- **Google sign-in** for verified `@vitstudent.ac.in` accounts only. There are no passwords to manage.
+- **Google sign-in** for verified VIT student and staff Workspace accounts. There are no passwords to manage.
 - **Challenge catalog** you can search and filter by category or by unsolved.
 - **Live instances.** Launch a private Docker copy of a challenge, then stop or revert it whenever you like.
 - **Per-user dynamic flags** (`VIT{...}`) generated with an HMAC, so one participant's flag doesn't work for anyone else.
@@ -22,7 +22,7 @@ CyberArena is a capture-the-flag platform where each participant competes on the
 - **CTF control:** pause or resume the event, set a schedule, freeze the scoreboard or change who can see it.
 - **Exclusive Access:** restrict the site to an uploaded `.xlsx` or CSV list of participant emails.
 - **Challenge management.** Static or dynamic scoring, files, flags, hints, and Docker instance settings. You can also upload a zip containing a `Dockerfile` and `challenge.yml` to add a Docker challenge.
-- **Users:** grant or revoke admin access, activate or deactivate accounts, and adjust points.
+- **Users:** activate or deactivate accounts and adjust points.
 - **Submissions, hint logs, notifications and dynamic-flag diagnostics.**
 - **Backups and restore**, run by hand or on a schedule.
 - **Technology versions:** a live list of every runtime, service and package version, for checking against security advisories.
@@ -104,7 +104,7 @@ Routine operations:
 2. Under **Clients**, create a **Web application** client. Register the exact `GOOGLE_REDIRECT_URI` as an authorized redirect URI. No JavaScript origin is needed.
 3. Put the client ID and secret in `.env`, then recreate the app.
 
-An account is accepted only if its Google email is verified, ends in `@vitstudent.ac.in` and has a matching hosted-domain claim. Returning users are recognised by their Google subject ID, even if their email changes. You can grant extra admins from **Admin → Users**. Addresses in `GOOGLE_ADMIN_EMAILS` are always admins.
+Google accounts require a verified `@vitstudent.ac.in` or `@vit.ac.in` address and matching Workspace domain. Student addresses must also be allowed by `access/student_allowlist.xlsx`, which initially allows all students. Remove the wildcard and add individual addresses to restrict access. Staff are participants. Only eligible student addresses in `GOOGLE_ADMIN_EMAILS` are administrators. See [Google login authorization](documentation.md#google-login-authorization).
 
 > Admin solves are test-only: they don't score and don't appear on the leaderboard. Test real solves with a separate non-admin account.
 

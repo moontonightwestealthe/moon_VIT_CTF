@@ -993,24 +993,7 @@ def export_users():
 @login_required
 @admin_required
 def toggle_admin(user_id):
-    """Toggle admin status for a user"""
-    user = User.query.get_or_404(user_id)
-    
-    if user.id == current_user.id:
-        return jsonify({'success': False, 'message': 'Cannot modify your own admin status'}), 400
-    
-    if not user.google_sub or user.is_configured_admin:
-        return jsonify({'success': False, 'message': 'Admin access for this account cannot be changed here'}), 400
-
-    user.admin_granted = not user.admin_granted
-    db.session.commit()
-    cache_service.invalidate_scoreboard()
-    
-    return jsonify({
-        'success': True,
-        'is_admin': user.is_admin,
-        'message': f'User {user.public_name} admin status updated'
-    })
+    return jsonify(success=False, message='Admin access is configured in the environment.'), 403
 
 
 @admin_bp.route('/users/<int:user_id>/toggle-active', methods=['POST'])

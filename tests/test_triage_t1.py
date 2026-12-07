@@ -32,6 +32,8 @@ class AuthAndSecurityTriage(unittest.TestCase):
         client = app.test_client()
         with client.session_transaction() as session:
             session['_user_id'] = identity
+            from tests.ui_fixture import register_test_session
+            register_test_session(session)
             session['_fresh'] = True
             session['_csrf_token'] = 'triage-t1-token'
         return client

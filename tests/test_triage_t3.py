@@ -30,6 +30,8 @@ class PhaseF2ChallengesAndStandings(unittest.TestCase):
         for client, identity in ((self.player, '2:fixture-player'), (self.admin, '1:fixture-admin')):
             with client.session_transaction() as session:
                 session['_user_id'] = identity
+                from tests.ui_fixture import register_test_session
+                register_test_session(session)
                 session['_fresh'] = True
                 session['_csrf_token'] = self.headers['X-CSRF-Token']
         self.emit = self.enterContext(patch.object(socketio, 'emit'))

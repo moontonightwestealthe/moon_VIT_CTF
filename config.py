@@ -66,6 +66,7 @@ class Config:
     GOOGLE_CLIENT_ID = os.getenv('GOOGLE_CLIENT_ID', '')
     GOOGLE_CLIENT_SECRET = os.getenv('GOOGLE_CLIENT_SECRET', '')
     GOOGLE_REDIRECT_URI = os.getenv('GOOGLE_REDIRECT_URI', '')
+    LOGIN_ALLOWLIST_PATH = os.getenv('LOGIN_ALLOWLIST_PATH', os.path.join(os.path.dirname(__file__), 'access', 'student_allowlist.xlsx'))
     GOOGLE_ADMIN_EMAILS = frozenset(
         email.strip().lower() for email in os.getenv('GOOGLE_ADMIN_EMAILS', '').split(',') if email.strip()
     )

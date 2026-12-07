@@ -1,4 +1,7 @@
 import unittest
+import tempfile
+from pathlib import Path
+from openpyxl import Workbook
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -7,6 +10,8 @@ from sqlalchemy import create_engine, inspect, text
 from models import db
 from models.user import User
 from routes.auth import oauth
+from redis.exceptions import ConnectionError as RedisConnectionError
+from services.cache import cache_service
 from scripts.individual_schema import ensure_individual_schema
 
 
@@ -37,6 +42,35 @@ class GoogleLogin(unittest.TestCase):
         self.assertEqual(user['username'], 'student')
         self.assertEqual(user['email'], 'renamed@vitstudent.ac.in')
         self.assertFalse(user['is_admin'])
+
+    def test_logout_revokes_copied_cookie_without_signing_out_another_session(self):
+        self.callback()
+        cookie_name = app.config['SESSION_COOKIE_NAME']
+        stolen = self.client.get_cookie(cookie_name).value
+        second = app.test_client()
+        first_client = self.client
+        self.client = second
+        self.callback()
+        self.client = first_client
+        csrf = self.client.get('/api/session').json['csrf_token']
+        self.assertEqual(self.client.post('/logout', headers={'X-CSRF-Token': csrf}).status_code, 302)
+        replay = app.test_client()
+        replay.set_cookie(cookie_name, stolen)
+        self.assertIsNone(replay.get('/api/session').json['user'])
+        self.assertIsNotNone(second.get('/api/session').json['user'])
+
+    def test_session_registry_failure_fails_closed(self):
+        self.callback()
+        with patch.object(cache_service.redis_client, 'get', side_effect=RedisConnectionError('unavailable')):
+            self.assertIsNone(self.client.get('/api/session').json['user'])
+
+    def test_logout_failure_does_not_claim_session_was_revoked(self):
+        self.callback()
+        csrf = self.client.get('/api/session').json['csrf_token']
+        with patch.object(cache_service.redis_client, 'delete', side_effect=RedisConnectionError('unavailable')):
+            result = self.client.post('/logout', headers={'X-CSRF-Token': csrf})
+        self.assertEqual(result.status_code, 503)
+        self.assertIsNotNone(self.client.get('/api/session').json['user'])
 
     def test_domain_host_and_verification_are_all_required(self):
         for overrides in (
@@ -89,6 +123,113 @@ class GoogleLogin(unittest.TestCase):
             db.session.commit()
         self.assertEqual(self.callback(sub='fixture-player', email='player@vitstudent.ac.in').location, '/login')
         self.assertIsNone(self.client.get('/api/session').json['user'])
+
+    def test_staff_is_participant_even_if_admin_configured_or_previously_granted(self):
+        with app.app_context():
+            db.session.add(User(username='staff', email='staff@vit.ac.in', google_sub='staff-sub', admin_granted=True))
+            db.session.commit()
+        app.config['GOOGLE_ADMIN_EMAILS'] = frozenset({'staff@vit.ac.in'})
+        self.assertEqual(self.callback(sub='staff-sub', email='staff@vit.ac.in', hd='vit.ac.in').location, '/challenges/')
+        self.assertFalse(self.client.get('/api/session').json['user']['is_admin'])
+
+    def test_student_workbook_enforced_for_login_and_existing_sessions(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'allowed.xlsx'
+            def write(*rows):
+                book = Workbook()
+                for value in rows:
+                    book.active.append([value])
+                book.save(path)
+            write('email', 'student@vitstudent.ac.in')
+            old = app.config['LOGIN_ALLOWLIST_PATH']
+            app.config['LOGIN_ALLOWLIST_PATH'] = str(path)
+            self.addCleanup(app.config.__setitem__, 'LOGIN_ALLOWLIST_PATH', old)
+            self.assertEqual(self.callback().location, '/challenges/')
+            write('email', 'other@vitstudent.ac.in')
+            self.assertIsNone(self.client.get('/api/session').json['user'])
+            self.assertEqual(self.callback().location, '/login')
+            self.assertIn('This account cannot sign in. Contact an administrator',
+                          str(self.client.get('/api/session?messages=1').json['messages']))
+            write('email', '*@vitstudent.ac.in')
+            self.assertEqual(self.callback().location, '/challenges/')
+            path.unlink()
+            self.assertIsNone(self.client.get('/api/session').json['user'])
+
+    def test_removed_student_sessions_and_socket_are_revoked_without_affecting_others(self):
+        from services import login_policy_monitor
+        from services.websocket import socketio
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'allowed.xlsx'
+            def write(*values):
+                book = Workbook()
+                for value in values:
+                    book.active.append([value])
+                book.save(path)
+            write('student@vitstudent.ac.in', 'other@vitstudent.ac.in')
+            old_path = app.config['LOGIN_ALLOWLIST_PATH']
+            app.config['LOGIN_ALLOWLIST_PATH'] = str(path)
+            self.addCleanup(app.config.__setitem__, 'LOGIN_ALLOWLIST_PATH', old_path)
+            login_policy_monitor._last_entries = None
+            self.assertEqual(self.callback().location, '/challenges/')
+            removed = self.client
+            socket = socketio.test_client(app, flask_test_client=removed, namespace='/live')
+            self.assertTrue(socket.is_connected('/live'))
+            other = app.test_client()
+            self.client = other
+            self.assertEqual(self.callback(sub='other', email='other@vitstudent.ac.in').location, '/challenges/')
+            staff = app.test_client()
+            self.client = staff
+            self.assertEqual(self.callback(sub='staff', email='staff@vit.ac.in', hd='vit.ac.in').location, '/challenges/')
+            with app.app_context():
+                login_policy_monitor.reconcile()
+            write('other@vitstudent.ac.in')
+            with app.app_context():
+                login_policy_monitor.reconcile()
+            self.assertFalse(socket.is_connected('/live'))
+            self.assertIsNone(removed.get('/api/session').json['user'])
+            self.assertIsNotNone(other.get('/api/session').json['user'])
+            self.assertIsNotNone(staff.get('/api/session').json['user'])
+            write('student@vitstudent.ac.in', 'other@vitstudent.ac.in')
+            with app.app_context():
+                login_policy_monitor.reconcile()
+            self.assertIsNone(removed.get('/api/session').json['user'])
+            self.assertIsNotNone(other.get('/api/session').json['user'])
+            self.assertIsNotNone(staff.get('/api/session').json['user'])
+
+    def test_workbook_monitor_only_parses_when_file_changes(self):
+        from services import login_policy_monitor as monitor
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'allowed.xlsx'
+            def write(value):
+                book = Workbook()
+                book.active.append([value])
+                book.save(path)
+            write('student@vitstudent.ac.in')
+            old_path = app.config['LOGIN_ALLOWLIST_PATH']
+            app.config['LOGIN_ALLOWLIST_PATH'] = str(path)
+            self.addCleanup(app.config.__setitem__, 'LOGIN_ALLOWLIST_PATH', old_path)
+            monitor._last_signature = None
+            monitor._last_entries = None
+            with app.app_context(), patch.object(monitor, 'read_entries', wraps=monitor.read_entries) as read:
+                monitor.reconcile()
+                monitor.reconcile()
+                self.assertEqual(read.call_count, 1)
+                monitor.reconcile(force=True)
+                self.assertEqual(read.call_count, 2)
+                write('different@vitstudent.ac.in')
+                monitor.reconcile()
+                self.assertEqual(read.call_count, 3)
+
+    def test_admin_grant_flag_does_not_authorize_and_dashboard_cannot_grant(self):
+        with app.app_context():
+            db.session.get(User, 2).admin_granted = True
+            db.session.commit()
+        self.assertEqual(self.callback(sub='fixture-player', email='player@vitstudent.ac.in').location, '/challenges/')
+        self.assertFalse(self.client.get('/api/session').json['user']['is_admin'])
+        self.client = app.test_client()
+        self.assertEqual(self.callback(sub='fixture-admin', email='admin@vitstudent.ac.in').location, '/admin/')
+        csrf = self.client.get('/api/session').json['csrf_token']
+        self.assertEqual(self.client.post('/admin/users/2/toggle-admin', headers={'X-CSRF-Token': csrf}).status_code, 403)
 
     def test_legacy_login_and_team_endpoints_are_gone(self):
         self.assertEqual(self.client.post('/login', data={'username': 'preview-admin'}).status_code, 405)

@@ -48,6 +48,7 @@ services:
       - uploads:/var/uploads
       - backups:/var/backups/cyberarena
       - logs:/var/log/blackbox
+      - ./access:/opt/blackbox/access:ro
     depends_on:
       docker-proxy:
         condition: service_started

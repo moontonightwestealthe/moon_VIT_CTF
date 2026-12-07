@@ -45,7 +45,8 @@ def is_allowed(email):
 
 def blocks(user):
     """True when Exclusive Access is on and this signed-in user may not use the site."""
-    return is_enabled() and not user.is_admin and not is_allowed(user.email)
+    return (is_enabled() and not user.is_admin
+            and not user.email.lower().endswith('@vit.ac.in') and not is_allowed(user.email))
 
 
 def _cells_from_xlsx(data):

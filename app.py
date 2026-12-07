@@ -87,14 +87,32 @@ def create_app(config_name=None):
     login_manager.init_app(app)
     login_manager.login_view = 'auth.login'
     login_manager.login_message = None
+
+    @app.before_request
+    def start_login_policy_monitor():
+        from services.login_policy_monitor import start
+        start(app)
     
     @login_manager.user_loader
     def load_user(identity):
+        from services.login_sessions import valid
+        if not valid(identity):
+            return None
         user_id, separator, subject = identity.partition(':')
         if not separator or not subject or not user_id.isdecimal():
             return None
         user = User.query.filter_by(id=int(user_id), google_sub=subject, is_active=True).first()
         if user is not None:
+            from services.login_allowlist import allowed
+            if not allowed(user.email):
+                # Reconcile immediately on a denied request as well as in the
+                # background, so a later re-add cannot revive this session.
+                from services.login_policy_monitor import reconcile
+                try:
+                    reconcile(force=True)
+                except Exception:
+                    app.logger.exception('Could not reconcile denied login session')
+                return None
             from services.exclusive_access import blocks
             if blocks(user):
                 # Exclusive Access mode: treat the account as signed out everywhere.

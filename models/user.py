@@ -59,18 +59,18 @@ class User(UserMixin, db.Model):
 
     @property
     def is_configured_admin(self):
-        return self.email in current_app.config['GOOGLE_ADMIN_EMAILS']
+        return bool(self.email and self.email.lower().endswith('@vitstudent.ac.in') and self.email.lower() in current_app.config['GOOGLE_ADMIN_EMAILS'])
 
     @property
     def is_admin(self):
-        return bool(self.google_sub and (self.admin_granted or self.is_configured_admin))
+        return bool(self.google_sub and self.is_configured_admin)
 
     @classmethod
     def current_admins(cls):
         """Return accounts that have admin access under the current configuration."""
         candidates = cls.query.filter(
             cls.google_sub.isnot(None),
-            db.or_(cls.admin_granted.is_(True), cls.email.in_(current_app.config['GOOGLE_ADMIN_EMAILS'])),
+            cls.email.in_(current_app.config['GOOGLE_ADMIN_EMAILS']),
         )
         # Apply the property for exact email matching even on case-insensitive databases.
         return [user for user in candidates if user.is_admin]

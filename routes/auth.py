@@ -15,7 +15,7 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from models import db
-from models.user import GOOGLE_DOMAIN, User
+from models.user import User
 from routes.arena import arena_page
 from security_utils import CSRFProtection
 from services.cache import cache_service
@@ -56,14 +56,18 @@ def _local_next(value):
 
 
 def _google_identity(claims):
-    if not claims or claims.get('email_verified') is not True or claims.get('hd') != GOOGLE_DOMAIN:
+    if not claims or claims.get('email_verified') is not True:
         return None
     email = claims.get('email')
     subject = claims.get('sub')
     if not isinstance(email, str) or len(email) > 120 or not isinstance(subject, str) or not 0 < len(subject) <= 255:
         return None
     email = email.lower()
-    if not re.fullmatch(r'[a-z0-9._%+\-]+@vitstudent\.ac\.in', email):
+    domain = email.rsplit('@', 1)[-1]
+    if domain not in ('vitstudent.ac.in', 'vit.ac.in') or claims.get('hd') != domain:
+        return None
+    from services.login_allowlist import allowed
+    if not allowed(email):
         return None
     return subject, email
 
@@ -167,7 +171,7 @@ def google_login():
     session['google_next'] = _local_next(request.args.get('next'))
     try:
         return oauth.google.authorize_redirect(current_app.config['GOOGLE_REDIRECT_URI'],
-                                               hd=GOOGLE_DOMAIN, prompt='select_account')
+                                               prompt='select_account')
     except (OAuthError, RequestException, ValueError):
         flash('Google sign-in is temporarily unavailable. Please try again.', 'error')
         return redirect(url_for('auth.login'))
@@ -186,13 +190,13 @@ def google_callback():
     identity = _google_identity(claims)
     if not identity:
         log_audit_event(action='LOGIN_FAILED')
-        flash(f'Sign in with a verified Google Workspace account at @{GOOGLE_DOMAIN}.', 'error')
+        flash('This account cannot sign in. Contact an administrator', 'error')
         return redirect(url_for('auth.login'))
 
     user = _sign_in_google_user(*identity, claims.get('name'))
     if user is None:
         log_audit_event(action='LOGIN_FAILED')
-        flash('This account cannot sign in. Contact an event administrator.', 'error')
+        flash('This account cannot sign in. Contact an administrator', 'error')
         return redirect(url_for('auth.login'))
 
     from services.exclusive_access import BLOCKED_MESSAGE, blocks
@@ -201,7 +205,14 @@ def google_callback():
         flash(BLOCKED_MESSAGE, 'error')
         return redirect(url_for('auth.login'))
 
+    from services.login_sessions import create
     session.clear()
+    try:
+        create(user.get_id())
+    except RedisError:
+        current_app.logger.exception('Could not create login session')
+        flash('Sign-in is temporarily unavailable. Please try again.', 'error')
+        return redirect(url_for('auth.login'))
     login_user(user)
     log_audit_event(user_id=user.id, action='LOGIN_SUCCESS')
     destination = 'admin.dashboard' if user.is_admin else 'challenges.list_challenges'
@@ -213,6 +224,12 @@ def google_callback():
 @CSRFProtection.csrf_protect()
 def logout():
     user_id = current_user.id
+    from services.login_sessions import revoke
+    try:
+        revoke()
+    except RedisError:
+        current_app.logger.exception('Could not revoke login session')
+        return 'Sign-out is temporarily unavailable. Please try again.', 503
     logout_user()
     session.clear()
     log_audit_event(user_id=user_id, action='LOGOUT')

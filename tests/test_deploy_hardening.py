@@ -34,6 +34,8 @@ class AdminClientMixin:
     def login(self, *, admin):
         with self.client.session_transaction() as session:
             session['_user_id'] = '1:fixture-admin' if admin else '2:fixture-player'
+            from tests.ui_fixture import register_test_session
+            register_test_session(session)
             session['_fresh'] = True
             session['_csrf_token'] = self.headers['X-CSRF-Token']
 

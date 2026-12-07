@@ -89,3 +89,11 @@ For the operator and developer handoff, see `documentation.md`; keep it aligned 
 - Before a future upgrade of an existing event, take a database backup and complete the individual migration. Restart any challenge instances launched with shared flags. For a public deployment, register its HTTPS callback and enable the production Flask configuration.
 - The source repository also bundles SQL injection, cookie-tampering, and IDOR exploit lab images. Those intentionally vulnerable images were excluded from the deployed catalog.
 - For future features, update this file with the changed entry points, commands, outcomes, and pending work. Keep verified results and actual blockers distinguishable from planned work.
+
+## Login authorization update
+
+`services/login_allowlist.py` checks the operator-maintained workbook on login and each user load; Compose mounts its directory read-only. Remove `*@vitstudent.ac.in` and add individual addresses to restrict students. Missing or invalid workbooks deny student access. The per-worker workbook monitor revokes removed students? sessions and disconnects their sockets after observing a valid change. It polls approximately every two seconds; changes undone between checks or while stopped cannot be observed. See documentation.md for operation and deployment. Google login and exclusive-access tests passed locally; Docker and a real Google sign-in were unavailable for end-to-end verification.
+
+Login session revocation: `services/login_sessions.py` stores per-login random IDs in Redis; the Flask-Login loader checks them and logout deletes the current ID. Redis failure denies authentication. Existing pre-registry sessions must sign in again; other sessions are unaffected by logout. Workbook-driven socket and session revocation is handled by `services/login_policy_monitor.py`.
+
+Workbook monitor: metadata is checked every two seconds; parsing, database lookups and Redis scans are skipped when the file is unchanged. A denied request forces reconciliation. Student authorization on HTTP requests still reads the workbook separately.

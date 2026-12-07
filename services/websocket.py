@@ -4,6 +4,7 @@ from flask_login import current_user
 
 # Since gunicorn.conf.py already runs worker_class = 'gevent' and app.py already monkey-patches for gevent, just make Socket.IO consistent with that instead of eventlet.
 socketio = SocketIO(cors_allowed_origins="*", async_mode='gevent')
+_connections = {}
 
 class WebSocketService:
     """Service for managing WebSocket connections and real-time updates"""
@@ -51,6 +52,7 @@ class WebSocketService:
 def handle_connect():
     """Handle client connection"""
     if current_user.is_authenticated:
+        _connections[request.sid] = current_user.get_id()
         join_room('scoreboard_authenticated')
         if current_user.is_admin:
             join_room('scoreboard_admin')
@@ -61,7 +63,14 @@ def handle_connect():
 @socketio.on('disconnect', namespace='/live')
 def handle_disconnect():
     """Handle client disconnection"""
+    _connections.pop(request.sid, None)
     print(f'Client disconnected: {request.sid}')
+
+
+def disconnect_identities(identities):
+    for sid, identity in list(_connections.items()):
+        if identity in identities:
+            socketio.server.disconnect(sid, namespace='/live')
 
 
 @socketio.on('join_scoreboard', namespace='/live')

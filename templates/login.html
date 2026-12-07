@@ -5,7 +5,7 @@
     <div class="card-header">Sign in</div>
     <div class="card-body">
         <h1 class="h3" id="sign-in">Sign in to CyberArena</h1>
-        <p>Use your verified Google Workspace account ending in <strong>@vitstudent.ac.in</strong>.</p>
+        <p>Use your verified Google Workspace account ending in <strong>@vitstudent.ac.in</strong> or <strong>@vit.ac.in</strong>.</p>
         {% if google_enabled %}
         <a class="btn btn-primary" href="{{ url_for('auth.google_login', next=next_page) }}">Continue with Google</a>
         {% else %}

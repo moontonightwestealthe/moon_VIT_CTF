@@ -11,6 +11,11 @@ workers = int(os.getenv('WORKERS', max(8, multiprocessing.cpu_count() * 2)))
 # Socket.IO needs the gevent-websocket worker for websocket upgrades. It also needs a single
 # worker process (WORKERS=1) because sessions are held in process memory.
 worker_class = 'geventwebsocket.gunicorn.workers.GeventWebSocketWorker'
+
+def post_worker_init(worker):
+    from app import app
+    from services.login_policy_monitor import start
+    start(app)
 worker_connections = 2000  
 timeout = 300 
 keepalive = 10  

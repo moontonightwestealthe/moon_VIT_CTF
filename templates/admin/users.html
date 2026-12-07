@@ -55,8 +55,6 @@
                                 <div class="ca-toolbar flex-nowrap">
                                     <a class="ca-btn ca-btn--outline ca-btn--icon" href="{{ url_for('admin.user_activity', user_id=user.id) }}" title="View activity" aria-label="View activity"><i class="bi bi-eye" aria-hidden="true"></i></a>
                                     <button type="button" class="ca-btn ca-btn--outline ca-btn--icon" title="Adjust points" aria-label="Adjust points" {% if user.is_admin %}disabled{% else %}onclick='showScoreModal({{ user.id }}, {{ name|tojson }}, {{ score }})'{% endif %}><i class="bi bi-pencil" aria-hidden="true"></i></button>
-                                    {% set admin_action = 'Revoke admin access' if user.is_admin else 'Grant admin access' %}
-                                    <button type="button" class="ca-btn ca-btn--outline ca-btn--icon" title="{{ admin_action }}" aria-label="{{ admin_action }}" onclick="toggleAdmin({{ user.id }}, this)" {% if user.id == current_user.id or user.is_configured_admin or not user.google_sub %}disabled{% endif %}><i class="bi bi-shield" aria-hidden="true"></i></button>
                                     {% set active_action = 'Disable account' if user.is_active else 'Enable account' %}
                                     <button type="button" class="ca-btn ca-btn--outline ca-btn--icon" title="{{ active_action }}" aria-label="{{ active_action }}" onclick="toggleActive({{ user.id }}, this)" {% if user.id == current_user.id %}disabled{% endif %}><i class="bi bi-slash-circle" aria-hidden="true"></i></button>
                                 </div>

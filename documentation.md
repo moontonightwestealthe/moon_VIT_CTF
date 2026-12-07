@@ -109,12 +109,12 @@ The server-side flow is in `routes/auth.py`. It uses Authlib with OAuth state, n
 The application accepts an account only if all three checks pass:
 
 - The Google email is verified.
-- The email ends exactly in `@vitstudent.ac.in`.
-- The hosted-domain (`hd`) claim is `vitstudent.ac.in`.
+- The email ends exactly in `@vitstudent.ac.in` or `@vit.ac.in`, and the hosted-domain (`hd`) claim matches.
+- Student addresses satisfy the workbook policy described below.
 
 Google `sub` is the durable identity key. A verified matching email can link an older unlinked account once, keeping its ID and history. Disabled accounts and conflicting identities cannot sign in. When Exclusive Access is on, unlisted accounts are also refused (section 7).
 
-**`@vit.ac.in` is not supported.** Supporting it means changing and testing the email check, the hosted-domain check and the single-domain login hint. Google Workspace organisation membership and the OAuth app's audience (Internal or External, plus test users) also decide who can authorise.
+**`@vit.ac.in` accounts are supported as participants.** Google Workspace organisation membership and the OAuth app's audience (Internal or External, plus test users) also decide who can authorise.
 
 **Local OAuth client:** create a Google OAuth **Web application** client, register the exact redirect URI, and put its ID and secret in `.env`. No authorised JavaScript origin is needed. Never put the client secret in frontend code.
 
@@ -134,12 +134,7 @@ Google `sub` is the durable identity key. A verified matching email can link an 
 
 ### Administrators
 
-There are two ways to make someone an admin. Either way, the person signs in once with Google first.
-
-1. **Admin → Users → Grant admin access.** This takes effect immediately and can be revoked with the same button. It is not available for your own account.
-2. **`GOOGLE_ADMIN_EMAILS` in `.env`**, a comma-separated list. Recreate the app afterwards. Addresses on this list are always admins and cannot be revoked from the console.
-
-The effective role is the union of the two (see `User.is_admin`). Admin solves are test-only: they don't score and don't appear on the leaderboard. Use a separate non-admin account to test real solves.
+Administrators are determined only by the comma-separated `GOOGLE_ADMIN_EMAILS` setting in `.env`. Recreate the app after changes. An administrator must have an allowed `@vitstudent.ac.in` address and sign in with Google. `@vit.ac.in` accounts are always participants. Database role flags do not grant access. Admin solves are test-only and do not score or appear on the leaderboard.
 
 ## 6. Participant workflow
 
@@ -180,7 +175,7 @@ Access `/admin/` after signing in as an administrator.
 - **Users:**
   - Roles are clearly marked: a filled **Admin** badge with a coloured row edge, or an outlined **Player** badge.
   - Filter by status, admins or players.
-  - View activity and solves, activate or deactivate accounts, grant or revoke admin rights, and adjust points.
+  - View activity and solves, activate or deactivate accounts and adjust points.
 - **Hints, notifications, submissions, dynamic flags:** manage hints and their costs, review hint logs, send notices, inspect or export submissions, and diagnose dynamic flags.
 - **Settings:**
   - **Event** (name, subtitle, description, logo) and **Scoring** (first-blood bonus, decay function) each have their own Save button.
@@ -366,3 +361,14 @@ npm --prefix frontend run build
 6. Before an event, check the dependency versions in Admin → Technology versions against current advisories.
 7. Before an event, test end to end with one admin and one player account: sign-in, Exclusive Access, challenge launch, flag submission, scoreboard update and hints.
 8. Decide whether `@vit.ac.in` access is needed, and implement and test it explicitly if so.
+
+
+### Google login authorization
+
+Google authenticates the account; the server requires a verified email and matching Workspace hosted-domain claim. `@vit.ac.in` accounts are participants, even if listed as admins. `@vitstudent.ac.in` accounts must be present in `access/student_allowlist.xlsx`. Initially the workbook contains the special entry `*@vitstudent.ac.in`, allowing every student account. To restrict access, remove that entry and add one full student email per cell, then save the same workbook. The app reads it on each request, so a removed student loses access on the next HTTP request. The workbook is fail-closed if missing, invalid or unreadable. Avoid editing it while an event is active unless a brief interruption is acceptable.
+
+Compose mounts the `access` directory read-only into the app, so in-place and atomic spreadsheet saves both reach the container; keep that directory and its workbook on the production host when deploying. Protect its write access: anyone who can modify it can authorize student logins. Each app worker checks workbook file metadata roughly every two seconds; only a changed file triggers parsing and session reconciliation. It revokes removed students? sessions and disconnects their live sockets. A denied HTTP request also triggers reconciliation. Keep a removal in the workbook until it has been observed before re-adding the address: edits made and undone between checks, or entirely while the app is stopped, cannot be detected.
+
+Only student addresses listed in `GOOGLE_ADMIN_EMAILS` receive admin access, and they must also pass the workbook check. Database role grants and the dashboard cannot grant administrator privileges. Recreate the app after changing `.env`. Exclusive Access mode is a separate event restriction on students; staff and configured admins bypass it.
+
+Login sessions are registered in Redis for up to 24 hours. Logout revokes the current session server-side, including copies of its cookie, without signing out other sessions. Redis failure or eviction denies access until sign-in is retried; if logout cannot reach Redis it reports failure. Existing sessions from before the session registry must sign in again. When a valid workbook removes a student, the workbook monitor also revokes their sessions and disconnects their live sockets.

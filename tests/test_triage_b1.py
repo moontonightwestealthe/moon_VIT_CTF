@@ -55,6 +55,8 @@ class BackendFieldTests(unittest.TestCase):
     def login(self, admin=False):
         with self.client.session_transaction() as session:
             session['_user_id'] = '1:fixture-admin' if admin else '2:fixture-player'
+            from tests.ui_fixture import register_test_session
+            register_test_session(session)
             session['_fresh'] = True
 
     def get_json(self, path):
@@ -281,6 +283,8 @@ class FlagPrefixHint(unittest.TestCase):
         self.client = app.test_client()
         with self.client.session_transaction() as session:
             session['_user_id'] = '2:fixture-player'
+            from tests.ui_fixture import register_test_session
+            register_test_session(session)
             session['_fresh'] = True
 
     def prefix_for(self, flag):
