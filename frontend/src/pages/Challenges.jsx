@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import ChallengeCard from '../components/ChallengeCard';
+import StopButton from '../components/StopButton';
 import { Banner, Button, Card, EmptyState, ProgressBar, SearchInput } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { useInstances } from '../context/InstancesContext';
@@ -34,7 +35,7 @@ function ProgressSummary({ solved, total, points, pointsAvailable, rank }) {
         </div>
         <div>
           <dt>Rank</dt>
-          <dd><strong>{rank == null ? '—' : `#${rank}`}</strong></dd>
+          <dd><strong>{rank == null ? 'â€”' : `#${rank}`}</strong></dd>
         </div>
       </dl>
     </Card>
@@ -51,6 +52,7 @@ export default function Challenges() {
   const [category, setCategory] = useState(null);
   const [unsolvedOnly, setUnsolvedOnly] = useState(false);
   const [bulkProcessing, setBulkProcessing] = useState(false);
+  const [stoppingIds, setStoppingIds] = useState(() => new Set());
   const [actionError, setActionError] = useState('');
   const searchRef = useRef(null);
 
@@ -98,10 +100,17 @@ export default function Challenges() {
 
   async function handleStopInstance(id) {
     setActionError('');
+    setStoppingIds(previous => new Set(previous).add(String(id)));
     try {
       await stop(id);
     } catch (err) {
       setActionError(err.message);
+    } finally {
+      setStoppingIds(previous => {
+        const next = new Set(previous);
+        next.delete(String(id));
+        return next;
+      });
     }
   }
 
@@ -110,7 +119,11 @@ export default function Challenges() {
     setBulkProcessing(true);
     setActionError('');
     try {
-      await Promise.all(Object.keys(instances).map(id => stop(id)));
+      const results = await Promise.allSettled(
+        Object.keys(instances).filter(id => !stoppingIds.has(id)).map(id => stop(id)),
+      );
+      const failed = results.find(result => result.status === 'rejected');
+      if (failed) throw failed.reason;
     } catch (err) {
       setActionError(err.message);
     } finally {
@@ -196,7 +209,7 @@ export default function Challenges() {
         {announceResults && `${resultCount} of ${challenges.length} challenges`}
       </div>
 
-      {loading && <Banner>Loading challenges…</Banner>}
+      {loading && <Banner>Loading challengesâ€¦</Banner>}
       {eventMessage && (
         <Banner>
           {eventMessage}
@@ -215,7 +228,7 @@ export default function Challenges() {
         <section className="challenges-group" key={name}>
           <header className="challenges-group-header">
             <h2>{name}</h2>
-            <p>{items.length} {items.length === 1 ? 'challenge' : 'challenges'} · {availablePoints} pts available</p>
+            <p>{items.length} {items.length === 1 ? 'challenge' : 'challenges'} Â· {availablePoints} pts available</p>
           </header>
           <div className="challenges-grid">
             {items.map(challenge => (
@@ -224,7 +237,7 @@ export default function Challenges() {
                 challenge={challenge}
                 running={Boolean(instances[challenge.id])}
                 onStop={handleStopInstance}
-                stoppingAll={bulkProcessing}
+                stopping={bulkProcessing || stoppingIds.has(String(challenge.id))}
               />
             ))}
             {index === groups.size - 1 && (
@@ -238,14 +251,14 @@ export default function Challenges() {
 
       {!loading && Object.keys(instances).length > 0 && (
         <div className="challenges-instance-actions">
-          <Button
+          <StopButton
             variant="outline"
             size="sm"
             onClick={handleBulkAction}
-            disabled={bulkProcessing}
+            stopping={bulkProcessing}
           >
-            {bulkProcessing ? 'Stopping instances…' : 'Stop all instances'}
-          </Button>
+            Stop all instances
+          </StopButton>
         </div>
       )}
     </main>

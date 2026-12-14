@@ -46,7 +46,7 @@ server {
     }
 
     # File upload size
-    client_max_body_size 50M;
+    client_max_body_size 10241M;
     client_body_buffer_size 128k;
 
     # Increased timeouts for high load (prevent 504 Gateway Timeout)
@@ -116,7 +116,7 @@ server {
     }
 
     location = /admin/docker/uploads {
-        client_max_body_size 500M;
+        client_max_body_size 10241M;
         limit_req zone=general burst=50 nodelay;
         include /etc/nginx/snippets/proxy.conf;
         proxy_pass http://ctf_backend;

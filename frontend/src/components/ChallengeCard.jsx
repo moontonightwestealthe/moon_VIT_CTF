@@ -1,5 +1,6 @@
 import { Check } from 'lucide-react';
 import { Button, Card, Chip, StatusDot } from './ui';
+import StopButton from './StopButton';
 import './ChallengeCard.css';
 
 function ChallengeStatus({ challenge, running }) {
@@ -11,7 +12,7 @@ function ChallengeStatus({ challenge, running }) {
   return <StatusDot>Not started</StatusDot>;
 }
 
-export default function ChallengeCard({ challenge, running, onStop, stoppingAll }) {
+export default function ChallengeCard({ challenge, running, onStop, stopping }) {
   const difficulty = (challenge.difficulty || 'easy').toUpperCase();
   const instanceLabel = challenge.docker_enabled ? 'Live instance' : challenge.has_files ? 'Files' : null;
 
@@ -35,15 +36,13 @@ export default function ChallengeCard({ challenge, running, onStop, stoppingAll 
         <div className="ca-challenge-card-status">
           <ChallengeStatus challenge={challenge} running={running} />
           {running && (
-            <Button
+            <StopButton
               size="sm"
               variant="outline"
-              aria-label={`Stop instance for ${challenge.name}`}
+              aria-label={stopping ? `Stopping instance for ${challenge.name}` : `Stop instance for ${challenge.name}`}
               onClick={() => onStop(challenge.id)}
-              disabled={stoppingAll}
-            >
-              Stop instance
-            </Button>
+              stopping={stopping}
+            />
           )}
         </div>
         <Button to={`/challenges/${challenge.id}`} variant="primary">

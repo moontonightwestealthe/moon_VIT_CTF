@@ -35,7 +35,7 @@ from pathlib import Path, PurePosixPath
 import yaml
 
 MAX_ENTRIES = 10_000
-MAX_UNCOMPRESSED = 2 * 1024 ** 3
+MAX_UNCOMPRESSED = 10 * 1024 ** 3
 LOG_LIMIT = 2_000
 JOB_TTL = 24 * 3600
 MANIFEST_NAMES = ('challenge.yml', 'challenge.yaml')
@@ -85,7 +85,7 @@ def _check_budget(count: int, total: int):
     if count > MAX_ENTRIES:
         raise UploadError(f'The archive has more than {MAX_ENTRIES:,} entries.')
     if total > MAX_UNCOMPRESSED:
-        raise UploadError('The archive expands to more than 2 GB.')
+        raise UploadError('The archive expands to more than 10 GB.')
 
 
 def archive_kind(path: Path) -> str:

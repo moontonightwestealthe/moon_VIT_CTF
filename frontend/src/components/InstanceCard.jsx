@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Check, Copy, Play } from 'lucide-react';
 import { Banner, Button, Card, Chip } from './ui';
+import StopButton from './StopButton';
 import { useInstanceState } from '../hooks/useInstanceState';
 
 const statusLabels = {
@@ -76,9 +77,7 @@ export default function InstanceCard({ challengeId }) {
               <Button variant="outline" onClick={restart} disabled={busy}>
                 {action === 'restart' ? 'Restarting…' : 'Restart instance'}
               </Button>
-              <Button variant="outline" onClick={stop} disabled={busy}>
-                {action === 'stop' ? 'Stopping…' : 'Stop instance'}
-              </Button>
+              <StopButton variant="outline" onClick={stop} disabled={busy} stopping={action === 'stop'} />
             </div>
           </>
         ) : (
