@@ -33,15 +33,24 @@ class GoogleLogin(unittest.TestCase):
             return self.client.get('/auth/google/callback')
 
     def test_verified_student_keeps_identity_when_email_changes(self):
-        self.assertEqual(self.callback().location, '/challenges/')
+        self.assertEqual(self.callback().location, '/guide')
         self.assertEqual(self.client.get('/api/session').json['user']['username'], 'student')
         csrf = self.client.get('/api/session').json['csrf_token']
         self.client.post('/logout', headers={'X-CSRF-Token': csrf})
-        self.assertEqual(self.callback(email='renamed@vitstudent.ac.in').location, '/challenges/')
+        self.assertEqual(self.callback(email='renamed@vitstudent.ac.in').location, '/guide')
         user = self.client.get('/api/session').json['user']
         self.assertEqual(user['username'], 'student')
         self.assertEqual(user['email'], 'renamed@vitstudent.ac.in')
         self.assertFalse(user['is_admin'])
+
+    def test_guide_is_home_and_explicit_challenge_links_are_preserved(self):
+        with self.client.session_transaction() as session:
+            session['google_next'] = '/challenges/1'
+        self.assertEqual(self.callback().location, '/challenges/1')
+        self.assertEqual(self.client.get('/').location, '/guide')
+        guide = self.client.get('/guide').text
+        self.assertIn('System requirements', guide)
+        self.assertLess(guide.index('>Guide</a>'), guide.index('>Challenges</a>'))
 
     def test_logout_revokes_copied_cookie_without_signing_out_another_session(self):
         self.callback()
@@ -83,17 +92,17 @@ class GoogleLogin(unittest.TestCase):
                 self.assertIsNone(self.client.get('/api/session').json['user'])
 
     def test_registration_number_becomes_username_on_sign_in(self):
-        self.assertEqual(self.callback().location, '/challenges/')
+        self.assertEqual(self.callback().location, '/guide')
         csrf = self.client.get('/api/session').json['csrf_token']
         self.client.post('/logout', headers={'X-CSRF-Token': csrf})
-        self.assertEqual(self.callback(name='Student Name (24bce1234)').location, '/challenges/')
+        self.assertEqual(self.callback(name='Student Name (24bce1234)').location, '/guide')
         self.assertEqual(self.client.get('/api/session').json['user']['username'], '24BCE1234')
 
     def test_registration_number_collision_does_not_prevent_sign_in(self):
         with app.app_context():
             db.session.add(User(username='24BCE1234', email='other@vitstudent.ac.in'))
             db.session.commit()
-        self.assertEqual(self.callback(name='Student Name (24BCE1234)').location, '/challenges/')
+        self.assertEqual(self.callback(name='Student Name (24BCE1234)').location, '/guide')
         self.assertTrue(self.client.get('/api/session').json['user']['username'].startswith('24BCE1234-'))
 
     def test_legacy_link_resets_role_and_config_controls_bootstrap(self):
@@ -102,7 +111,7 @@ class GoogleLogin(unittest.TestCase):
             db.session.add(old)
             db.session.commit()
             old_id = old.id
-        self.assertEqual(self.callback().location, '/challenges/')
+        self.assertEqual(self.callback().location, '/guide')
         user = self.client.get('/api/session').json['user']
         self.assertEqual(user['id'], old_id)
         self.assertFalse(user['is_admin'])
@@ -129,7 +138,7 @@ class GoogleLogin(unittest.TestCase):
             db.session.add(User(username='staff', email='staff@vit.ac.in', google_sub='staff-sub', admin_granted=True))
             db.session.commit()
         app.config['GOOGLE_ADMIN_EMAILS'] = frozenset({'staff@vit.ac.in'})
-        self.assertEqual(self.callback(sub='staff-sub', email='staff@vit.ac.in', hd='vit.ac.in').location, '/challenges/')
+        self.assertEqual(self.callback(sub='staff-sub', email='staff@vit.ac.in', hd='vit.ac.in').location, '/guide')
         self.assertFalse(self.client.get('/api/session').json['user']['is_admin'])
 
     def test_student_workbook_enforced_for_login_and_existing_sessions(self):
@@ -144,14 +153,14 @@ class GoogleLogin(unittest.TestCase):
             old = app.config['LOGIN_ALLOWLIST_PATH']
             app.config['LOGIN_ALLOWLIST_PATH'] = str(path)
             self.addCleanup(app.config.__setitem__, 'LOGIN_ALLOWLIST_PATH', old)
-            self.assertEqual(self.callback().location, '/challenges/')
+            self.assertEqual(self.callback().location, '/guide')
             write('email', 'other@vitstudent.ac.in')
             self.assertIsNone(self.client.get('/api/session').json['user'])
             self.assertEqual(self.callback().location, '/login')
             self.assertIn('This account cannot sign in. Contact an administrator',
                           str(self.client.get('/api/session?messages=1').json['messages']))
             write('email', '*@vitstudent.ac.in')
-            self.assertEqual(self.callback().location, '/challenges/')
+            self.assertEqual(self.callback().location, '/guide')
             path.unlink()
             self.assertIsNone(self.client.get('/api/session').json['user'])
 
@@ -170,16 +179,16 @@ class GoogleLogin(unittest.TestCase):
             app.config['LOGIN_ALLOWLIST_PATH'] = str(path)
             self.addCleanup(app.config.__setitem__, 'LOGIN_ALLOWLIST_PATH', old_path)
             login_policy_monitor._last_entries = None
-            self.assertEqual(self.callback().location, '/challenges/')
+            self.assertEqual(self.callback().location, '/guide')
             removed = self.client
             socket = socketio.test_client(app, flask_test_client=removed, namespace='/live')
             self.assertTrue(socket.is_connected('/live'))
             other = app.test_client()
             self.client = other
-            self.assertEqual(self.callback(sub='other', email='other@vitstudent.ac.in').location, '/challenges/')
+            self.assertEqual(self.callback(sub='other', email='other@vitstudent.ac.in').location, '/guide')
             staff = app.test_client()
             self.client = staff
-            self.assertEqual(self.callback(sub='staff', email='staff@vit.ac.in', hd='vit.ac.in').location, '/challenges/')
+            self.assertEqual(self.callback(sub='staff', email='staff@vit.ac.in', hd='vit.ac.in').location, '/guide')
             with app.app_context():
                 login_policy_monitor.reconcile()
             write('other@vitstudent.ac.in')
@@ -224,7 +233,7 @@ class GoogleLogin(unittest.TestCase):
         with app.app_context():
             db.session.get(User, 2).admin_granted = True
             db.session.commit()
-        self.assertEqual(self.callback(sub='fixture-player', email='player@vitstudent.ac.in').location, '/challenges/')
+        self.assertEqual(self.callback(sub='fixture-player', email='player@vitstudent.ac.in').location, '/guide')
         self.assertFalse(self.client.get('/api/session').json['user']['is_admin'])
         self.client = app.test_client()
         self.assertEqual(self.callback(sub='fixture-admin', email='admin@vitstudent.ac.in').location, '/admin/')

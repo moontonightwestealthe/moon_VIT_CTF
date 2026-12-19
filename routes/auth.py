@@ -215,7 +215,7 @@ def google_callback():
         return redirect(url_for('auth.login'))
     login_user(user)
     log_audit_event(user_id=user.id, action='LOGIN_SUCCESS')
-    destination = 'admin.dashboard' if user.is_admin else 'challenges.list_challenges'
+    destination = 'admin.dashboard' if user.is_admin else 'guide'
     return redirect(next_page or url_for(destination))
 
 

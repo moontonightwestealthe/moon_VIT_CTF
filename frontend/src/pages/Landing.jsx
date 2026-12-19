@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { Navigate } from 'react-router-dom';
 import { Button, ColorModeToggle, Logo } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import './Landing.css';
@@ -47,6 +48,8 @@ export default function Landing() {
   useEffect(() => {
     document.title = 'CyberArena | Welcome';
   }, []);
+
+  if (user && !user.is_admin) return <Navigate replace to="/guide" />;
 
   return (
     <main className="ca-landing">

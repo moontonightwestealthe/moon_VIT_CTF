@@ -67,8 +67,8 @@ class AuthAndSecurityTriage(unittest.TestCase):
                 patch.object(google, 'authorize_access_token', return_value={'userinfo': claims}):
             for next_page, expected in (
                 (protected, protected),
-                ('//evil.com', '/challenges/'),
-                ('https://evil.com/', '/challenges/'),
+                ('//evil.com', '/guide'),
+                ('https://evil.com/', '/guide'),
             ):
                 with self.subTest(next_page=next_page):
                     client = app.test_client()
