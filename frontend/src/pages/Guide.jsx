@@ -12,7 +12,7 @@ const sections = [
   { id: 'how-to-play', title: 'How to play', description: 'From account access to a successful submission' },
   { id: 'first-solve', title: 'Your first solve', description: 'A walkthrough for a Docker challenge' },
   { id: 'scoring', title: 'Scores & standings', description: 'Challenge values, hint costs, and rankings' },
-  { id: 'rules', title: 'Rules of engagement', description: 'Keep the competition fair for everyone' },
+  { id: 'rules', title: 'Rules of engagement', description: 'Work within the scope of each lab' },
   { id: 'contact', title: 'Need a hand?', description: 'Reporting a problem during the event' },
 ];
 
@@ -217,7 +217,7 @@ function GuideCallToAction({ user }) {
       </dl>
       <div className="guide-cta-actions">
         <Button to={user ? '/challenges/' : '/login'}>
-          {user ? 'Open challenges' : 'Sign in to compete'}
+          {user ? 'Open challenges' : 'Sign in to the labs'}
         </Button>
         {(!user || user.is_admin) && <Button variant="outline" to="/">Back to home</Button>}
       </div>
@@ -259,8 +259,8 @@ export default function Guide() {
       <main className="guide-container guide-main">
         <header className="guide-intro">
           <p className="guide-eyebrow">CyberArena / Field guide</p>
-          <h1>Before your first flag.</h1>
-          <p>How to compete, how scoring works, and the rules that keep the event fair.</p>
+          <h1>VIT Chennai pentesting guide</h1>
+          <p>Set up your lab environment, check the scope of a challenge and learn how to record a solve.</p>
         </header>
         <div className="guide-layout">
           <GuideContents activeSection={activeSection} />

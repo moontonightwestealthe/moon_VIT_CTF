@@ -43,10 +43,10 @@ class GoogleLogin(unittest.TestCase):
         self.assertEqual(user['email'], 'renamed@vitstudent.ac.in')
         self.assertFalse(user['is_admin'])
 
-    def test_guide_is_home_and_explicit_challenge_links_are_preserved(self):
+    def test_guide_is_home_even_when_sign_in_starts_at_a_challenge(self):
         with self.client.session_transaction() as session:
             session['google_next'] = '/challenges/1'
-        self.assertEqual(self.callback().location, '/challenges/1')
+        self.assertEqual(self.callback().location, '/guide')
         self.assertEqual(self.client.get('/').location, '/guide')
         guide = self.client.get('/guide').text
         self.assertIn('System requirements', guide)
@@ -120,6 +120,12 @@ class GoogleLogin(unittest.TestCase):
         app.config['GOOGLE_ADMIN_EMAILS'] = frozenset({'organizer@vitstudent.ac.in'})
         self.assertEqual(self.callback(sub='organizer', email='organizer@vitstudent.ac.in').location, '/admin/')
         self.assertTrue(self.client.get('/api/session').json['user']['is_admin'])
+
+    def test_admin_can_return_to_a_requested_admin_page(self):
+        with self.client.session_transaction() as session:
+            session['google_next'] = '/admin/challenges'
+        result = self.callback(sub='fixture-admin', email='admin@vitstudent.ac.in')
+        self.assertEqual(result.location, '/admin/challenges')
 
     def test_unbound_session_disabled_user_and_missing_oauth_state_cannot_authenticate(self):
         with self.client.session_transaction() as session:
